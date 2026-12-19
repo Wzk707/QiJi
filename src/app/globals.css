@@ -136,25 +136,3 @@ body {
 .skip-link:focus {
   transform: translateY(0);
 }
-
-.campus-map-pin {
-  position: absolute;
-  display: grid;
-  width: 2rem;
-  height: 2rem;
-  transform: translate(-50%, -50%);
-  place-content: center;
-  border: 2px solid white;
-  border-radius: 50%;
-  background: #135c54;
-  color: white;
-  box-shadow: 0 2px 6px #12262455;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.campus-map-pin:hover,
-.campus-map-pin[aria-pressed="true"] {
-  z-index: 1;
-  background: #92400e;
-}

@@ -7,7 +7,7 @@ import { campusApi, getErrorMessage, itemHref } from "@/lib/api-client";
 import {
   ITEM_CATEGORIES, type CampusLocation, type CampusPlaceId, type CreateItemInput, type ItemCategory, type PostType,
 } from "@/types/api";
-import { CampusMapPicker } from "./campus-map-picker";
+import { CampusLocationFields } from "./campus-location-fields";
 import { useDemoRole } from "./demo-shell";
 
 const supportedPhotos = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -223,6 +223,12 @@ export function PublishItem() {
                     onChange={(event) => setTags(event.target.value)} placeholder="用顿号或逗号分隔" />
                 </label>
               </section>
+            </div>
+            <div className="min-w-0 space-y-4">
+              <CampusLocationFields location={location} placeId={placeId} onLocation={(next, id) => {
+                setLocation(next);
+                setPlaceId(id);
+              }} />
               {type === "found" && (
                 <section className="campus-panel space-y-3 p-4 sm:p-6" aria-labelledby="publish-handoff-title">
                   <h2 id="publish-handoff-title" className="text-xl font-semibold">认领设置</h2>
@@ -239,16 +245,6 @@ export function PublishItem() {
                   </label>
                 </section>
               )}
-            </div>
-            <div className="min-w-0 space-y-4">
-              <CampusMapPicker location={location} placeId={placeId} onLocation={(next, id) => {
-                setLocation(next);
-                setPlaceId(id);
-              }} />
-              <label className="campus-panel grid gap-1.5 p-4 text-sm font-semibold">
-                遗失或拾到时间（可选）
-                <input className="campus-control" type="datetime-local" name="occurredAt" />
-              </label>
             </div>
           </div>
         </fieldset>

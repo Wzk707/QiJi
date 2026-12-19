@@ -58,7 +58,7 @@ export function POST(request: Request): Promise<Response> {
     const description = requiredString(body.description, "描述", 1000);
     const location = choice(body.location, CAMPUS_LOCATIONS, "地点");
     const place = campusPlace(body.campusPlaceId);
-    if (body.campusPlaceId !== undefined && !place) invalid("地图地标不存在。");
+    if (body.campusPlaceId !== undefined && !place) invalid("校园地标不存在。");
     if (place && place.location !== location) invalid("所选地标与地点类别不一致。");
     const locationDetail = optionalString(body.locationDetail, "具体位置", 100);
     const category = choice(body.category, ITEM_CATEGORIES, "类别");
