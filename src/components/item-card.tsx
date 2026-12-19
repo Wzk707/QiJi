@@ -20,10 +20,7 @@ export function ItemStatusBadge({ status }: { status: ItemStatus }) {
   return <span className="status-tag" data-status={status}>{itemStatusLabels[status]}</span>;
 }
 
-export function ItemCard({ item, match }: {
-  item: PublicItem;
-  match?: { score: number; reason: string };
-}) {
+export function ItemCard({ item }: { item: PublicItem }) {
   return (
     <article className="item-card campus-panel relative flex h-full min-w-0 flex-col gap-2.5 p-4 sm:p-5">
       {item.imageUrl && (
@@ -44,10 +41,9 @@ export function ItemCard({ item, match }: {
         <Link href={itemHref(item.id)} className="item-card-link min-w-0 wrap-break-word focus-visible:underline">{item.title}</Link>
         <span className="item-card-chevron" aria-hidden="true" />
       </h3>
-      {(match || item.description !== item.title) && (
-        <p className="line-clamp-2 text-sm leading-relaxed text-campus-muted">{match?.reason ?? item.description}</p>
+      {item.description !== item.title && (
+        <p className="line-clamp-2 text-sm leading-relaxed text-campus-muted">{item.description}</p>
       )}
-      {match && <p className="text-sm font-semibold text-campus-brand">匹配度 {match.score}%</p>}
       <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-campus-line pt-3 text-xs text-campus-muted">
         <span className="wrap-break-word">{formatItemLocation(item)}</span>
         <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>

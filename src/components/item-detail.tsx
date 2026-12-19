@@ -4,30 +4,36 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { campusApi, CampusApiError, getErrorMessage } from "@/lib/api-client";
-import { formatItemLocation, type ItemStatus, type MatchResult, type PublicItem } from "@/types/api";
+import { formatItemLocation, type ItemStatus, type PublicItem } from "@/types/api";
+import { postedClues, rankCandidates, type DiscoveryMatch } from "@/lib/discovery-match";
+import { MatchCards } from "./match-results";
 import { useDemoRole } from "./demo-shell";
 import { ClaimFlow, ClaimReview } from "./item-claim";
-import { formatCampusDate, ItemCard, ItemStatusBadge, itemTypeLabels } from "./item-card";
+import { formatCampusDate, ItemStatusBadge, itemTypeLabels } from "./item-card";
 
-function RelatedItems({ itemId }: { itemId: string }) {
-  const [result, setResult] = useState<MatchResult>();
+function RelatedItems({ source }: { source: PublicItem }) {
+  const [result, setResult] = useState<{matches: DiscoveryMatch[]; usedMock: boolean}>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    campusApi.match(itemId, controller.signal)
-      .then((value) => { if (!controller.signal.aborted) setResult(value); })
+    campusApi.match(source.id, controller.signal)
+      .then(async ({matches, usedMock}) => {
+        const reasons = new Map(matches.map(m => [m.item.id, m.reason]));
+        const ranked = await rankCandidates(postedClues(source), matches.map(m => m.item), reasons);
+        if (!controller.signal.aborted) setResult({ matches: ranked, usedMock });
+      })
       .catch((error: unknown) => { if (!controller.signal.aborted) setError(getErrorMessage(error)); });
     return () => controller.abort();
-  }, [itemId, attempt]);
+  }, [source, attempt]);
 
   return (
     <section className="py-7" aria-labelledby="item-related-heading">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
-        <h2 id="item-related-heading" className="text-2xl font-semibold">可能匹配的物品</h2>
+        <h2 id="item-related-heading" className="text-2xl font-semibold text-campus-ai">可能匹配的物品</h2>
         {result?.matches.length ? (
-          <span className="text-sm text-campus-muted">{result.usedMock ? "本地规则匹配" : "在线 AI 匹配"}</span>
+          <span className="text-sm text-campus-ai">{result.usedMock ? "本地规则匹配" : "在线 AI 匹配"}</span>
         ) : null}
       </div>
       {!result && !error && <p className="text-campus-muted" role="status">正在查找匹配记录…</p>}
@@ -42,9 +48,7 @@ function RelatedItems({ itemId }: { itemId: string }) {
       )}
       {result && (
         result.matches.length
-          ? <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="匹配结果">
-              {result.matches.map((match) => <li key={match.item.id}><ItemCard item={match.item} match={match} /></li>)}
-            </ul>
+          ? <MatchCards matches={result.matches} />
           : <p className="campus-panel p-5 text-campus-muted">暂时没有找到相近的物品。</p>
       )}
     </section>
@@ -129,7 +133,7 @@ export function ItemDetail({ id }: { id: string }) {
               ? <ClaimFlow item={item} onStatus={updateStatus} />
               : <ClaimReview item={item} role={role} onChange={setItem} />
           )}
-          <RelatedItems itemId={item.id} key={`${item.id}-${item.status === "resolved"}`} />
+          <RelatedItems source={item} key={`${item.id}-${item.status === "resolved"}`} />
         </>
       )}
     </main>

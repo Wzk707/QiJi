@@ -1,5 +1,6 @@
 "use client";
 
+import { preparePhoto, supportedPhotos } from "@/lib/item-photo";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
@@ -9,37 +10,6 @@ import {
 } from "@/types/api";
 import { CampusLocationFields } from "./campus-location-fields";
 import { useDemoRole } from "./demo-shell";
-
-const supportedPhotos = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-
-async function preparePhoto(file: File): Promise<string> {
-  if (!supportedPhotos.includes(file.type)) throw new Error("请选择 JPG、PNG、WebP 或 GIF 图片。");
-  if (file.size > 20 * 1024 * 1024) throw new Error("图片超过 20 MB，请换一张较小的照片。");
-
-  const url = URL.createObjectURL(file);
-  try {
-    const photo = new window.Image();
-    photo.src = url;
-    await photo.decode();
-    const scale = Math.min(1, 1600 / Math.max(photo.naturalWidth, photo.naturalHeight));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(photo.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(photo.naturalHeight * scale));
-    const ctx = canvas.getContext("2d", { alpha: false });
-    if (!ctx) throw new Error("当前浏览器无法处理这张照片。");
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(photo, 0, 0, canvas.width, canvas.height);
-    let data = canvas.toDataURL("image/jpeg", 0.84);
-    if (data.length > 3_000_000) data = canvas.toDataURL("image/jpeg", 0.64);
-    if (!data.startsWith("data:image/jpeg;base64,") || data.length > 3_000_000) {
-      throw new Error("图片处理失败，请换一张较小的照片。");
-    }
-    return data;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 export function PublishItem() {
   const router = useRouter();
@@ -141,7 +111,7 @@ export function PublishItem() {
     };
     void run("publish", async () => {
       const { item } = await campusApi.publish(input);
-      router.replace(itemHref(item.id));
+      router.replace(`${itemHref(item.id)}/matches`);
     });
   }
 
@@ -191,7 +161,7 @@ export function PublishItem() {
                   onChange={(event) => setDescription(event.target.value)} placeholder="例如：一个白色蓝牙耳机，带充电盒" />
               </label>
               <div className="flex flex-wrap items-center gap-3 border-b border-campus-line pb-4">
-                <button type="button" className="campus-button campus-button--secondary" onClick={analyze}>
+                <button type="button" className="campus-button ai-button" onClick={analyze}>
                   {busy === "ai" ? "生成中…" : "AI 帮我填"}
                 </button>
                 <p role="status" className="min-w-0 flex-1 basis-48 text-sm text-campus-muted empty:hidden">{busy === "photo" ? "正在处理照片…" : notice}</p>

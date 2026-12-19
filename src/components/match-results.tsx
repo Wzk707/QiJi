@@ -1,0 +1,50 @@
+"use client";
+
+import Link from "next/link";
+import Image from "next/image";
+import { useEffect, useState } from "react";
+import { itemHref } from "@/lib/api-client";
+import type { DiscoveryMatch } from "@/lib/discovery-match";
+import { formatItemLocation } from "@/types/api";
+
+const phases = ["正在理解你的描述…", "正在比对招领物品库…", "正在计算匹配度…"];
+
+export function MatchScan({ lookingForLost = false }: { lookingForLost?: boolean }) {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const second = setTimeout(() => setStep(1), 500);
+    const third = setTimeout(() => setStep(2), 1000);
+    return () => { clearTimeout(second); clearTimeout(third); };
+  }, []);
+  return <div className="match-scan" role="status"><span aria-hidden="true" />
+    {lookingForLost && step === 1 ? "正在比对寻物启事库…" : phases[step]}
+  </div>;
+}
+
+export function scanDuration() {
+  return new Promise<void>(resolve => setTimeout(resolve, 1500));
+}
+
+export function MatchCards({ matches }: { matches: DiscoveryMatch[] }) {
+  if (!matches.length) return null;
+  return <div className="space-y-2"><details className="text-sm text-campus-muted">
+    <summary className="w-fit cursor-pointer">匹配度怎么算？</summary>
+    <p className="mt-1">图片和文字特征占 65%，地点占 22%，时间占 13%。缺少地点或时间时，按已知线索重新分配权重。</p>
+  </details><ul aria-label="AI 匹配结果" className="grid gap-3 md:grid-cols-2">
+    {matches.map(({ item, score, semantic, location, time, reason }) => <li key={item.id} className="campus-panel match-card">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="match-percent">{score}% <small>匹配度</small></span>
+        {score >= 80 && <span className="match-badge">高度匹配</span>}
+      </div>
+      <div className="flex items-center gap-3">
+        {item.imageUrl && <Image unoptimized src={item.imageUrl} alt="" width={56} height={56} className="size-14 rounded-xl object-cover" />}
+        <div className="min-w-0"><h3 className="text-lg font-bold wrap-break-word"><Link className="hover:underline" href={itemHref(item.id)}>{item.title}</Link></h3>
+          <p className="text-sm text-campus-muted">{formatItemLocation(item)}</p></div>
+      </div>
+      <p className="text-sm text-campus-muted">{reason}</p>
+      <dl className="match-bars">{([["图片/语义相似度", semantic], ["地点接近度", location], ["时间接近度", time]] as const).map(([label,value]) =>
+        <div key={label}><dt>{label}</dt><dd><span className="match-track" aria-hidden="true"><i style={{width: (value ?? 0) + "%"}} /></span>
+          <span>{value === undefined ? "未提供" : value + "%"}</span></dd></div>)}</dl>
+    </li>)}
+  </ul></div>;
+}

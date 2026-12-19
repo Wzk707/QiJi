@@ -6,6 +6,7 @@ import { campusApi, getErrorMessage, itemsQueryString } from "@/lib/api-client";
 import {
   CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, type ItemListResponse, type ItemsQuery,
 } from "@/types/api";
+import { MatchSearch } from "./match-search";
 import { ItemCard, itemStatusLabels, itemTypeLabels } from "./item-card";
 
 const boardTypes: Array<{ type: ItemsQuery["type"]; label: string }> = [
@@ -68,6 +69,7 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
               <Image src="/images/campus-found.webp" fill sizes="(max-width: 640px) 38vw, (max-width: 1152px) 46vw, 33rem" preload alt="" />
             </div>
           </div>
+          <MatchSearch />
           <search>
             <form method="get" onSubmit={submit} aria-label="搜索物品" className="campus-panel mt-3 p-2.5 sm:mt-4 sm:p-4">
               <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-1.5 sm:gap-2.5">

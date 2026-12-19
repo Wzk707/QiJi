@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { MatchAlert } from "./match-alert";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import type { DemoRole } from "@/types/api";
@@ -25,13 +26,17 @@ export function DemoShell({ children }: { children: ReactNode }) {
             智寻校园
           </Link>
           <nav className="app-nav" aria-label="主要导航">
-            <Link href="/" aria-current={!publishing ? (pathname === "/" ? "page" : "location") : undefined}>
+            <Link href="/" aria-current={pathname === "/" ? "page" : pathname.startsWith("/items/") ? "location" : undefined}>
               <span className="app-nav-icon app-nav-icon--board" aria-hidden="true" />
               <span>广场</span>
             </Link>
             <Link href="/publish" aria-current={publishing ? "page" : undefined}>
               <span className="app-nav-icon app-nav-icon--publish" aria-hidden="true" />
               <span>发布物品</span>
+            </Link>
+            <Link href="/stats" aria-current={pathname === "/stats" ? "page" : undefined}>
+              <span className="app-nav-icon app-nav-icon--stats" aria-hidden="true" />
+              <span>数据看板</span>
             </Link>
           </nav>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
@@ -44,6 +49,7 @@ export function DemoShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
+      <MatchAlert />
       {children}
     </RoleContext.Provider>
   );
