@@ -62,11 +62,11 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
       <section className="campus-width pt-4 sm:pt-7" aria-labelledby="board-heading">
           <div className="board-hero">
             <div>
-              <p className="mb-2 text-sm font-semibold text-campus-brand sm:mb-3">莆田学院</p>
+              <p className="mb-2 text-sm font-semibold text-emerald-100 sm:mb-3">莆田学院</p>
               <h1 id="board-heading">校园失物招领</h1>
             </div>
             <div className="board-hero-photo">
-              <Image src="/images/campus-found.webp" fill sizes="(max-width: 640px) 38vw, (max-width: 1152px) 46vw, 33rem" preload alt="" />
+              <Image src="/images/campus-found.webp" fill sizes="(max-width: 1184px) calc(100vw - 2rem), 72rem" preload alt="" />
             </div>
           </div>
           <MatchSearch />
