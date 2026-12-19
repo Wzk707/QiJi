@@ -242,6 +242,19 @@ try {
     assert.notEqual(retry.claim.id, fallback.claim.id);
   }
 
+  const mapped = {
+    ...fixture, title: "东区测试笔袋", location: "食堂", campusPlaceId: "east-dining",
+    locationDetail: "二楼饮水机旁",
+  };
+  const { item: mappedItem } = await api("/api/items", { method: "POST", body: mapped, status: 201 });
+  const mappedDetail = (await api(`/api/items/${mappedItem.id}`)).item;
+  assert.equal(mappedDetail.campusPlaceId, "east-dining");
+  assert.equal(mappedDetail.locationDetail, "二楼饮水机旁");
+  const campusSearch = new URLSearchParams({ location: "食堂", q: "东区食堂 二楼饮水机" });
+  assert.deepEqual((await api("/api/items?" + campusSearch)).items.map(({ id }) => id), [mappedItem.id]);
+  await api("/api/items", { method: "POST", body: { ...mapped, location: "操场" }, status: 400 });
+  await api("/api/items", { method: "POST", body: { ...mapped, campusPlaceId: "unknown" }, status: 400 });
+
   await api("/api/admin/reset", admin);
   await api(itemPath, { status: 404 });
   assert.equal((await api("/api/stats")).totalItems, 18);

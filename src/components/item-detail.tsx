@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { campusApi, CampusApiError, getErrorMessage } from "@/lib/api-client";
-import type { ItemStatus, MatchResult, PublicItem } from "@/types/api";
+import { formatItemLocation, type ItemStatus, type MatchResult, type PublicItem } from "@/types/api";
 import { useDemoRole } from "./demo-shell";
 import { ClaimFlow, ClaimReview } from "./item-claim";
 import { formatCampusDate, ItemCard, ItemStatusBadge, itemTypeLabels } from "./item-card";
@@ -105,9 +105,11 @@ export function ItemDetail({ id }: { id: string }) {
                   className="max-h-96 w-full rounded-xl border border-campus-line bg-campus-bg object-contain" />
               )}
               <div className="min-w-0">
-                <p className="whitespace-pre-wrap wrap-break-word leading-relaxed text-campus-muted">{item.description}</p>
+                {item.description !== item.title && (
+                  <p className="whitespace-pre-wrap wrap-break-word leading-relaxed text-campus-muted">{item.description}</p>
+                )}
                 <dl className="mt-5 grid grid-cols-2 gap-5 border-t border-campus-line pt-5 sm:grid-cols-4 md:grid-cols-2">
-                  <div><dt className="text-sm text-campus-muted">地点</dt><dd className="mt-1 font-medium">{item.location}</dd></div>
+                  <div><dt className="text-sm text-campus-muted">地点</dt><dd className="mt-1 wrap-break-word font-medium">{formatItemLocation(item)}</dd></div>
                   <div><dt className="text-sm text-campus-muted">发生时间</dt><dd className="mt-1 font-medium">
                     <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
                   </dd></div>

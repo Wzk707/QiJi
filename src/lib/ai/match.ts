@@ -1,5 +1,5 @@
 import { normalizeText, searchTerms } from "@/lib/db/item-text";
-import type { Item, MatchResult } from "@/types/api";
+import { campusPlace, formatItemLocation, type Item, type MatchResult } from "@/types/api";
 import { itemColor, itemKind } from "./features";
 import { aiObject, aiText, requestAiJson } from "./provider";
 
@@ -30,7 +30,8 @@ function weightedMatch(source: Profile, candidate: Profile): Match | undefined {
   const sharedTags = source.tags.filter((tag) => candidate.tags.includes(tag));
   const sameKind = Boolean(source.kind && source.kind === candidate.kind);
   const differentKind = Boolean(source.kind && candidate.kind && !sameKind);
-  const sameLocation = a.location === b.location;
+  const sameLandmark = a.campusPlaceId && a.campusPlaceId === b.campusPlaceId;
+  const sameLocation = a.location === b.location && (!a.campusPlaceId || !b.campusPlaceId || sameLandmark);
   const sameCategory = a.category === b.category;
   const sameColor = Boolean(source.color && source.color === candidate.color);
   const differentColor = Boolean(source.color && candidate.color && !sameColor);
@@ -47,8 +48,8 @@ function weightedMatch(source: Profile, candidate: Profile): Match | undefined {
   }
   if (sameCategory) score += 12;
   if (sameLocation) {
-    score += 17;
-    reasons.push(`地点均在${a.location}`);
+    score += sameLandmark ? 21 : 17;
+    reasons.push(`地点均在${sameLandmark ? campusPlace(a.campusPlaceId)?.label ?? a.location : a.location}`);
   }
   if (sameColor) {
     score += 10;
@@ -75,7 +76,7 @@ function weightedMatch(source: Profile, candidate: Profile): Match | undefined {
 
 function summary(item: Item) {
   const { id, title, category, location, color, tags, occurredAt, description } = item;
-  return { id, title, category, location, color, tags, occurredAt, description: description.slice(0, 140) };
+  return { id, title, category, location, campusPlace: formatItemLocation(item), color, tags, occurredAt, description: description.slice(0, 140) };
 }
 
 export async function matchItems(source: Item, items: Item[]): Promise<MatchResult> {

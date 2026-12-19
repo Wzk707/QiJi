@@ -22,6 +22,7 @@ export function DemoShell({ children }: { children: ReactNode }) {
             智寻校园
           </Link>
           <div className="flex items-center gap-2.5">
+            <Link href="/publish" className="campus-button px-3">发布物品</Link>
             <label htmlFor="demo-role" className="text-sm text-campus-muted">演示身份</label>
             <select id="demo-role" className="campus-control" value={role} onChange={(event) => setRole(event.target.value as DemoRole)}>
               <option value="loser">失主</option>

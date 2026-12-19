@@ -1,4 +1,4 @@
-import type { PublicItem } from "@/types/api";
+import { formatItemLocation, type PublicItem } from "@/types/api";
 import { normalizeText, textTokens } from "./item-text";
 
 const uncertainAnswer = /不是|没有|不在|并非|不确定|不知道|不记得|记不清|或者|还是|也可能|可能是|也许/u;
@@ -32,7 +32,7 @@ export function isPublicVerificationAnswer(item: PublicItem, answer: string): bo
   const simplified = simplifyAnswer(answer);
   if (!simplified) return false;
   const publicFields = [
-    item.title, item.description, item.color, item.category, item.location, item.occurredAt, ...item.tags,
+    item.title, item.description, item.color, item.category, item.location, formatItemLocation(item), item.occurredAt, ...item.tags,
   ].map(simplifyAnswer);
   if (publicFields.some((field) => field.includes(simplified))) return true;
   const tokens = textTokens(simplified).filter((token) => !publicSentenceWords.has(token));

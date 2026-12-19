@@ -3,7 +3,7 @@ import { campusDay, normalizeText, searchTerms } from "@/lib/db/item-text";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
 import { hasPrivateVerification, verificationDetails } from "@/lib/db/verification";
 import {
-  CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, POST_TYPES,
+  CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, POST_TYPES, formatItemLocation, campusPlace,
   type Item, type ItemListResponse, type ItemResponse, type ItemsQuery, type StoredItem,
 } from "@/types/api";
 import { json, respond } from "../_http";
@@ -36,7 +36,7 @@ function listItems(records: StoredItem[], query: ItemsQuery): Item[] {
     if (query.category && item.category !== query.category) return false;
     if (query.status && item.status !== query.status) return false;
     if (date && campusDay(item.occurredAt) !== date) return false;
-    const fields = [item.title, item.description, item.location, item.category, item.color, ...item.tags].map(normalizeText);
+    const fields = [item.title, item.description, item.location, formatItemLocation(item), item.category, item.color, ...item.tags].map(normalizeText);
     return terms.every((term) => fields.some((field) => field.includes(normalizeText(term))));
   }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
@@ -57,6 +57,10 @@ export function POST(request: Request): Promise<Response> {
     const title = requiredString(body.title, "标题", 90);
     const description = requiredString(body.description, "描述", 1000);
     const location = choice(body.location, CAMPUS_LOCATIONS, "地点");
+    const place = campusPlace(body.campusPlaceId);
+    if (body.campusPlaceId !== undefined && !place) invalid("地图地标不存在。");
+    if (place && place.location !== location) invalid("所选地标与地点类别不一致。");
+    const locationDetail = optionalString(body.locationDetail, "具体位置", 100);
     const category = choice(body.category, ITEM_CATEGORIES, "类别");
     const color = optionalString(body.color, "颜色", 30) ?? "";
     const imageUrl = publicImage(body.imageUrl);
@@ -74,7 +78,8 @@ export function POST(request: Request): Promise<Response> {
       if (details.length === 0 || details.length > 2) invalid("请填写一项或两项有效隐藏线索。");
     }
     const item: Item = {
-      id: randomUUID(), type, title, description, location, category, color, tags, imageUrl,
+      id: randomUUID(), type, title, description, location, campusPlaceId: place?.id, locationDetail,
+      category, color, tags, imageUrl,
       occurredAt: new Date(timestamp).toISOString(), createdAt: now, updatedAt: now,
       status: "open", isDemo: false, canVerify: false,
     };

@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { itemHref } from "@/lib/api-client";
-import type { ItemStatus, PostType, PublicItem } from "@/types/api";
+import { formatItemLocation, type ItemStatus, type PostType, type PublicItem } from "@/types/api";
 
 export const itemTypeLabels: Record<PostType, string> = { found: "失物招领", lost: "寻物启事" };
 export const itemStatusLabels: Record<ItemStatus, string> = {
@@ -43,10 +43,12 @@ export function ItemCard({ item, match }: {
       <h3 className="text-lg font-semibold leading-snug wrap-break-word">
         <Link href={itemHref(item.id)} className="item-card-link focus-visible:underline">{item.title}</Link>
       </h3>
-      <p className="line-clamp-2 text-sm leading-relaxed text-campus-muted">{match?.reason ?? item.description}</p>
+      {(match || item.description !== item.title) && (
+        <p className="line-clamp-2 text-sm leading-relaxed text-campus-muted">{match?.reason ?? item.description}</p>
+      )}
       {match && <p className="text-sm font-semibold text-campus-brand">匹配度 {match.score}%</p>}
       <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-campus-line pt-3 text-xs text-campus-muted">
-        <span>{item.location}</span>
+        <span className="wrap-break-word">{formatItemLocation(item)}</span>
         <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
         <span>{item.category}</span>
         {item.isDemo && <span className="ml-auto">模拟记录</span>}
