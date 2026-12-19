@@ -179,33 +179,30 @@ body {
 
 .app-nav-icon--publish::after { transform: translateY(-50%) rotate(90deg); }
 
+body:has(.campus-board) { background: white; }
+
 .board-hero {
-  position: relative;
-  isolation: isolate;
   overflow: hidden;
   display: grid;
+  grid-template-columns: minmax(0, 1fr) 46%;
   align-items: center;
   min-height: clamp(9rem, 20vw, 15rem);
-  padding: clamp(1.25rem, 4vw, 3rem);
+  padding-inline-start: clamp(1rem, 4vw, 3rem);
+  border: 1px solid var(--color-campus-line);
   border-radius: 1.25rem;
-  background: var(--color-campus-deep);
-  color: white;
+  background: white;
+  color: var(--color-campus-ink);
 }
 
-.board-hero img {
-  z-index: -2;
+.board-hero-photo {
+  position: relative;
+  align-self: stretch;
+  mask-image: linear-gradient(90deg, transparent, black 20%);
+}
+
+.board-hero-photo img {
   object-fit: cover;
-  object-position: 63% 55%;
-  filter: grayscale(1);
-  mix-blend-mode: luminosity;
-}
-
-.board-hero::before {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background: linear-gradient(90deg, #172E66 0%, rgb(23 46 102 / 85%) 34%, rgb(37 99 235 / 12%) 82%);
-  content: "";
+  object-position: right center;
 }
 
 .board-hero h1,
@@ -312,7 +309,7 @@ body {
     font-size: 0.75rem;
   }
 
-  .board-hero img { object-position: 74% 50%; }
+  .board-hero { grid-template-columns: minmax(0, 1fr) 38%; }
   .board-hero h1 { max-width: 7em; }
   .claim-panel > .campus-button,
   .claim-panel button[type="submit"] { width: 100%; }

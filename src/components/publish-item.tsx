@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { campusApi, getErrorMessage, itemHref } from "@/lib/api-client";
@@ -8,6 +9,37 @@ import {
 } from "@/types/api";
 import { CampusLocationFields } from "./campus-location-fields";
 import { useDemoRole } from "./demo-shell";
+
+const supportedPhotos = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+
+async function preparePhoto(file: File): Promise<string> {
+  if (!supportedPhotos.includes(file.type)) throw new Error("请选择 JPG、PNG、WebP 或 GIF 图片。");
+  if (file.size > 20 * 1024 * 1024) throw new Error("图片超过 20 MB，请换一张较小的照片。");
+
+  const url = URL.createObjectURL(file);
+  try {
+    const photo = new window.Image();
+    photo.src = url;
+    await photo.decode();
+    const scale = Math.min(1, 1600 / Math.max(photo.naturalWidth, photo.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(photo.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(photo.naturalHeight * scale));
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) throw new Error("当前浏览器无法处理这张照片。");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(photo, 0, 0, canvas.width, canvas.height);
+    let data = canvas.toDataURL("image/jpeg", 0.84);
+    if (data.length > 3_000_000) data = canvas.toDataURL("image/jpeg", 0.64);
+    if (!data.startsWith("data:image/jpeg;base64,") || data.length > 3_000_000) {
+      throw new Error("图片处理失败，请换一张较小的照片。");
+    }
+    return data;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 export function PublishItem() {
   const router = useRouter();
@@ -20,44 +52,63 @@ export function PublishItem() {
   const [description, setDescription] = useState("");
   const [color, setColor] = useState("");
   const [tags, setTags] = useState("");
+  const [photo, setPhoto] = useState<string>();
   const [notice, setNotice] = useState("");
   const [hint, setHint] = useState("");
-  const [aiError, setAiError] = useState("");
+  const [photoError, setPhotoError] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState<"ai" | "publish">();
+  const [busy, setBusy] = useState<"photo" | "ai" | "publish">();
   const inFlight = useRef(false);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   async function run(kind: NonNullable<typeof busy>, action: () => Promise<void>) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(kind);
-    const setProblem = kind === "publish" ? setError : setAiError;
+    const setProblem = kind === "publish" ? setError : setPhotoError;
     setProblem("");
     try {
       await action();
     } catch (err) {
-      setProblem(getErrorMessage(err));
+      setProblem(kind === "photo" && err instanceof Error
+        ? (err instanceof DOMException ? "图片无法打开，请换一张照片。" : err.message)
+        : getErrorMessage(err));
     } finally {
       inFlight.current = false;
       setBusy(undefined);
     }
   }
 
+  function upload(file?: File) {
+    if (!file) return;
+    setPhoto(undefined);
+    setNotice("");
+    void run("photo", async () => {
+      try {
+        setPhoto(await preparePhoto(file));
+        setNotice("照片已就绪，发布后将在物品详情中显示。");
+      } catch (err) {
+        if (fileInput.current) fileInput.current.value = "";
+        throw err;
+      }
+    });
+  }
+
   function analyze() {
-    if (!description.trim()) {
-      setAiError("请先填写物品描述，再用 AI 帮你填表。");
+    if (!photo && !description.trim()) {
+      setPhotoError("请先选择照片，或填写一段物品描述。");
       return;
     }
     setNotice("");
     void run("ai", async () => {
-      const result = await campusApi.analyzeImage({ description: description.trim() });
+      const result = await campusApi.analyzeImage({ imageBase64: photo, description: description.trim() });
       if (!title.trim() && !["待辨认物品", "待补充名称的物品"].includes(result.title)) setTitle(result.title);
       if (!category) setCategory(result.category);
       if (!color.trim()) setColor(result.color);
       if (!tags.trim()) setTags(result.tags.join("、"));
       setHint(result.suggestedSecretHint);
       setNotice(result.usedMock
-        ? "已根据描述生成本地草稿，请核对名称和特征。"
+        ? "已生成本地草稿，请核对名称和特征。"
         : "AI 草稿已生成，请核对名称和特征。");
     });
   }
@@ -84,7 +135,7 @@ export function PublishItem() {
     const input: CreateItemInput = {
       type, title: title.trim(), description: description.trim() || title.trim(),
       category, color: color.trim(), tags: parsedTags, location, campusPlaceId: placeId,
-      locationDetail: text("locationDetail"),
+      locationDetail: text("locationDetail"), imageUrl: photo,
       occurredAt: occurredDate?.toISOString(),
       secretHint: text("secretHint"), contactInfo: text("contactInfo"),
     };
@@ -115,6 +166,25 @@ export function PublishItem() {
                 </label>
               </fieldset>
 
+              <div className="grid gap-1.5">
+                <label htmlFor="publish-photo" className="text-sm font-semibold">物品照片</label>
+                <input id="publish-photo" name="photo" type="file" ref={fileInput} accept={supportedPhotos.join(",")} aria-describedby="publish-photo-help"
+                  className="campus-control w-full file:mr-3 file:rounded file:border-0 file:bg-campus-bg file:px-2 file:py-1"
+                  onChange={(event) => upload(event.target.files?.[0])} />
+                <p id="publish-photo-help" className="text-sm text-campus-muted">照片会公开展示，请遮住卡号、姓名和联系方式。</p>
+              </div>
+              {photo && (
+                <div className="flex flex-wrap items-end gap-3">
+                  <Image unoptimized src={photo} width={320} height={220} alt="待发布物品的照片预览"
+                    className="h-36 w-48 max-w-full rounded-lg border border-campus-line bg-campus-bg object-contain" />
+                  <button type="button" className="campus-button campus-button--secondary" onClick={() => {
+                    setPhoto(undefined);
+                    setNotice("");
+                    setPhotoError("");
+                    if (fileInput.current) fileInput.current.value = "";
+                  }}>移除照片</button>
+                </div>
+              )}
               <label className="grid gap-1.5 text-sm font-semibold">
                 物品描述
                 <textarea className="campus-control" name="description" value={description} maxLength={1000} rows={3}
@@ -124,8 +194,8 @@ export function PublishItem() {
                 <button type="button" className="campus-button campus-button--secondary" onClick={analyze}>
                   {busy === "ai" ? "生成中…" : "AI 帮我填"}
                 </button>
-                <p role="status" className="min-w-0 flex-1 basis-48 text-sm text-campus-muted empty:hidden">{notice}</p>
-                {aiError && <p role="alert" className="text-sm text-red-800">{aiError}</p>}
+                <p role="status" className="min-w-0 flex-1 basis-48 text-sm text-campus-muted empty:hidden">{busy === "photo" ? "正在处理照片…" : notice}</p>
+                {photoError && <p role="alert" className="text-sm text-red-800">{photoError}</p>}
               </div>
               <label className="grid gap-1.5 text-sm font-semibold">
                 物品名称
