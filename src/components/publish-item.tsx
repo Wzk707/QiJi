@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { campusApi, getErrorMessage, itemHref } from "@/lib/api-client";
@@ -9,37 +8,6 @@ import {
 } from "@/types/api";
 import { CampusLocationFields } from "./campus-location-fields";
 import { useDemoRole } from "./demo-shell";
-
-const supportedPhotos = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-
-async function preparePhoto(file: File): Promise<string> {
-  if (!supportedPhotos.includes(file.type)) throw new Error("请选择 JPG、PNG、WebP 或 GIF 图片。");
-  if (file.size > 20 * 1024 * 1024) throw new Error("图片超过 20 MB，请换一张较小的照片。");
-
-  const url = URL.createObjectURL(file);
-  try {
-    const photo = new window.Image();
-    photo.src = url;
-    await photo.decode();
-    const scale = Math.min(1, 1600 / Math.max(photo.naturalWidth, photo.naturalHeight));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(photo.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(photo.naturalHeight * scale));
-    const ctx = canvas.getContext("2d", { alpha: false });
-    if (!ctx) throw new Error("当前浏览器无法处理这张照片。");
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(photo, 0, 0, canvas.width, canvas.height);
-    let data = canvas.toDataURL("image/jpeg", 0.84);
-    if (data.length > 3_000_000) data = canvas.toDataURL("image/jpeg", 0.64);
-    if (!data.startsWith("data:image/jpeg;base64,") || data.length > 3_000_000) {
-      throw new Error("图片处理失败，请换一张较小的照片。");
-    }
-    return data;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 export function PublishItem() {
   const router = useRouter();
@@ -52,63 +20,44 @@ export function PublishItem() {
   const [description, setDescription] = useState("");
   const [color, setColor] = useState("");
   const [tags, setTags] = useState("");
-  const [photo, setPhoto] = useState<string>();
   const [notice, setNotice] = useState("");
   const [hint, setHint] = useState("");
-  const [photoError, setPhotoError] = useState("");
+  const [aiError, setAiError] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState<"photo" | "ai" | "publish">();
+  const [busy, setBusy] = useState<"ai" | "publish">();
   const inFlight = useRef(false);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   async function run(kind: NonNullable<typeof busy>, action: () => Promise<void>) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(kind);
-    const setProblem = kind === "publish" ? setError : setPhotoError;
+    const setProblem = kind === "publish" ? setError : setAiError;
     setProblem("");
     try {
       await action();
     } catch (err) {
-      setProblem(kind === "photo" && err instanceof Error
-        ? (err instanceof DOMException ? "图片无法打开，请换一张照片。" : err.message)
-        : getErrorMessage(err));
+      setProblem(getErrorMessage(err));
     } finally {
       inFlight.current = false;
       setBusy(undefined);
     }
   }
 
-  function upload(file?: File) {
-    if (!file) return;
-    setPhoto(undefined);
-    setNotice("");
-    void run("photo", async () => {
-      try {
-        setPhoto(await preparePhoto(file));
-        setNotice("照片已就绪，发布后将在物品详情中显示。");
-      } catch (err) {
-        if (fileInput.current) fileInput.current.value = "";
-        throw err;
-      }
-    });
-  }
-
   function analyze() {
-    if (!photo && !description.trim()) {
-      setPhotoError("请先选择照片，或填写一段物品描述。");
+    if (!description.trim()) {
+      setAiError("请先填写物品描述，再用 AI 帮你填表。");
       return;
     }
     setNotice("");
     void run("ai", async () => {
-      const result = await campusApi.analyzeImage({ imageBase64: photo, description: description.trim() });
+      const result = await campusApi.analyzeImage({ description: description.trim() });
       if (!title.trim() && !["待辨认物品", "待补充名称的物品"].includes(result.title)) setTitle(result.title);
       if (!category) setCategory(result.category);
       if (!color.trim()) setColor(result.color);
       if (!tags.trim()) setTags(result.tags.join("、"));
       setHint(result.suggestedSecretHint);
       setNotice(result.usedMock
-        ? "已生成本地草稿，请补充照片中未识别的内容。"
+        ? "已根据描述生成本地草稿，请核对名称和特征。"
         : "AI 草稿已生成，请核对名称和特征。");
     });
   }
@@ -135,7 +84,7 @@ export function PublishItem() {
     const input: CreateItemInput = {
       type, title: title.trim(), description: description.trim() || title.trim(),
       category, color: color.trim(), tags: parsedTags, location, campusPlaceId: placeId,
-      locationDetail: text("locationDetail"), imageUrl: photo,
+      locationDetail: text("locationDetail"),
       occurredAt: occurredDate?.toISOString(),
       secretHint: text("secretHint"), contactInfo: text("contactInfo"),
     };
@@ -151,79 +100,59 @@ export function PublishItem() {
       <form method="post" onSubmit={(event) => { void publish(event); }}>
         <fieldset disabled={Boolean(busy)} className="min-w-0">
           <legend className="sr-only">物品发布表单</legend>
-          <div className="grid items-start gap-5 lg:grid-cols-[0.9fr_1.1fr]">
-            <div className="grid gap-4">
-              <section className="campus-panel space-y-4 p-4 sm:p-6" aria-labelledby="publish-description-title">
-                <h2 id="publish-description-title" className="text-xl font-semibold">物品信息</h2>
-                <fieldset className="flex flex-wrap gap-x-5 gap-y-2">
-                  <legend className="mb-1.5 text-sm font-semibold">发布类型</legend>
-                  <label className="flex min-h-11 items-center gap-2">
-                    <input type="radio" name="type" value="lost" checked={type === "lost"} onChange={() => setType("lost")} />
-                    我丢了物品
-                  </label>
-                  <label className="flex min-h-11 items-center gap-2">
-                    <input type="radio" name="type" value="found" checked={type === "found"} onChange={() => setType("found")} />
-                    我捡到物品
-                  </label>
-                </fieldset>
-
-                <div className="grid gap-1.5">
-                  <label htmlFor="publish-photo" className="text-sm font-semibold">物品照片（可选）</label>
-                  <input id="publish-photo" name="photo" type="file" ref={fileInput} accept={supportedPhotos.join(",")}
-                    className="campus-control w-full file:mr-3 file:rounded file:border-0 file:bg-campus-bg file:px-2 file:py-1"
-                    onChange={(event) => upload(event.target.files?.[0])} />
-                  <p className="text-sm text-campus-muted">照片会公开展示，请遮住卡号、姓名和联系方式。</p>
-                </div>
-                {photo && (
-                  <div className="flex flex-wrap items-end gap-3">
-                    <Image unoptimized src={photo} width={320} height={220} alt="待发布物品的照片预览"
-                      className="h-36 w-48 max-w-full rounded-lg border border-campus-line bg-campus-bg object-contain" />
-                    <button type="button" className="campus-button campus-button--secondary" onClick={() => {
-                      setPhoto(undefined);
-                      setNotice("");
-                      setPhotoError("");
-                      if (fileInput.current) fileInput.current.value = "";
-                    }}>移除照片</button>
-                  </div>
-                )}
-                <label className="grid gap-1.5 text-sm font-semibold">
-                  物品描述（可选）
-                  <textarea className="campus-control" name="description" value={description} maxLength={1000} rows={3}
-                    onChange={(event) => setDescription(event.target.value)} placeholder="例如：一个白色蓝牙耳机，带充电盒" />
+          <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-2">
+            <section className="campus-panel min-w-0 space-y-4 p-4 sm:p-6" aria-labelledby="publish-description-title">
+              <h2 id="publish-description-title" className="text-xl font-semibold">物品信息</h2>
+              <fieldset className="grid grid-cols-2 gap-2">
+                <legend className="mb-1.5 text-sm font-semibold">发布类型</legend>
+                <label className="publish-type">
+                  <input type="radio" name="type" value="lost" checked={type === "lost"} onChange={() => setType("lost")} />
+                  我丢了物品
                 </label>
+                <label className="publish-type">
+                  <input type="radio" name="type" value="found" checked={type === "found"} onChange={() => setType("found")} />
+                  我捡到物品
+                </label>
+              </fieldset>
+
+              <label className="grid gap-1.5 text-sm font-semibold">
+                物品描述
+                <textarea className="campus-control" name="description" value={description} maxLength={1000} rows={3}
+                  onChange={(event) => setDescription(event.target.value)} placeholder="例如：一个白色蓝牙耳机，带充电盒" />
+              </label>
+              <div className="flex flex-wrap items-center gap-3 border-b border-campus-line pb-4">
                 <button type="button" className="campus-button campus-button--secondary" onClick={analyze}>
-                  {busy === "ai" ? "识别中…" : "AI 帮我填"}
+                  {busy === "ai" ? "生成中…" : "AI 帮我填"}
                 </button>
-                <p role="status" className="text-sm text-campus-muted">{busy === "photo" ? "正在处理照片…" : notice}</p>
-                {photoError && <p role="alert" className="text-sm text-red-800">{photoError}</p>}
-
-                <label className="grid gap-1.5 text-sm font-semibold">
-                  物品名称
-                  <input className="campus-control" name="title" required maxLength={90} value={title}
-                    onChange={(event) => setTitle(event.target.value)} />
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="grid min-w-0 gap-1.5">
-                    <label htmlFor="publish-category" className="text-sm font-semibold">物品类别</label>
-                    <select id="publish-category" className="campus-control w-full" name="category" required value={category}
-                      onChange={(event) => setCategory(ITEM_CATEGORIES.find((value) => value === event.target.value) ?? "")}>
-                      <option value="" disabled>请选择</option>
-                      {ITEM_CATEGORIES.map((value) => <option key={value}>{value}</option>)}
-                    </select>
-                  </div>
-                  <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
-                    颜色（可选）
-                    <input className="campus-control w-full" name="color" maxLength={30} value={color}
-                      onChange={(event) => setColor(event.target.value)} />
-                  </label>
+                <p role="status" className="min-w-0 flex-1 basis-48 text-sm text-campus-muted empty:hidden">{notice}</p>
+                {aiError && <p role="alert" className="text-sm text-red-800">{aiError}</p>}
+              </div>
+              <label className="grid gap-1.5 text-sm font-semibold">
+                物品名称
+                <input className="campus-control" name="title" required maxLength={90} value={title}
+                  onChange={(event) => setTitle(event.target.value)} />
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid min-w-0 gap-1.5">
+                  <label htmlFor="publish-category" className="text-sm font-semibold">物品类别</label>
+                  <select id="publish-category" className="campus-control w-full" name="category" required value={category}
+                    onChange={(event) => setCategory(ITEM_CATEGORIES.find((value) => value === event.target.value) ?? "")}>
+                    <option value="" disabled>请选择</option>
+                    {ITEM_CATEGORIES.map((value) => <option key={value}>{value}</option>)}
+                  </select>
                 </div>
-                <label className="grid gap-1.5 text-sm font-semibold">
-                  标签（可选）
-                  <input className="campus-control" name="tags" maxLength={256} value={tags}
-                    onChange={(event) => setTags(event.target.value)} placeholder="用顿号或逗号分隔" />
+                <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
+                  颜色
+                  <input className="campus-control w-full" name="color" maxLength={30} value={color}
+                    onChange={(event) => setColor(event.target.value)} />
                 </label>
-              </section>
-            </div>
+              </div>
+              <label className="grid gap-1.5 text-sm font-semibold">
+                标签
+                <input className="campus-control" name="tags" maxLength={256} value={tags}
+                  onChange={(event) => setTags(event.target.value)} placeholder="用顿号或逗号分隔" />
+              </label>
+            </section>
             <div className="min-w-0 space-y-4">
               <CampusLocationFields location={location} placeId={placeId} onLocation={(next, id) => {
                 setLocation(next);
@@ -233,27 +162,25 @@ export function PublishItem() {
                 <section className="campus-panel space-y-3 p-4 sm:p-6" aria-labelledby="publish-handoff-title">
                   <h2 id="publish-handoff-title" className="text-xl font-semibold">认领设置</h2>
                   <label className="grid gap-1.5 text-sm font-semibold">
-                    未公开的核验线索（可选）
+                    未公开的核验线索
                     <textarea name="secretHint" className="campus-control" maxLength={400} rows={2}
                       placeholder="例如：内侧的标记和所在部位" />
                   </label>
                   {hint && <p className="text-sm text-campus-muted">{hint}</p>}
                   <label className="grid gap-1.5 text-sm font-semibold">
-                    交接地点（可选）
+                    交接地点
                     <input className="campus-control" name="contactInfo" maxLength={160}
                       placeholder="例如：双方约定的校内公共地点" />
                   </label>
                 </section>
               )}
+              <p role="alert" className="text-sm text-red-800 empty:hidden">{error}</p>
+              <button className="campus-button w-full" disabled={Boolean(busy)} type="submit">
+                {busy === "publish" ? "发布中…" : "发布物品"}
+              </button>
             </div>
           </div>
         </fieldset>
-        <div className="mt-4 space-y-3">
-          <p role="alert" className="text-sm text-red-800">{error}</p>
-          <button className="campus-button w-full sm:w-auto" disabled={Boolean(busy)} type="submit">
-            {busy === "publish" ? "发布中…" : "发布物品"}
-          </button>
-        </div>
       </form>
     </main>
   );

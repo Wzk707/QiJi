@@ -45,11 +45,11 @@ export function CampusLocationFields({ location, placeId, onLocation }: CampusLo
         </select>
       </div>
       <label className="grid gap-1.5 text-sm font-semibold">
-        具体位置（可选）
+        具体位置
         <input name="locationDetail" maxLength={100} className="campus-control" placeholder="例如：图书馆二楼自习区" />
       </label>
       <label className="grid gap-1.5 text-sm font-semibold">
-        遗失或拾到时间（可选）
+        遗失或拾到时间
         <input className="campus-control w-full" type="datetime-local" name="occurredAt" />
       </label>
     </section>

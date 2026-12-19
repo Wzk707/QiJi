@@ -198,7 +198,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
         </>
       ) : receipt ? (
         <>
-          <div className="space-y-2 rounded-lg bg-emerald-50 p-4 text-campus-brand" role="status">
+          <div className="space-y-2 rounded-lg bg-campus-soft p-4 text-campus-deep" role="status">
             {receipt.status === "approved" && <p className="font-semibold">物品已完成交接。</p>}
             {receipt.status === "rejected" && <p className="font-semibold">这次申请未通过复核。</p>}
             {receipt.status === "pending" && (
@@ -252,7 +252,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
         <p className="text-campus-muted">这件物品还没有核验题。你可以提交物品线索，请拾主人工复核。</p>
       ) : verification?.passed ? (
         <>
-          <div role="status" className="space-y-1 rounded-lg bg-emerald-50 p-4 text-campus-brand">
+          <div role="status" className="space-y-1 rounded-lg bg-campus-soft p-4 text-campus-deep">
             <p>{verification.feedback}</p>
             {verification.contactInfo && <p className="wrap-break-word font-semibold">{verification.contactInfo}</p>}
           </div>

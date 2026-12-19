@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description: "校园失物招领服务平台",
 };
 
-export const viewport: Viewport = { viewportFit: "cover", themeColor: "#f4f6f3" };
+export const viewport: Viewport = { viewportFit: "cover", themeColor: "#F4F8FF" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
