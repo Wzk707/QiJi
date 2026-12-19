@@ -35,13 +35,15 @@ npm run dev
 | `POST /api/items` | 发布后返回公开 `item`，HTTP 201。 |
 | `GET /api/items/[id]` | 返回公开详情，`canVerify` 标明是否配置核验线索，结合 `status` 决定是否显示认领按钮。 |
 | `PATCH /api/items/[id]` | 状态按 `open → verifying → resolved` 推进，`verifying → open` 可退回。确认或退回会同步更新待处理申请。 |
-| `POST /api/claims` | 传 `itemId`、演示名称 `claimantName`、顺序作答的 `answers`。新建返回 201，重复提交已通过的待处理申请返回 200。 |
-| `GET /api/claims?itemId=…` | 查询指定物品的认领记录，按最新提交顺序返回。 |
+| `POST /api/claims` | 自动核验传 `itemId`、演示名称 `claimantName` 和 `answers`。人工复核改传 `method: "manual"` 和 `evidence`。新建返回 201，当前申请人的已有待审记录返回 200。 |
+| `GET /api/claims?itemId=…` | 查询指定物品的认领记录，按最新提交顺序返回。拾主或管理员演示视角可查看人工补充说明。 |
+| `GET /api/claims/[id]` | 读取认领回执状态，回执内容不包含人工说明或联系方式。 |
+| `PATCH /api/claims/[id]` | 拾主或管理员演示视角传 `{ action: "confirm" }` 确认现场交接，或传 `{ action: "reject" }` 退回一条申请。 |
 | `GET /api/stats` | `resolveRate` 为 0–1，分布按枚举键返回数量，`averageMatchDurationMs` 单位为毫秒。 |
 | `POST /api/admin/reset` | 发送 `x-demo-role: admin`，无需请求体。恢复 18 条预置记录，并清空发布修改和认领记录。 |
 | `POST /api/ai/analyze-image` | 支持 `description` 或 `imageBase64`，也可同时传。图片可传裸 Base64 或 Data URL。 |
 | `POST /api/ai/match` | 传 `itemId`，获取最多 5 条反方向候选。分数为 0–100 的整数，候选不足时返回实际数量。 |
-| `POST /api/ai/verify` | 先传 `{ action: "generate", itemId }`，再传 `{ action: "check", itemId, answers }`。通过后解锁已填写的联系方式，物品进入 `verifying`。 |
+| `POST /api/ai/verify` | 先传 `{ action: "generate", itemId }`，再传 `{ action: "check", itemId, answers }`。通过后解锁已填写的联系方式，提交认领后物品进入 `verifying`。 |
 
 请求和响应以 [共享 TypeScript 契约](src/types/api.ts) 和 [开发与接口文档](docs/开发与接口文档.md) 为准。业务错误读取 `error.message`。`x-demo-role` 是公开演示的角色标识。
 
@@ -49,8 +51,9 @@ npm run dev
 
 1. 在广场搜索「昨天在图书馆丢的黑色伞」。打开「遗失黑色自动折叠伞」，匹配结果应包含「黑色折叠晴雨伞」。
 2. 在 `demo-found-umbrella` 发起核验。先用错误答案体验不解锁，再用模拟答案 `红色五角星贴纸` 体验通过。
-3. 表单沿用刚才的答案提交认领。切换到拾主视角后查看申请，并通过 `PATCH` 确认交接。
-4. 用统计接口检查已找回数量，再用管理员重置接口恢复演示数据。核验判定一直在服务端执行，模型只参与题目措辞和反馈选取。隐藏答案、核验作答和联系方式不发给模型。
+3. 表单沿用刚才的答案提交认领。切换到拾主视角后，在该条待处理申请上确认交接。
+4. 打开「米白色棒球帽」，用「米白色」答题可体验公开信息提示。若记得刺绣的位置和样子，可补充后重试；如果记不清，点「申请人工复核」，说明丢失时间、地点或其他可辨认的细节。切到拾主视角，可查看说明并确认当面交接或退回。请使用模拟说明，避免填写证件号、个人联系方式等信息。
+5. 用统计接口检查已找回数量，再用管理员重置接口恢复演示数据。核验判定一直在服务端执行，模型只参与题目措辞和反馈选取。隐藏答案、核验作答、人工说明和联系方式不发给模型。
 
 ```powershell
 npx tsc --noEmit

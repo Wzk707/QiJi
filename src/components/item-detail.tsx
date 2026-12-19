@@ -2,9 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { campusApi, CampusApiError, getErrorMessage } from "@/lib/api-client";
-import type { MatchResult, PublicItem } from "@/types/api";
+import type { ItemStatus, MatchResult, PublicItem } from "@/types/api";
 import { useDemoRole } from "./demo-shell";
 import { ClaimFlow, ClaimReview } from "./item-claim";
 import { formatCampusDate, ItemCard, ItemStatusBadge, itemTypeLabels } from "./item-card";
@@ -56,6 +56,9 @@ export function ItemDetail({ id }: { id: string }) {
   const [item, setItem] = useState<PublicItem>();
   const [error, setError] = useState<{ message: string; missing: boolean }>();
   const [attempt, setAttempt] = useState(0);
+  const updateStatus = useCallback((status: ItemStatus) => {
+    setItem((current) => current && current.status !== status ? { ...current, status } : current);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -121,8 +124,8 @@ export function ItemDetail({ id }: { id: string }) {
           </article>
           {item.type === "found" && (
             role === "loser"
-              ? <ClaimFlow item={item} onStatus={(status) => setItem((current) => current && { ...current, status })} />
-              : <ClaimReview item={item} onChange={setItem} />
+              ? <ClaimFlow item={item} onStatus={updateStatus} />
+              : <ClaimReview item={item} role={role} onChange={setItem} />
           )}
           <RelatedItems itemId={item.id} key={`${item.id}-${item.status === "resolved"}`} />
         </>

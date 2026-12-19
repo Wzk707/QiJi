@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { campusDay, normalizeText, searchTerms } from "@/lib/db/item-text";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
-import { verificationDetails } from "@/lib/db/verification";
+import { hasPrivateVerification, verificationDetails } from "@/lib/db/verification";
 import {
   CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, POST_TYPES,
   type Item, type ItemListResponse, type ItemResponse, type ItemsQuery, type StoredItem,
@@ -76,8 +76,9 @@ export function POST(request: Request): Promise<Response> {
     const item: Item = {
       id: randomUUID(), type, title, description, location, category, color, tags, imageUrl,
       occurredAt: new Date(timestamp).toISOString(), createdAt: now, updatedAt: now,
-      status: "open", isDemo: false, canVerify: Boolean(secretHint),
+      status: "open", isDemo: false, canVerify: false,
     };
+    item.canVerify = hasPrivateVerification(item, secretHint);
     await updateDatabase((database) => database.items.push({ item, secretHint, contactInfo }));
     return json<ItemResponse>({ item }, 201);
   });

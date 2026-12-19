@@ -4,11 +4,16 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Claim, ResetDemoResult, StoredItem } from "@/types/api";
 import { seedItems } from "./seed";
+import { hasPrivateVerification } from "./verification";
+
+export interface StoredClaim extends Claim {
+  evidence?: string;
+}
 
 interface Database {
   version: 1;
   items: StoredItem[];
-  claims: Claim[];
+  claims: StoredClaim[];
 }
 
 const dataFile = resolve(process.env.CAMPUS_DATA_FILE?.trim() || (
@@ -36,6 +41,15 @@ function initialDatabase(): Database {
   return { version: 1, items: seedItems(), claims: [] };
 }
 
+function restoreClaimState(database: Database): Database {
+  const pendingItems = new Set(database.claims.filter(({ status }) => status === "pending").map(({ itemId }) => itemId));
+  for (const { item, secretHint } of database.items) {
+    item.canVerify = hasPrivateVerification(item, secretHint);
+    if (item.status === "verifying" && !pendingItems.has(item.id)) item.status = "open";
+  }
+  return database;
+}
+
 function switchToMemory() {
   storage.memoryOnly = true;
   console.warn("[campus] JSON storage unavailable. Using process memory for demo data.");
@@ -57,18 +71,19 @@ async function save(database: Database): Promise<void> {
 }
 
 async function load(): Promise<Database> {
-  if (storage.memoryOnly) return structuredClone(storage.snapshot ?? initialDatabase());
+  if (storage.memoryOnly) return restoreClaimState(structuredClone(storage.snapshot ?? initialDatabase()));
 
   try {
     const database: Database = JSON.parse(await readFile(dataFile, "utf8"));
     if (database?.version !== 1 || !Array.isArray(database.items) || !Array.isArray(database.claims)) {
       throw new Error("Unsupported campus database format");
     }
+    restoreClaimState(database);
     storage.snapshot = structuredClone(database);
     return database;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") switchToMemory();
-    const database = structuredClone(storage.snapshot ?? initialDatabase());
+    const database = restoreClaimState(structuredClone(storage.snapshot ?? initialDatabase()));
     if (!storage.snapshot) await save(database);
     return database;
   }

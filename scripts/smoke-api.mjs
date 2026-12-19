@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, rmdir } from "node:fs/promises";
+import { mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -161,11 +161,86 @@ try {
   const goodCheck = await post(verifyPath, { action: "check", itemId, answers: ["我记得有一张红色的五角星贴纸"] });
   assert.equal(goodCheck.passed, true);
   assert.equal(goodCheck.usedMock, true);
-  assert.equal(goodCheck.itemStatus, "verifying");
+  assert.equal(goodCheck.itemStatus, "open");
   assert.match(goodCheck.contactInfo, /模拟交接地点/);
   const verifiedItem = (await api(`/api/items/${itemId}`)).item;
-  assert.equal(verifiedItem.status, "verifying");
+  assert.equal(verifiedItem.status, "open");
+  assert.equal((await api(`/api/claims?itemId=${itemId}`)).total, 0);
   assertPublic(verifiedItem);
+
+  const cap = "demo-found-cap";
+  const finder = { "x-demo-role": "finder" };
+  const legacyData = JSON.parse(await readFile(dataFile, "utf8"));
+  legacyData.items.find(({ item }) => item.id === cap).item.status = "verifying";
+  await writeFile(dataFile, JSON.stringify(legacyData), "utf8");
+  assert.equal((await api(`/api/items/${cap}`)).item.status, "open");
+  await api(`/api/items/${cap}`, { method: "PATCH", body: { status: "verifying" }, status: 409 });
+
+  const capQuestions = await post(verifyPath, { action: "generate", itemId: cap });
+  assert.match(capQuestions.questions[0], /部位/);
+  assert.doesNotMatch(capQuestions.questions[0], /黄色|月亮|帽檐/);
+  const capCheck = (answer) => post(verifyPath, { action: "check", itemId: cap, answers: [answer] });
+  const colorOnly = await capCheck("米白色");
+  assert.equal(colorOnly.passed, false);
+  assert.match(colorOnly.feedback, /公开.*复核/);
+  assert.doesNotMatch(colorOnly.feedback, /黄色|月亮|帽檐/);
+  assert.equal(Object.hasOwn(colorOnly, "contactInfo"), false);
+  assert.equal((await capCheck("帽沿外面绣了一个黄色的月亮")).passed, false);
+  assert.equal((await capCheck("帽沿里面绣了一个黄色的月亮")).passed, true);
+  assert.equal((await api(`/api/items/${cap}`)).item.status, "open");
+
+  const evidence = "昨天跑步结束把帽子落在操场的看台，里面有绣上去的小图案。";
+  const manual = (id, name, description = evidence, status = 201) => api("/api/claims", {
+    method: "POST", status, body: { itemId: id, claimantName: name, method: "manual", evidence: description },
+  });
+  await manual(cap, "复核甲", "米白色", 400);
+  const firstReview = await manual(cap, "复核甲");
+  const secondReview = await manual(cap, "复核乙");
+  assert.equal(firstReview.passed, false);
+  assert.equal(firstReview.claim.method, "manual");
+  assert.equal(firstReview.claim.status, "pending");
+  assert.equal(Object.hasOwn(firstReview.claim, "evidence"), false);
+  assert.equal(Object.hasOwn(firstReview, "contactInfo"), false);
+  assert.equal((await manual(cap, "复核甲", evidence, 200)).claim.id, firstReview.claim.id);
+  const publicQueue = await api(`/api/claims?itemId=${cap}`);
+  assert.equal(publicQueue.total, 2);
+  assert.ok(publicQueue.claims.every((claim) => !Object.hasOwn(claim, "evidence")));
+  const reviewerQueue = await api(`/api/claims?itemId=${cap}`, { headers: finder });
+  assert.equal(reviewerQueue.claims[0].evidence, evidence);
+  const firstPath = `/api/claims/${firstReview.claim.id}`;
+  const receipt = await api(firstPath);
+  assert.equal(receipt.itemStatus, "verifying");
+  assert.equal(Object.hasOwn(receipt.claim, "evidence"), false);
+  await api(firstPath, { method: "PATCH", body: { action: "reject" }, status: 403 });
+  await api(`/api/items/${cap}`, { method: "PATCH", body: { status: "resolved" }, status: 409 });
+
+  const review = (id, action) => api(`/api/claims/${id}`, { method: "PATCH", body: { action }, headers: finder });
+  const rejected = await review(firstReview.claim.id, "reject");
+  assert.equal(rejected.claim.status, "rejected");
+  assert.equal(rejected.item.status, "verifying");
+  const thirdReview = await manual(cap, "复核丙");
+  const handed = await review(secondReview.claim.id, "confirm");
+  assert.equal(handed.claim.status, "approved");
+  assert.equal(handed.item.status, "resolved");
+  assert.equal((await review(secondReview.claim.id, "confirm")).claim.status, "approved");
+  assert.equal((await api(`/api/claims/${thirdReview.claim.id}`)).claim.status, "rejected");
+  await manual(cap, "复核丁", evidence, 409);
+
+  for (const clue of [undefined, "米白色"]) {
+    const { item: withoutClue } = await api("/api/items", {
+      method: "POST", status: 201, body: {
+        ...fixture, title: "图书馆测试帽", category: "衣物饰品", color: "", secretHint: clue,
+      },
+    });
+    assert.equal(withoutClue.canVerify, false);
+    assert.equal((await api(`/api/items/${withoutClue.id}`)).item.canVerify, false);
+    await api(verifyPath, { method: "POST", body: { action: "generate", itemId: withoutClue.id }, status: 409 });
+    const fallback = await manual(withoutClue.id, "人工核验");
+    assert.equal((await review(fallback.claim.id, "reject")).item.status, "open");
+    assert.equal((await api(`/api/claims/${fallback.claim.id}`)).itemStatus, "open");
+    const retry = await manual(withoutClue.id, "人工核验");
+    assert.notEqual(retry.claim.id, fallback.claim.id);
+  }
 
   await api("/api/admin/reset", admin);
   await api(itemPath, { status: 404 });

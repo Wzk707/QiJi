@@ -123,7 +123,10 @@ export interface VerifyCheckResult {
 }
 
 export const CLAIM_STATUSES = ["pending", "approved", "rejected"] as const;
+export const MIN_CLAIM_EVIDENCE_LENGTH = 12;
 export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
+export type ClaimMethod = "automatic" | "manual";
+export type ClaimReviewerRole = Extract<DemoRole, "finder" | "admin">;
 
 export interface Claim {
   id: string;
@@ -131,14 +134,24 @@ export interface Claim {
   claimantName: string;
   passed: boolean;
   status: ClaimStatus;
+  method?: ClaimMethod;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface CreateClaimInput {
+interface ClaimApplicant {
   itemId: string;
   claimantName: string;
-  answers: string[];
+}
+
+export type CreateClaimInput = ClaimApplicant & (
+  | { method?: "automatic"; answers: string[] }
+  | { method: "manual"; evidence: string }
+);
+
+export interface ClaimStatusResponse {
+  claim: Claim;
+  itemStatus: ItemStatus;
 }
 
 export interface CreateClaimResponse {
@@ -149,6 +162,22 @@ export interface CreateClaimResponse {
 export interface ClaimListResponse {
   claims: Claim[];
   total: number;
+}
+
+export interface ClaimForReview extends Claim {
+  evidence?: string;
+}
+
+export interface ClaimReviewListResponse {
+  claims: ClaimForReview[];
+  total: number;
+}
+
+export type ClaimReviewAction = "confirm" | "reject";
+
+export interface ClaimReviewResponse {
+  claim: Claim;
+  item: PublicItem;
 }
 
 export interface StatsSummary {

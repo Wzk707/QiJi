@@ -32,10 +32,17 @@ export function PATCH(request: Request, context: Context): Promise<Response> {
       if (!transitions[item.status].includes(status)) {
         throw new ApiError(409, "invalid_status_transition", "请先完成核验，再确认交接。");
       }
+      const pending = claims.filter((claim) => claim.itemId === id && claim.status === "pending");
+      if (status !== "open" && pending.length === 0) {
+        throw new ApiError(409, "claim_required", "请先提交认领申请，再处理交接。");
+      }
+      if (status !== "verifying" && (pending.length > 1 || pending.some((claim) => claim.method === "manual"))) {
+        throw new ApiError(409, "claim_review_required", "请进入认领申请列表，逐条处理待复核的申请。");
+      }
       item.status = status;
       item.updatedAt = new Date().toISOString();
-      for (const claim of claims) {
-        if (claim.itemId === id && claim.status === "pending" && status !== "verifying") {
+      if (status !== "verifying") {
+        for (const claim of pending) {
           claim.status = status === "resolved" ? "approved" : "rejected";
           claim.updatedAt = item.updatedAt;
         }

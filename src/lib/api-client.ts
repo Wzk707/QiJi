@@ -1,6 +1,6 @@
 import type {
-  ApiErrorResponse, ClaimListResponse, CreateClaimInput, CreateClaimResponse,
-  ItemResponse, ItemsQuery, ItemListResponse, ItemStatus, MatchResult,
+  ApiErrorResponse, ClaimReviewerRole, ClaimReviewListResponse, ClaimReviewAction, ClaimReviewResponse,
+  ClaimStatusResponse, CreateClaimInput, CreateClaimResponse, ItemResponse, ItemsQuery, ItemListResponse, MatchResult,
   VerifyCheckResult, VerifyGenerateResult,
 } from "@/types/api";
 
@@ -11,7 +11,8 @@ export class CampusApiError extends Error {
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const headers = options?.body ? { "Content-Type": "application/json" } : undefined;
+  const headers = new Headers(options?.headers);
+  if (options?.body) headers.set("Content-Type", "application/json");
   let response: Response;
   try {
     response = await fetch(`/api${path}`, { cache: "no-store", ...options, headers });
@@ -64,10 +65,17 @@ export const campusApi = {
   claim(input: CreateClaimInput) {
     return request<CreateClaimResponse>("/claims", { method: "POST", body: JSON.stringify(input) });
   },
-  claims(id: string, signal?: AbortSignal) {
-    return request<ClaimListResponse>(`/claims?${new URLSearchParams({ itemId: id })}`, { signal });
+  claimStatus(id: string, signal?: AbortSignal) {
+    return request<ClaimStatusResponse>(`/claims/${encodeURIComponent(id)}`, { signal });
   },
-  updateStatus(id: string, status: ItemStatus) {
-    return request<ItemResponse>(itemHref(id), { method: "PATCH", body: JSON.stringify({ status }) });
+  claims(id: string, role: ClaimReviewerRole, signal?: AbortSignal) {
+    return request<ClaimReviewListResponse>(`/claims?${new URLSearchParams({ itemId: id })}`, {
+      headers: { "x-demo-role": role }, signal,
+    });
+  },
+  reviewClaim(id: string, action: ClaimReviewAction, role: ClaimReviewerRole) {
+    return request<ClaimReviewResponse>(`/claims/${encodeURIComponent(id)}`, {
+      method: "PATCH", body: JSON.stringify({ action }), headers: { "x-demo-role": role },
+    });
   },
 };
