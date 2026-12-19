@@ -1,14 +1,14 @@
 @import "tailwindcss";
 
 @theme {
-  --color-campus-bg: #F4F8FF;
-  --color-campus-ink: #0F172A;
-  --color-campus-muted: #52657C;
-  --color-campus-brand: #2563EB;
-  --color-campus-line: #D6E4FF;
-  --color-campus-hover: #1D4ED8;
-  --color-campus-deep: #1E3A8A;
-  --color-campus-soft: #EAF3FF;
+  --color-campus-bg: #f4f6f3;
+  --color-campus-ink: #102b27;
+  --color-campus-muted: #48615b;
+  --color-campus-brand: #116258;
+  --color-campus-line: #d9e4de;
+  --color-campus-hover: #0d4b46;
+  --color-campus-deep: #104f43;
+  --color-campus-soft: #e6f1ea;
 }
 
 body {
@@ -36,14 +36,14 @@ body {
   border: 1px solid var(--color-campus-line);
   border-radius: 1.125rem;
   background-color: white;
-  box-shadow: 0 2px 6px rgb(30 58 138 / 5%);
+  box-shadow: 0 2px 6px rgb(18 58 46 / 5%);
 }
 
 .campus-control {
   min-height: 3rem;
   min-width: 0;
   padding: 0.625rem 0.875rem;
-  border: 1px solid #9BAEC7;
+  border: 1px solid #9bb6aa;
   border-radius: 0.875rem;
   background: white;
   color: var(--color-campus-ink);
@@ -190,8 +190,8 @@ body:has(.campus-board) { background: white; }
   padding-inline-start: clamp(1rem, 4vw, 3rem);
   border: 1px solid var(--color-campus-line);
   border-radius: 1.25rem;
-  background: white;
-  color: var(--color-campus-ink);
+  background: var(--color-campus-soft);
+  color: var(--color-campus-deep);
 }
 
 .board-hero-photo {
@@ -279,7 +279,7 @@ body:has(.campus-board) { background: white; }
 .board-segments button[aria-pressed="true"] {
   color: var(--color-campus-hover);
   background: white;
-  box-shadow: 0 1px 4px rgb(30 58 138 / 12%);
+  box-shadow: 0 1px 4px rgb(18 58 46 / 12%);
 }
 
 @media (max-width: 639px) {
@@ -297,7 +297,7 @@ body:has(.campus-board) { background: white; }
     border: 1px solid var(--color-campus-line);
     border-radius: 1.45rem;
     background: white;
-    box-shadow: 0 4px 16px rgb(30 58 138 / 9%);
+    box-shadow: 0 4px 16px rgb(18 58 46 / 9%);
   }
 
   .app-nav a {
@@ -336,14 +336,14 @@ body:has(.campus-board) { background: white; }
 }
 
 .status-tag[data-status="resolved"] {
-  background: #EEF2F7;
-  color: #40516A;
+  background: #ebefed;
+  color: #3e5249;
 }
 
 .item-card:has(.item-card-link:hover),
 .item-card:has(.item-card-link:focus-visible) {
   border-color: var(--color-campus-brand);
-  box-shadow: 0 3px 10px rgb(30 58 138 / 8%);
+  box-shadow: 0 3px 10px rgb(18 58 46 / 8%);
 }
 
 .item-card-link::after {
