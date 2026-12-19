@@ -5,7 +5,8 @@ interface Prompt {
 }
 
 const BASE_URL = "https://open.bigmodel.cn/api/paas/v4";
-const TIMEOUT_MS = 4000;
+const TEXT_TIMEOUT_MS = 4000;
+const VISION_TIMEOUT_MS = 8000;
 
 export async function requestAiJson({ instruction, text, image }: Prompt): Promise<unknown> {
   const key = process.env.ZHIPU_API_KEY?.trim();
@@ -34,7 +35,7 @@ export async function requestAiJson({ instruction, text, image }: Prompt): Promi
       }),
       redirect: "error",
       cache: "no-store",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(image ? VISION_TIMEOUT_MS : TEXT_TIMEOUT_MS),
     });
     if (!response.ok) return undefined;
     const payload = await response.json();

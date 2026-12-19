@@ -26,8 +26,16 @@ function localAnalysis(description: string): AnalyzeImageResult {
 
 export async function analyze(description: string, image?: string): Promise<AnalyzeImageResult> {
   const response = aiObject(await requestAiJson({
-    instruction: `提取校园失物招领表单字段 title、category、color、tags、suggestedSecretHint。category 取值为 ${ITEM_CATEGORIES.join("、")}。tags 是 0–8 个简短特征，color 不明确时为空字符串。隐藏线索只给填写建议，禁止捏造不可见细节，禁止输出卡号、姓名、联系方式等个人信息。`,
-    text: JSON.stringify({ description }),
+    instruction: [
+      "你为校园失物招领填写表单。识别物品并按以下 JSON 结构返回。",
+      '{"title":"物品名称","category":"类别","color":"颜色","tags":["可见特征"],"suggestedSecretHint":"核验线索填写建议"}',
+      `title 用简短中文描述具体物品。category 必须从这些值中选择：${ITEM_CATEGORIES.join("、")}。`,
+      "不明确的颜色填空字符串。tags 为 0–8 个简短特征。suggestedSecretHint 提示发布者补充一处未公开的细节。",
+      "请勿捏造不可见细节或输出卡号、姓名、联系方式等个人信息。",
+    ].join(" "),
+    text: image
+      ? `请看图识别主要物品，把物品名称、类别和颜色填到 JSON 表单。用户描述：${JSON.stringify(description)}`
+      : `请根据用户描述填写 JSON 表单。用户描述：${JSON.stringify(description)}`,
     image,
   }));
   if (response) {
