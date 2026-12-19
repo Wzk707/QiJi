@@ -10,8 +10,8 @@ function simplifyAnswer(value: string): string {
   return normalizeText(value)
     .replace(/^(?:我记得|我印象中|应该是|我看到|答案是)+/u, "")
     .replace(/(?:上面|下面|底部|里面|外面|内侧|外侧|处)?(?:贴了|贴着|印着|写着|刻着|有一个|有一只|有一张|有个|有)/gu, "")
-    .replace(/[的了吧呢]+$/u, "")
-    .replace(/的(?=贴纸|挂件|图案|标记|字母|刺绣)/gu, "");
+    .replace(/的/gu, "")
+    .replace(/[了吧呢]+$/u, "");
 }
 
 export function answersMatch(secretHint: string | undefined, answers: string[]): boolean {

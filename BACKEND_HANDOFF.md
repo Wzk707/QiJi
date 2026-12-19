@@ -1,0 +1,62 @@
+# 智寻校园后端交接清单
+
+## 本地启动
+
+在项目根目录使用 Node.js 20.9 或更新版本运行以下命令。
+
+```powershell
+npm ci
+npm run dev
+```
+
+打开 [本地占位页](http://localhost:3000/) 或 [物品列表接口](http://localhost:3000/api/items)。首次读取会生成 18 条校园模拟记录，包含雨伞、蓝牙耳机、校园卡套、保温杯、活页本、帽子和钥匙等可配对记录。预置记录的 `isDemo` 为 `true`。请在公开演示中使用模拟联系方式和测试图片。
+
+## 环境变量
+
+可将 [.env.example](.env.example) 复制为 `.env.local`。无 Key 时可直接运行。
+
+| 变量 | 用途 |
+| --- | --- |
+| `ZHIPU_API_KEY` | 智谱 API Key。留空时全部 AI 功能走本地规则。 |
+| `AI_BASE_URL` | OpenAI 兼容基础地址，默认为智谱 v4 地址。也可填写完整的 `/chat/completions` 地址。 |
+| `AI_VISION_MODEL` | 图片识别模型，默认 `glm-4v-flash`。 |
+| `AI_TEXT_MODEL` | 文本模型，默认 `glm-4-flash`。 |
+| `CAMPUS_DATA_FILE` | 可选的 JSON 路径。默认使用 `data/campus.json`，Vercel 默认使用实例临时目录。 |
+
+AI 调用最多等待 4 秒。无 Key、超时、请求失败、响应格式异常均走本地规则，并返回 `usedMock: true`。仅有图片时，离线模式会返回可编辑草稿。有描述时会提取名称、颜色和标签。按智谱账号实际支持的模型调整模型名。如果配置的视觉模型拒绝 Base64 Data URL，可选用明确支持该格式的模型。 [智谱对话补全接口](https://docs.bigmodel.cn/api-reference/模型-api/对话补全)
+
+磁盘不可用时自动转为当前进程的内存存储。实例临时文件和进程内存会随实例重启而丢失，也不会跨实例共享。需要保存公开演示期间的写入时，使用单实例及可写持久卷。
+
+## 已完成接口
+
+| 方法与路径 | 前端接入要点 |
+| --- | --- |
+| `GET /api/items` | 可传 `type`、`location`、`category`、`status`、`q`，省略参数表示不限。 |
+| `POST /api/items` | 发布后返回公开 `item`，HTTP 201。 |
+| `GET /api/items/[id]` | 返回公开详情，`canVerify` 标明是否配置核验线索，结合 `status` 决定是否显示认领按钮。 |
+| `PATCH /api/items/[id]` | 状态按 `open → verifying → resolved` 推进，`verifying → open` 可退回。确认或退回会同步更新待处理申请。 |
+| `POST /api/claims` | 传 `itemId`、演示名称 `claimantName`、顺序作答的 `answers`。新建返回 201，重复提交已通过的待处理申请返回 200。 |
+| `GET /api/claims?itemId=…` | 查询指定物品的认领记录，按最新提交顺序返回。 |
+| `GET /api/stats` | `resolveRate` 为 0–1，分布按枚举键返回数量，`averageMatchDurationMs` 单位为毫秒。 |
+| `POST /api/admin/reset` | 发送 `x-demo-role: admin`，无需请求体。恢复 18 条预置记录，并清空发布修改和认领记录。 |
+| `POST /api/ai/analyze-image` | 支持 `description` 或 `imageBase64`，也可同时传。图片可传裸 Base64 或 Data URL。 |
+| `POST /api/ai/match` | 传 `itemId`，获取最多 5 条反方向候选。分数为 0–100 的整数，候选不足时返回实际数量。 |
+| `POST /api/ai/verify` | 先传 `{ action: "generate", itemId }`，再传 `{ action: "check", itemId, answers }`。通过后解锁已填写的联系方式，物品进入 `verifying`。 |
+
+请求和响应以 [共享 TypeScript 契约](src/types/api.ts) 和 [开发与接口文档](docs/开发与接口文档.md) 为准。业务错误读取 `error.message`。`x-demo-role` 是公开演示的角色标识。
+
+## 答辩联调
+
+1. 打开 `demo-lost-umbrella` 请求匹配，匹配结果应包含 `demo-found-umbrella`。
+2. 在 `demo-found-umbrella` 发起核验。先用错误答案体验不解锁，再用模拟答案 `红色五角星贴纸` 体验通过。
+3. 表单沿用刚才的答案提交认领。切换到拾主视角后查看申请，并通过 `PATCH` 确认交接。
+4. 查看数据看板，再切换管理员身份重置。核验判定一直在服务端执行，模型只参与题目措辞和反馈选取。隐藏答案、核验作答和联系方式不发给模型。
+
+```powershell
+npx tsc --noEmit
+npm run lint
+npm run build
+npm run test:api
+```
+
+自测会临时启动生产服务并使用独立数据文件，覆盖发布、详情、筛选、认领、统计、重置及三类 AI 的无 Key 兜底。

@@ -114,10 +114,63 @@ try {
   assert.equal(Object.values(stats.byLocation).reduce((sum, n) => sum + n, 0), 19);
   assert.equal(Object.values(stats.byCategory).reduce((sum, n) => sum + n, 0), 19);
 
+  const post = (path, body) => api(path, { method: "POST", body });
+  const analyzePath = "/api/ai/analyze-image";
+  const draft = await post(analyzePath, { description: "在二号食堂捡到一个白色的蓝牙耳机和充电盒" });
+  assert.equal(draft.usedMock, true);
+  assert.equal(draft.title, "白色蓝牙耳机");
+  assert.equal(draft.category, "电子数码");
+  assert.equal(draft.color, "白色");
+  assert.ok(draft.tags.includes("充电盒"));
+  assert.ok(draft.suggestedSecretHint);
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l7kAAAAASUVORK5CYII=";
+  const imageDraft = await post(analyzePath, { imageBase64: `data:image/png;base64,${png}` });
+  assert.equal(imageDraft.usedMock, true);
+  assert.equal(imageDraft.title, "待辨认物品");
+  await api(analyzePath, { method: "POST", body: {}, status: 400 });
+
+  const matchPath = "/api/ai/match";
+  for (const [source, expectedOrder] of [
+    ["demo-lost-umbrella", "found"],
+    ["demo-found-umbrella", "lost"],
+  ]) {
+    const result = await post(matchPath, { itemId: source });
+    assert.equal(result.usedMock, true);
+    assert.equal(result.matches[0].item.id, `demo-${expectedOrder}-umbrella`);
+    assert.ok(result.matches.length <= 5);
+    for (const { item: matchedItem, score, reason } of result.matches) {
+      assertPublic(matchedItem);
+      assert.equal(matchedItem.type, expectedOrder);
+      assert.ok(Number.isInteger(score) && score >= 0 && score <= 100);
+      assert.match(reason, /[\p{Script=Han}]/u);
+    }
+  }
+
+  const verifyPath = "/api/ai/verify";
+  const itemId = "demo-found-umbrella";
+  const questions = await post(verifyPath, { action: "generate", itemId });
+  assert.equal(questions.usedMock, true);
+  assert.equal(questions.questions.length, 1);
+  assert.ok(questions.questions.every((question) => typeof question === "string" && !question.includes("红色五角星")));
+  const badCheck = await post(verifyPath, { action: "check", itemId, answers: ["不是红色五角星贴纸"] });
+  assert.equal(badCheck.passed, false);
+  assert.equal(badCheck.usedMock, true);
+  assert.equal(typeof badCheck.feedback, "string");
+  assert.equal(Object.hasOwn(badCheck, "contactInfo"), false);
+  assert.equal((await api(`/api/items/${itemId}`)).item.status, "open");
+  const goodCheck = await post(verifyPath, { action: "check", itemId, answers: ["我记得有一张红色的五角星贴纸"] });
+  assert.equal(goodCheck.passed, true);
+  assert.equal(goodCheck.usedMock, true);
+  assert.equal(goodCheck.itemStatus, "verifying");
+  assert.match(goodCheck.contactInfo, /模拟交接地点/);
+  const verifiedItem = (await api(`/api/items/${itemId}`)).item;
+  assert.equal(verifiedItem.status, "verifying");
+  assertPublic(verifiedItem);
+
   await api("/api/admin/reset", admin);
   await api(itemPath, { status: 404 });
   assert.equal((await api("/api/stats")).totalItems, 18);
-  console.log("核心接口自测通过：发布、详情、组合筛选、认领、交接、统计和重置。");
+  console.log("核心业务及无 Key 的 AI 接口自测全部通过。");
 } catch (error) {
   console.error(output);
   throw error;
