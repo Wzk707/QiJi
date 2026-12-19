@@ -1,8 +1,18 @@
-export default function Home() {
-  return (
-    <main className="mx-auto max-w-xl px-6 py-20">
-      <h1 className="text-4xl font-semibold tracking-tight">智寻校园</h1>
-      <p className="mt-4 text-lg text-slate-700">校园失物招领服务平台正在建设中。</p>
-    </main>
-  );
+import { CampusBoard } from "@/components/campus-board";
+import {
+  CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, POST_TYPES, type ItemsQuery,
+} from "@/types/api";
+
+type SearchParams = Record<string, string | string[] | undefined>;
+
+export default async function Home({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const params = await searchParams;
+  const initialQuery: ItemsQuery = {
+    type: POST_TYPES.find((value) => value === params.type),
+    location: CAMPUS_LOCATIONS.find((value) => value === params.location),
+    category: ITEM_CATEGORIES.find((value) => value === params.category),
+    status: ITEM_STATUSES.find((value) => value === params.status),
+    q: typeof params.q === "string" ? params.q.trim().slice(0, 160) : undefined,
+  };
+  return <CampusBoard key={JSON.stringify(initialQuery)} initialQuery={initialQuery} />;
 }

@@ -1,1 +1,138 @@
 @import "tailwindcss";
+
+@theme {
+  --color-campus-bg: #f5f8f7;
+  --color-campus-ink: #142a2a;
+  --color-campus-muted: #415857;
+  --color-campus-brand: #135c54;
+  --color-campus-line: #d3e2df;
+}
+
+body {
+  margin: 0;
+  background: var(--color-campus-bg);
+  color: var(--color-campus-ink);
+  font-family: system-ui, "Microsoft YaHei", "PingFang SC", sans-serif;
+}
+
+:where(a, button, input, select, textarea):focus-visible,
+#campus-content:focus-visible {
+  outline: 3px solid #147c70;
+  outline-offset: 3px;
+}
+
+.campus-width {
+  width: min(100% - 2.5rem, 72rem);
+  margin-inline: auto;
+}
+
+.campus-panel {
+  border: 1px solid var(--color-campus-line);
+  border-radius: 1.125rem;
+  background-color: white;
+}
+
+.campus-control {
+  min-height: 3rem;
+  min-width: 0;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid #819996;
+  border-radius: 0.625rem;
+  background: white;
+  color: var(--color-campus-ink);
+  font-size: 1rem;
+}
+
+.campus-button {
+  display: inline-flex;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.625rem 1.125rem;
+  border: 1px solid var(--color-campus-brand);
+  border-radius: 0.625rem;
+  background: var(--color-campus-brand);
+  color: white;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.campus-button:not(:disabled):hover {
+  background: #0d4b46;
+}
+
+.campus-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.campus-button--secondary {
+  border-color: #819996;
+  background: white;
+  color: var(--color-campus-brand);
+}
+
+.campus-button--secondary:not(:disabled):hover {
+  background: #eaf5f1;
+}
+
+.brand-symbol {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border-radius: 0.75rem;
+  background: var(--color-campus-brand);
+  color: white;
+  font-size: 1rem;
+}
+
+.board-intro {
+  background: radial-gradient(ellipse at 80% 0%, #daede5, transparent 62%), #eaf4f0;
+}
+
+.status-tag {
+  border-radius: 999px;
+  background: #e1f2ed;
+  color: #10584a;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.status-tag[data-status="verifying"] {
+  background: #fff0cf;
+  color: #754605;
+}
+
+.status-tag[data-status="resolved"] {
+  background: #ebeff1;
+  color: #354b54;
+}
+
+.item-card:has(.item-card-link:hover),
+.item-card:has(.item-card-link:focus-visible) {
+  border-color: #57998e;
+  box-shadow: 0 8px 24px #13413a12;
+}
+
+.item-card-link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.skip-link {
+  position: absolute;
+  z-index: 10;
+  top: 0.5rem;
+  left: 0.5rem;
+  transform: translateY(-200%);
+  border-radius: 0.5rem;
+  background: white;
+  padding: 0.75rem 1rem;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}

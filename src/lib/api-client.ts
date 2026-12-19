@@ -1,0 +1,73 @@
+import type {
+  ApiErrorResponse, ClaimListResponse, CreateClaimInput, CreateClaimResponse,
+  ItemResponse, ItemsQuery, ItemListResponse, ItemStatus, MatchResult,
+  VerifyCheckResult, VerifyGenerateResult,
+} from "@/types/api";
+
+export class CampusApiError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const headers = options?.body ? { "Content-Type": "application/json" } : undefined;
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, { cache: "no-store", ...options, headers });
+  } catch (error) {
+    if (options?.signal?.aborted) throw error;
+    throw new CampusApiError(0, "连接失败，请检查网络后重试。");
+  }
+  if (!response.ok) {
+    const result: ApiErrorResponse | undefined = await response.json().catch(() => undefined);
+    throw new CampusApiError(response.status, result?.error?.message || "服务暂时不可用，请稍后重试。");
+  }
+  return response.json() as Promise<T>;
+}
+
+export function getErrorMessage(error: unknown): string {
+  return error instanceof CampusApiError ? error.message : "加载失败，请稍后重试。";
+}
+
+export function itemHref(id: string): string {
+  return `/items/${encodeURIComponent(id)}`;
+}
+
+export function itemsQueryString(query: ItemsQuery): string {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) if (value) params.set(name, value);
+  const search = params.toString();
+  return search ? `?${search}` : "";
+}
+
+export const campusApi = {
+  items(query: ItemsQuery, signal?: AbortSignal) {
+    return request<ItemListResponse>(`/items${itemsQueryString(query)}`, { signal });
+  },
+  item(id: string, signal?: AbortSignal) {
+    return request<ItemResponse>(itemHref(id), { signal });
+  },
+  match(id: string, signal?: AbortSignal) {
+    return request<MatchResult>("/ai/match", { method: "POST", body: JSON.stringify({ itemId: id }), signal });
+  },
+  questions(id: string) {
+    return request<VerifyGenerateResult>("/ai/verify", {
+      method: "POST", body: JSON.stringify({ action: "generate", itemId: id }),
+    });
+  },
+  verify(id: string, answers: string[]) {
+    return request<VerifyCheckResult>("/ai/verify", {
+      method: "POST", body: JSON.stringify({ action: "check", itemId: id, answers }),
+    });
+  },
+  claim(input: CreateClaimInput) {
+    return request<CreateClaimResponse>("/claims", { method: "POST", body: JSON.stringify(input) });
+  },
+  claims(id: string, signal?: AbortSignal) {
+    return request<ClaimListResponse>(`/claims?${new URLSearchParams({ itemId: id })}`, { signal });
+  },
+  updateStatus(id: string, status: ItemStatus) {
+    return request<ItemResponse>(itemHref(id), { method: "PATCH", body: JSON.stringify({ status }) });
+  },
+};
