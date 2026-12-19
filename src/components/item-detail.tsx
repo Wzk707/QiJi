@@ -73,8 +73,8 @@ export function ItemDetail({ id }: { id: string }) {
   }, [id, attempt]);
 
   return (
-    <main id="campus-content" tabIndex={-1} className="campus-width py-5 sm:py-8">
-      <Link href="/" className="mb-4 inline-flex min-h-12 items-center gap-2 font-medium text-campus-brand hover:underline">
+    <main id="campus-content" tabIndex={-1} className="campus-width py-3 sm:py-7">
+      <Link href="/" className="mb-2 inline-flex min-h-12 items-center gap-2 text-sm font-semibold text-campus-brand hover:underline">
         <span aria-hidden="true">←</span> 返回物品广场
       </Link>
       {!item && !error && <p className="campus-panel p-6" role="status">正在加载物品详情…</p>}
@@ -98,7 +98,7 @@ export function ItemDetail({ id }: { id: string }) {
               <ItemStatusBadge status={item.status} />
               {item.isDemo && <span className="text-sm text-campus-muted">模拟记录</span>}
             </div>
-            <h1 className="wrap-break-word text-3xl font-bold tracking-tight sm:text-4xl">{item.title}</h1>
+            <h1 className="app-page-title wrap-break-word">{item.title}</h1>
             <div className={`mt-5 grid items-start gap-6 ${item.imageUrl ? "md:grid-cols-2" : ""}`}>
               {item.imageUrl && (
                 <Image unoptimized src={item.imageUrl} alt={item.title} width={720} height={420}

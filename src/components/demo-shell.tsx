@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import type { DemoRole } from "@/types/api";
 
@@ -12,19 +13,30 @@ export function useDemoRole() {
 
 export function DemoShell({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<DemoRole>("loser");
+  const pathname = usePathname();
+  const publishing = pathname === "/publish";
   return (
     <RoleContext.Provider value={role}>
       <a href="#campus-content" className="skip-link">跳到正文</a>
-      <header className="border-b border-campus-line bg-white">
-        <div className="campus-width flex min-h-18 flex-wrap items-center justify-between gap-x-5 gap-y-2 py-2">
-          <Link href="/" className="flex min-h-12 items-center gap-3 text-lg font-bold tracking-tight">
+      <header className="app-header">
+        <div className="campus-width flex min-h-16 items-center justify-between gap-2 sm:gap-5">
+          <Link href="/" className="flex min-h-12 shrink-0 items-center gap-2.5 font-bold tracking-tight sm:text-lg">
             <span className="brand-symbol" aria-hidden="true">寻</span>
             智寻校园
           </Link>
-          <div className="flex items-center gap-2.5">
-            <Link href="/publish" className="campus-button px-3">发布物品</Link>
-            <label htmlFor="demo-role" className="text-sm text-campus-muted">演示身份</label>
-            <select id="demo-role" className="campus-control" value={role} onChange={(event) => setRole(event.target.value as DemoRole)}>
+          <nav className="app-nav" aria-label="主要导航">
+            <Link href="/" aria-current={!publishing ? (pathname === "/" ? "page" : "location") : undefined}>
+              <span className="app-nav-icon app-nav-icon--board" aria-hidden="true" />
+              <span>广场</span>
+            </Link>
+            <Link href="/publish" aria-current={publishing ? "page" : undefined}>
+              <span className="app-nav-icon app-nav-icon--publish" aria-hidden="true" />
+              <span>发布物品</span>
+            </Link>
+          </nav>
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <label htmlFor="demo-role" className="text-xs font-medium text-campus-muted sm:text-sm">演示身份</label>
+            <select id="demo-role" className="campus-control app-role" value={role} onChange={(event) => setRole(event.target.value as DemoRole)}>
               <option value="loser">失主</option>
               <option value="finder">拾主</option>
               <option value="admin">管理员</option>

@@ -186,7 +186,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
   const manualReceipt = receipt?.method === "manual";
   const showManualLink = !manual && !verification?.passed && !receipt && !closed && !loadingReceipt && !receiptError;
   return (
-    <section className="campus-panel mt-5 space-y-4 p-5 sm:p-7" aria-labelledby="item-claim-heading">
+    <section className="campus-panel claim-panel mt-4 space-y-4 p-5 sm:p-7" aria-labelledby="item-claim-heading">
       <h2 id="item-claim-heading" className="text-xl font-semibold">物品认领</h2>
       {receiptNotice && <p role="status" className="text-campus-muted">{receiptNotice}</p>}
       {loadingReceipt ? (
@@ -362,7 +362,7 @@ export function ClaimReview({ item, role, onChange }: {
   }
 
   return (
-    <section className="campus-panel mt-5 space-y-4 p-5 sm:p-7" aria-labelledby="item-review-heading">
+    <section className="campus-panel mt-4 space-y-4 p-5 sm:p-7" aria-labelledby="item-review-heading">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="item-review-heading" className="text-xl font-semibold">认领申请</h2>
         <button type="button" className="campus-button campus-button--secondary" onClick={refresh}

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import Image from "next/image";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { campusApi, getErrorMessage, itemsQueryString } from "@/lib/api-client";
 import {
   CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, type ItemListResponse, type ItemsQuery,
@@ -19,6 +20,9 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
   const [query, setQuery] = useState(initialQuery);
   const [draft, setDraft] = useState(initialQuery);
   const [result, setResult] = useState<BoardResult>();
+  const [showFilters, setShowFilters] = useState(false);
+  const filterButton = useRef<HTMLButtonElement>(null);
+  const filterCount = [query.location, query.category, query.status].filter(Boolean).length;
   const current = result?.query === query ? result : undefined;
   const data = current && "data" in current ? current.data : undefined;
   const error = current && "error" in current ? current.error : undefined;
@@ -40,6 +44,10 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    search();
+  }
+
+  function search() {
     runSearch({ ...draft, type: query.type, q: draft.q?.trim() || undefined });
   }
 
@@ -50,28 +58,41 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
 
   return (
     <main id="campus-content" tabIndex={-1}>
-      <section className="board-intro border-b border-campus-line">
-        <div className="campus-width py-9 sm:py-14">
-          <h1 className="mb-7 text-3xl font-bold tracking-tight sm:mb-9 sm:text-5xl">校园失物招领</h1>
+      <section className="campus-width pt-4 sm:pt-7" aria-labelledby="board-heading">
+          <div className="board-hero">
+            <Image src="/images/campus-found.webp" fill sizes="(max-width: 640px) 100vw, 72rem" preload alt="" />
+            <div>
+              <p className="mb-2 text-sm font-semibold text-emerald-100 sm:mb-3">莆田学院</p>
+              <h1 id="board-heading">校园失物招领</h1>
+            </div>
+          </div>
           <search>
-            <form method="get" onSubmit={submit} aria-label="搜索物品" className="campus-panel p-4 sm:p-6">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <label htmlFor="board-query" className="text-sm font-semibold">关键词或一句话</label>
+            <form method="get" onSubmit={submit} aria-label="搜索物品" className="campus-panel mt-3 p-2.5 sm:mt-4 sm:p-4">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-1.5 sm:gap-2.5">
+                <div className="board-search">
+                  <label htmlFor="board-query" className="sr-only">关键词或一句话</label>
+                  <span className="search-mark" aria-hidden="true" />
                   <input
                     id="board-query"
                     name="q"
                     type="search"
                     className="campus-control w-full"
-                    placeholder="例如：昨天在图书馆丢的黑色伞"
+                    placeholder="物品、地点或特征"
                     maxLength={160}
+                    enterKeyHint="search"
                     value={draft.q ?? ""}
                     onChange={(event) => setDraft({ ...draft, q: event.target.value })}
                   />
                 </div>
-                <button className="campus-button" type="submit">搜索物品</button>
+                <button className="campus-button board-search-submit" type="submit" aria-label="搜索物品">搜索</button>
+                <button className="filter-switch" type="button" ref={filterButton}
+                  aria-controls="board-filters" aria-expanded={showFilters}
+                  onClick={() => setShowFilters((open) => !open)}>
+                  筛选{filterCount > 0 ? ` · ${filterCount}` : ""}
+                </button>
               </div>
-              <div className="mt-4 grid grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+              <div id="board-filters" hidden={!showFilters} className="mt-3 border-t border-campus-line pt-3">
+              <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_1fr_1fr_auto_auto]">
                 <div className="flex min-w-0 flex-col gap-1.5">
                   <label htmlFor="board-location" className="text-sm font-medium">地点</label>
                   <select id="board-location" name="location" className="campus-control w-full" value={draft.location ?? ""}
@@ -105,27 +126,31 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
                 <button type="button" className="campus-button campus-button--secondary" onClick={clearSearch}>
                   清除筛选
                 </button>
+                <button type="button" className="campus-button col-span-2 sm:col-auto" onClick={() => {
+                  search();
+                  setShowFilters(false);
+                  filterButton.current?.focus();
+                }}>应用筛选</button>
+              </div>
               </div>
             </form>
           </search>
-        </div>
       </section>
 
-      <section className="campus-width py-8 sm:py-10" aria-labelledby="board-items-heading">
-        <div className="mb-5 flex flex-wrap items-baseline justify-between gap-3">
-          <h2 id="board-items-heading" className="text-2xl font-semibold">物品广场</h2>
+      <section className="campus-width py-5 sm:py-8" aria-labelledby="board-items-heading">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
+          <h2 id="board-items-heading" className="text-xl font-bold sm:text-2xl">物品广场</h2>
           <p role="status" className="text-sm text-campus-muted">
             {data ? `共 ${data.total} 条记录` : current ? "" : "正在加载物品…"}
           </p>
         </div>
-        <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="发布类型">
+        <div className="board-segments mb-3 sm:mb-5 sm:max-w-sm" role="group" aria-label="发布类型">
           {boardTypes.map(({ type, label }) => (
             <button
               type="button"
               key={label}
               aria-pressed={query.type === type}
               onClick={() => { if (query.type !== type) runSearch({ ...query, type }); }}
-              className={`campus-button ${query.type === type ? "" : "campus-button--secondary"}`}
             >
               {label}
             </button>
@@ -140,7 +165,7 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
           )}
           {data && (
             data.items.length > 0
-              ? <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="物品列表">
+              ? <ul className="grid gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3" aria-label="物品列表">
                   {data.items.map((item) => <li key={item.id}><ItemCard item={item} /></li>)}
                 </ul>
               : <div className="campus-panel space-y-3 p-6">

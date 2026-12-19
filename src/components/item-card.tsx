@@ -25,7 +25,7 @@ export function ItemCard({ item, match }: {
   match?: { score: number; reason: string };
 }) {
   return (
-    <article className="item-card campus-panel relative flex h-full min-w-0 flex-col gap-3 p-5">
+    <article className="item-card campus-panel relative flex h-full min-w-0 flex-col gap-2.5 p-4 sm:p-5">
       {item.imageUrl && (
         <Image
           unoptimized
@@ -36,12 +36,13 @@ export function ItemCard({ item, match }: {
           className="aspect-video w-full rounded-xl object-cover"
         />
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-medium text-campus-brand">{itemTypeLabels[item.type]}</span>
         <ItemStatusBadge status={item.status} />
       </div>
-      <h3 className="text-lg font-semibold leading-snug wrap-break-word">
-        <Link href={itemHref(item.id)} className="item-card-link focus-visible:underline">{item.title}</Link>
+      <h3 className="flex min-w-0 items-center justify-between gap-3 text-lg font-bold leading-snug">
+        <Link href={itemHref(item.id)} className="item-card-link min-w-0 wrap-break-word focus-visible:underline">{item.title}</Link>
+        <span className="item-card-chevron" aria-hidden="true" />
       </h3>
       {(match || item.description !== item.title) && (
         <p className="line-clamp-2 text-sm leading-relaxed text-campus-muted">{match?.reason ?? item.description}</p>

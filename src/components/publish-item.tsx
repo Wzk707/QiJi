@@ -146,8 +146,8 @@ export function PublishItem() {
   }
 
   return (
-    <main id="campus-content" tabIndex={-1} className="campus-width py-7 sm:py-10">
-      <h1 className="mb-5 text-3xl font-bold tracking-tight sm:text-4xl">发布物品</h1>
+    <main id="campus-content" tabIndex={-1} className="campus-width py-5 sm:py-8">
+      <h1 className="app-page-title mb-5">发布物品</h1>
       <form method="post" onSubmit={(event) => { void publish(event); }}>
         <fieldset disabled={Boolean(busy)} className="min-w-0">
           <legend className="sr-only">物品发布表单</legend>
@@ -157,11 +157,11 @@ export function PublishItem() {
                 <h2 id="publish-description-title" className="text-xl font-semibold">物品信息</h2>
                 <fieldset className="flex flex-wrap gap-x-5 gap-y-2">
                   <legend className="mb-1.5 text-sm font-semibold">发布类型</legend>
-                  <label className="flex min-h-10 items-center gap-2">
+                  <label className="flex min-h-11 items-center gap-2">
                     <input type="radio" name="type" value="lost" checked={type === "lost"} onChange={() => setType("lost")} />
                     我丢了物品
                   </label>
-                  <label className="flex min-h-10 items-center gap-2">
+                  <label className="flex min-h-11 items-center gap-2">
                     <input type="radio" name="type" value="found" checked={type === "found"} onChange={() => setType("found")} />
                     我捡到物品
                   </label>
@@ -250,7 +250,7 @@ export function PublishItem() {
         </fieldset>
         <div className="mt-4 space-y-3">
           <p role="alert" className="text-sm text-red-800">{error}</p>
-          <button className="campus-button" disabled={Boolean(busy)} type="submit">
+          <button className="campus-button w-full sm:w-auto" disabled={Boolean(busy)} type="submit">
             {busy === "publish" ? "发布中…" : "发布物品"}
           </button>
         </div>
