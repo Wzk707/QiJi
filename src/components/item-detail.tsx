@@ -29,7 +29,7 @@ function RelatedItems({ source }: { source: PublicItem }) {
         <div className="flex flex-wrap items-center gap-2.5">
           <h2 id="item-related-heading" className="text-xl font-bold text-campus-ai sm:text-2xl">可能匹配的物品</h2>
           {result?.matches.length ? (
-            <span className="ai-chip">✦ {result.usedMock ? "标签匹配" : "跨模态向量匹配"}</span>
+            <span className="ai-chip">✦ {result.usedMock ? "关键词匹配" : "AI 智能匹配"}</span>
           ) : null}
         </div>
       </div>
@@ -55,8 +55,26 @@ function RelatedItems({ source }: { source: PublicItem }) {
 function ItemPhotoPreview({ src, title }: { src: string; title: string }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const [failedSrc, setFailedSrc] = useState<string>();
-  const failed = failedSrc === src;
+  const [retryState, setRetryState] = useState<{ src: string; count: number; waiting: boolean }>({
+    src,
+    count: 0,
+    waiting: false,
+  });
+  const count = retryState.src === src ? retryState.count : 0;
+  const waiting = retryState.src === src && retryState.waiting;
+  const maxRetries = 3;
+  const resolvedSrc = count > 0 && !src.startsWith("data:")
+    ? `${src}${src.includes("?") ? "&" : "?"}r=${count}`
+    : src;
+
+  useEffect(() => {
+    if (!waiting) return;
+    const delay = count === 1 ? 300 : count === 2 ? 900 : 1800;
+    const timer = window.setTimeout(() => {
+      setRetryState((prev) => (prev.src === src ? { ...prev, waiting: false } : prev));
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [src, waiting, count]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -76,11 +94,26 @@ function ItemPhotoPreview({ src, title }: { src: string; title: string }) {
     };
   }, []);
 
-  if (failed) {
+  if (count > maxRetries) {
     return (
-      <div className="flex h-52 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-campus-line bg-campus-bg/70 px-4 text-center text-sm text-campus-muted">
+      <div className="flex h-52 w-full flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-campus-line bg-campus-bg/70 px-4 text-center text-sm text-campus-muted">
         <span aria-hidden="true" className="text-2xl opacity-70">🖼️</span>
-        <span>暂无可显示的照片</span>
+        <span>照片暂时加载失败</span>
+        <button
+          type="button"
+          className="campus-button campus-button--secondary min-h-9 px-3.5 text-xs"
+          onClick={() => setRetryState({ src, count: 1, waiting: false })}
+        >
+          重新加载照片
+        </button>
+      </div>
+    );
+  }
+
+  if (waiting) {
+    return (
+      <div className="campus-skeleton flex h-56 w-full items-center justify-center rounded-xl text-xs text-campus-muted">
+        正在重新加载照片…
       </div>
     );
   }
@@ -93,8 +126,11 @@ function ItemPhotoPreview({ src, title }: { src: string; title: string }) {
         className="group relative block w-full overflow-hidden rounded-xl border border-campus-line bg-campus-bg text-left cursor-zoom-in"
         aria-label={`放大查看「${title}」的照片`}
       >
-        <Image unoptimized src={src} alt={title} width={720} height={420}
-          onError={() => setFailedSrc(src)}
+        <Image unoptimized src={resolvedSrc} alt={title} width={720} height={420}
+          onError={() => {
+            const next = count + 1;
+            setRetryState({ src, count: next, waiting: next <= maxRetries });
+          }}
           className="max-h-96 w-full object-contain transition-transform duration-200 group-hover:scale-[1.015]" />
         <span className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white">
           点击查看大图
@@ -116,7 +152,7 @@ function ItemPhotoPreview({ src, title }: { src: string; title: string }) {
           </form>
         </div>
         <div className="grid place-items-center overflow-auto p-3 sm:p-5">
-          <Image unoptimized src={src} alt={title} width={1280} height={960}
+          <Image unoptimized src={resolvedSrc} alt={title} width={1280} height={960}
             className="max-h-[80dvh] w-auto max-w-full rounded-lg object-contain" />
         </div>
       </dialog>

@@ -1,7 +1,11 @@
 import { CampusBoard } from "@/components/campus-board";
+import { listItems } from "@/lib/db/item-query";
+import { readDatabase } from "@/lib/db/store";
 import {
   CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, POST_TYPES, campusPlace, type ItemsQuery,
 } from "@/types/api";
+
+export const dynamic = "force-dynamic";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -15,5 +19,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
     status: ITEM_STATUSES.find((value) => value === params.status),
     q: typeof params.q === "string" ? params.q.trim().slice(0, 160) : undefined,
   };
-  return <CampusBoard key={JSON.stringify(initialQuery)} initialQuery={initialQuery} />;
+  const { items } = await readDatabase();
+  const matched = listItems(items, initialQuery);
+  return (
+    <CampusBoard
+      key={JSON.stringify(initialQuery)}
+      initialQuery={initialQuery}
+      initialData={{ items: matched, total: matched.length }}
+    />
+  );
 }

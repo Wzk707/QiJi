@@ -2,11 +2,12 @@ import { randomUUID } from "node:crypto";
 import { notifyAgentTasks } from "@/lib/ai/agent-tasks";
 import { recordFoundMatches } from "@/lib/ai/discovery";
 import { embed, itemEmbeddingText } from "@/lib/ai/embedding";
-import { campusDay, normalizeText, searchTerms } from "@/lib/db/item-text";
+import { listItems } from "@/lib/db/item-query";
+import { normalizeText } from "@/lib/db/item-text";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
 import { isPublicVerificationAnswer, privateVerification, verificationDetails } from "@/lib/db/verification";
 import {
-  CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, POST_TYPES, formatItemLocation, campusPlace,
+  CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, POST_TYPES, campusPlace,
   type Item, type ItemListResponse, type ItemResponse, type ItemsQuery, type StoredItem,
 } from "@/types/api";
 import { json, respond } from "../_http";
@@ -31,23 +32,6 @@ function filters(params: URLSearchParams): ItemsQuery {
     status: status ? choice(status, ITEM_STATUSES, "状态") : undefined,
     q: optionalString(params.get("q") ?? undefined, "搜索内容", 160),
   };
-}
-
-function listItems(records: StoredItem[], query: ItemsQuery): Item[] {
-  const q = query.q ?? "";
-  const terms = searchTerms(q);
-  const daysAgo = q.includes("前天") ? 2 : q.includes("昨天") ? 1 : q.includes("今天") ? 0 : null;
-  const date = daysAgo === null ? null : campusDay(Date.now() - daysAgo * 86_400_000);
-  return records.map(({ item }) => item).filter((item) => {
-    if (query.type && item.type !== query.type) return false;
-    if (query.location && item.location !== query.location) return false;
-    if (query.campusPlaceId && item.campusPlaceId !== query.campusPlaceId) return false;
-    if (query.category && item.category !== query.category) return false;
-    if (query.status && item.status !== query.status) return false;
-    if (date && campusDay(item.occurredAt) !== date) return false;
-    const fields = [item.title, item.description, item.location, formatItemLocation(item), item.category, item.color, ...item.tags].map(normalizeText);
-    return terms.every((term) => fields.some((field) => field.includes(normalizeText(term))));
-  }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export function GET(request: Request): Promise<Response> {

@@ -22,7 +22,7 @@ interface Conversation {
   started?: boolean;
   cachedMatches?: CachedTaskView;
 }
-interface History { activeId?: string; conversations: Conversation[] }
+interface History { version?: number; activeId?: string; conversations: Conversation[] }
 
 interface CampusAgentProps {
   initialQuery?: string;
@@ -67,18 +67,35 @@ function snapshot() {
   catch { return emptyHistory; }
 }
 
+const HISTORY_VERSION = 2;
+
+function isBrokenLegacyConversation(conv: Conversation, legacy: boolean): boolean {
+  const hasMisreadReply = conv.turns?.some(
+    (turn) => /(?:丢了|遗失|掉了)/u.test(turn.question) && /捡到的吗|拾到的吗/u.test(turn.answer),
+  );
+  if (hasMisreadReply) return true;
+  if (legacy && conv.started && !conv.cachedMatches) return true;
+  return false;
+}
+
 function readHistory(raw: string): History {
   try {
     const value = JSON.parse(raw);
-    if (Array.isArray(value?.conversations)) return value;
+    if (Array.isArray(value?.conversations)) {
+      const legacy = value.version !== HISTORY_VERSION;
+      const cleaned = value.conversations.filter((conv: Conversation) => !isBrokenLegacyConversation(conv, legacy));
+      const activeId = cleaned.some((conv: Conversation) => conv.id === value.activeId) ? value.activeId : undefined;
+      return { version: HISTORY_VERSION, activeId, conversations: cleaned };
+    }
   } catch { /* Recover from invalid browser storage. */ }
-  return { conversations: [] };
+  return { version: HISTORY_VERSION, conversations: [] };
 }
 
 const MAX_STORED_CONVERSATIONS = 20;
 
 function saveHistory(history: History) {
   const trimmed: History = {
+    version: HISTORY_VERSION,
     activeId: history.activeId,
     conversations: history.conversations.slice(-MAX_STORED_CONVERSATIONS),
   };
@@ -194,6 +211,15 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
   const filledCount = AGENT_FIELDS.filter(field => Boolean(details[field])).length;
   const summaryChips = [details.item, details.place, details.time].filter(Boolean);
   const starters = startersByIntent[intent];
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed?.version !== HISTORY_VERSION) saveHistory(readHistory(raw));
+    } catch { /* ignore */ }
+  }, []);
 
   useEffect(() => {
     if (!initialQuery) return;

@@ -236,7 +236,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                   <strong>{health.openCount} / {health.resolvedCount}</strong>
                 </div>
                 <div className="me-stat-tile me-stat-tile--ai">
-                  <span>✦ 向量覆盖</span>
+                  <span>✦ AI 检索索引</span>
                   <strong>{health.embeddedCount}/{health.itemsCount}</strong>
                 </div>
               </>
@@ -260,7 +260,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                 </div>
                 {health && (
                   <span className="text-xs font-semibold text-campus-ai">
-                    向量化覆盖 {health.itemsCount ? Math.round((100 * health.embeddedCount) / health.itemsCount) : 0}%
+                    AI 检索索引就绪 {health.itemsCount ? Math.round((100 * health.embeddedCount) / health.itemsCount) : 0}%
                   </span>
                 )}
               </div>
@@ -274,26 +274,26 @@ function MyCampusView({ role }: { role: DemoRole }) {
                   </div>
                   <dl className="mt-4 grid gap-2.5 sm:grid-cols-3">
                     <div className="health-item">
-                      <dt>多模态 AI 识图</dt>
+                      <dt>AI 识图服务</dt>
                       <dd>
                         <span className={`health-pill ${health.zhipuConfigured ? "health-pill--ok" : "health-pill--warn"}`}>
-                          {health.zhipuConfigured ? "在线" : "离线降级"}
+                          {health.zhipuConfigured ? "正常运行" : "基础模式"}
                         </span>
                       </dd>
                     </div>
                     <div className="health-item">
-                      <dt>跨模态向量检索</dt>
+                      <dt>AI 智能匹配</dt>
                       <dd>
                         <span className={`health-pill ${health.dashscopeConfigured ? "health-pill--ok" : "health-pill--warn"}`}>
-                          {health.dashscopeConfigured ? "在线（768 维）" : "关键词降级"}
+                          {health.dashscopeConfigured ? "正常运行" : "关键词模式"}
                         </span>
                       </dd>
                     </div>
                     <div className="health-item">
-                      <dt>数据持久化</dt>
+                      <dt>数据存储服务</dt>
                       <dd>
                         <span className={`health-pill ${health.storageMode === "file" ? "health-pill--ok" : "health-pill--warn"}`}>
-                          {health.storageMode === "file" ? "正常写入" : "临时模式"}
+                          {health.storageMode === "file" ? "正常运行" : "临时模式"}
                         </span>
                       </dd>
                     </div>

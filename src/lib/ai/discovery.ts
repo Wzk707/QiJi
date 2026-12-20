@@ -86,9 +86,9 @@ function buildMatchReason(
 ): string {
   const parts: string[] = [];
   if (params.method === "embedding" && params.vector !== undefined) {
-    if (params.vector >= 85) parts.push(`跨模态语义高度相近（${params.vector}%）`);
-    else if (params.vector >= 65) parts.push(`语义特征较接近（${params.vector}%）`);
-    else parts.push(`语义有一定关联（${params.vector}%）`);
+    if (params.vector >= 85) parts.push(`外观与特征高度吻合（${params.vector}%）`);
+    else if (params.vector >= 65) parts.push(`外观与描述较接近（${params.vector}%）`);
+    else parts.push(`特征描述有一定关联（${params.vector}%）`);
   } else if (params.tagReason) {
     parts.push(params.tagReason.replace(/[。.]$/u, ""));
   }
@@ -151,8 +151,18 @@ function rank(clues: Clues, candidates: StoredItem[], query?: number[]): MatchRe
     return [matchCard(clues, record, undefined, tag)];
   }).sort((a, b) => b.score - a.score || b.item.createdAt.localeCompare(a.item.createdAt));
   const byVector = vectorCandidates.filter(({ record }) => recalled.has(record.item.id))
-    .map(({ record, raw }) => matchCard(clues, record, raw))
-    .filter(match => match.score >= MIN_VISIBLE_SCORE);
+    .map(({ record, raw }) => {
+      const queryKind = itemKind(clues.text)?.kind.name;
+      const candidateKind = itemKind([record.item.title, ...record.item.tags].join(" "))?.kind.name;
+      const kindConflict = Boolean(queryKind && candidateKind && queryKind !== candidateKind);
+      return { match: matchCard(clues, record, raw), kindConflict };
+    })
+    .filter(({ match, kindConflict }) => {
+      if (kindConflict) return false;
+      if (match.category === 0 && (match.vector ?? 0) < 60) return false;
+      return match.score >= MIN_VISIBLE_SCORE;
+    })
+    .map(({ match }) => match);
   // Merge both recall paths without changing the raw cosine order of vector results.
   const matches: DiscoveryMatch[] = [];
   while (matches.length < 5 && (byVector.length || tagCandidates.length)) {

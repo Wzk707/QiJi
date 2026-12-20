@@ -36,7 +36,7 @@ export function MatchCards({ matches }: { matches: DiscoveryMatch[] }) {
         {matches.map(({ item, score, vector, tags, category, location, time, reason }) => {
           const high = score >= 80;
           const dimensions = [
-            [vector === undefined ? "标签" : "向量", vector ?? tags],
+            [vector === undefined ? "关键词" : "特征", vector ?? tags],
             ["类别", category],
             ["地点", location],
             ["时间", time],

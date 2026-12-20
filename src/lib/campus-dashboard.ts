@@ -72,6 +72,7 @@ export async function campusDashboard(): Promise<CampusDashboard> {
     };
   });
   const demoCount = items.filter(({ item }) => item.isDemo).length;
+  const monthlyLostItems = monthly.filter(({ item }) => item.type === "lost");
   return {
     month,
     updatedAt: now.toISOString(),
@@ -79,8 +80,8 @@ export async function campusDashboard(): Promise<CampusDashboard> {
     mappedPlaceItems,
     unmappedPlaceItems: items.length - mappedPlaceItems,
     demoCount,
-    monthlyLost: monthly.length,
-    monthlyRecovered: monthly.filter(({ item }) => item.status === "resolved").length,
+    monthlyLost: monthlyLostItems.length,
+    monthlyRecovered: monthlyLostItems.filter(({ item }) => item.status === "resolved").length,
     totalRecovered: items.filter(({ item }) => item.status === "resolved").length,
     averageMatchDurationMs: matchSamples ? Math.round(matchTime / matchSamples) : null,
     simulated: demoCount > 0,

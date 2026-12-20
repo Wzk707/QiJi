@@ -29,12 +29,22 @@ const quickLandmarks: Array<{ id?: CampusPlaceId; label: string }> = [
 
 type BoardResult = { query: ItemsQuery; data: ItemListResponse } | { query: ItemsQuery; error: string };
 
-export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
+export function CampusBoard({
+  initialQuery,
+  initialData,
+}: {
+  initialQuery: ItemsQuery;
+  initialData?: ItemListResponse;
+}) {
   const [query, setQuery] = useState(initialQuery);
   const [draft, setDraft] = useState(initialQuery);
-  const [result, setResult] = useState<BoardResult>();
+  const [result, setResult] = useState<BoardResult | undefined>(
+    initialData ? { query: initialQuery, data: initialData } : undefined,
+  );
+  const [slowLoading, setSlowLoading] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const filterButton = useRef<HTMLButtonElement>(null);
+  const skipFirstFetch = useRef(Boolean(initialData));
 
   // Unified top search bar (AI cross-modal match + optional keyword filter)
   const [searchText, setSearchText] = useState(initialQuery.q ?? "");
@@ -54,15 +64,26 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
   const error = current && "error" in current ? current.error : undefined;
 
   useEffect(() => {
+    if (skipFirstFetch.current) {
+      skipFirstFetch.current = false;
+      return;
+    }
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 12000);
+    const slowTimer = window.setTimeout(() => setSlowLoading(true), 3000);
+    const timeoutTimer = window.setTimeout(() => controller.abort(), 12000);
     campusApi.items(query, controller.signal)
       .then((data) => {
-        window.clearTimeout(timer);
-        if (!controller.signal.aborted) setResult({ query, data });
+        window.clearTimeout(slowTimer);
+        window.clearTimeout(timeoutTimer);
+        if (!controller.signal.aborted) {
+          setSlowLoading(false);
+          setResult({ query, data });
+        }
       })
       .catch((error: unknown) => {
-        window.clearTimeout(timer);
+        window.clearTimeout(slowTimer);
+        window.clearTimeout(timeoutTimer);
+        setSlowLoading(false);
         if (!controller.signal.aborted) {
           setResult({ query, error: getErrorMessage(error) });
         } else {
@@ -70,7 +91,8 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
         }
       });
     return () => {
-      window.clearTimeout(timer);
+      window.clearTimeout(slowTimer);
+      window.clearTimeout(timeoutTimer);
       controller.abort();
     };
   }, [query]);
@@ -192,7 +214,7 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
                   ? `✦ 找到 ${aiResults.length} 条可能匹配的${aiTargetType === "lost" ? "寻物启事" : "失物招领"}`
                   : `暂未找到相近${aiTargetType === "lost" ? "寻物启事" : "失物招领"}`}
                 <span className="ml-2 text-xs font-normal text-campus-muted">
-                  {aiLocal ? "标签匹配" : "跨模态向量"}
+                  {aiLocal ? "关键词匹配" : "AI 智能匹配"}
                 </span>
               </p>
               <button type="button" className="text-xs font-semibold text-campus-muted hover:text-campus-ink"
@@ -250,6 +272,7 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
             <button
               type="button"
               className="clean-pill"
+              title="仅显示待认领（招领）与待找回（寻物）的未结案记录"
               aria-pressed={query.status === "open"}
               onClick={() => {
                 const nextStatus: ItemsQuery["status"] = query.status === "open" ? undefined : "open";
@@ -346,8 +369,14 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
           </div>
         </div>
 
-        {(query.q || query.location || query.category || query.campusPlaceId || (query.status && query.status !== "open")) && (
+        {(query.q || query.location || query.category || query.campusPlaceId || query.status) && (
           <div className="mb-3 flex flex-wrap items-center gap-1.5" aria-label="已启用筛选">
+            {query.status === "open" && (
+              <button type="button" className="active-filter-pill" onClick={() => {
+                setDraft({ ...draft, status: undefined });
+                runSearch({ ...query, status: undefined });
+              }}>待处理（待认领 / 待找回） ×</button>
+            )}
             {query.q && (
               <button type="button" className="active-filter-pill" onClick={() => {
                 setDraft({ ...draft, q: undefined });
@@ -385,19 +414,29 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
 
         <div aria-busy={!current}>
           {!current && (
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
-              {[0, 1, 2, 3, 4, 5].map((idx) => (
-                <li key={idx} className="campus-panel space-y-2.5 p-4">
-                  <div className="flex justify-between">
-                    <div className="campus-skeleton h-4 w-14" />
-                    <div className="campus-skeleton h-4 w-10" />
-                  </div>
-                  <div className="campus-skeleton h-5 w-3/4" />
-                  <div className="campus-skeleton h-3.5 w-full" />
-                  <div className="campus-skeleton h-3.5 w-1/2" />
-                </li>
-              ))}
-            </ul>
+            <div className="space-y-3">
+              {slowLoading && (
+                <div role="status" className="campus-panel flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-campus-muted">
+                  <span>网络稍慢，正在继续加载广场列表…</span>
+                  <button type="button" className="font-semibold text-campus-brand hover:underline" onClick={() => runSearch({ ...query })}>
+                    立即重试
+                  </button>
+                </div>
+              )}
+              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
+                {[0, 1, 2, 3, 4, 5].map((idx) => (
+                  <li key={idx} className="campus-panel space-y-2.5 p-4">
+                    <div className="flex justify-between">
+                      <div className="campus-skeleton h-4 w-14" />
+                      <div className="campus-skeleton h-4 w-10" />
+                    </div>
+                    <div className="campus-skeleton h-5 w-3/4" />
+                    <div className="campus-skeleton h-3.5 w-full" />
+                    <div className="campus-skeleton h-3.5 w-1/2" />
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           {error && (
             <div className="campus-panel space-y-3 p-6 text-center">

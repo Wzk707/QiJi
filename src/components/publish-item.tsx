@@ -99,9 +99,7 @@ export function PublishItem({
   function switchPostType(next: PostType) {
     setType(next);
     setError("");
-    if (role !== "admin") {
-      switchRole(next === "found" ? "finder" : "loser");
-    }
+    switchRole(next === "found" ? "finder" : "loser");
     try {
       const url = new URL(window.location.href);
       url.searchParams.set("type", next);
@@ -152,8 +150,10 @@ export function PublishItem({
       secretHint: text("secretHint"), contactInfo: text("contactInfo"),
       privatePlace: text("privatePlace"), privateTime: text("privateTime"),
     };
+    const effectiveRole = type === "found" ? "finder" : "loser";
     void run("publish", async () => {
-      const { item } = await campusApi.publish(input, role);
+      if (role !== effectiveRole) switchRole(effectiveRole);
+      const { item } = await campusApi.publish(input, effectiveRole);
       router.replace(`${itemHref(item.id)}/matches`);
     });
   }
@@ -171,6 +171,11 @@ export function PublishItem({
           </button>
         </div>
       </div>
+      {role === "admin" && (
+        <p role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50/85 px-3.5 py-2.5 text-xs font-medium text-amber-950">
+          当前为「管理员」视角，提交发布或切换发布类型时会自动切换至对应「{type === "found" ? "拾主" : "失主"}」身份，以便在「我的」中跟踪进度。
+        </p>
+      )}
       <form method="post" onSubmit={(event) => { void publish(event); }}>
         <fieldset disabled={busy === "publish"} className="min-w-0">
           <legend className="sr-only">物品发布表单</legend>
