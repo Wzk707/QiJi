@@ -6,8 +6,8 @@ interface Prompt {
 }
 
 const BASE_URL = "https://open.bigmodel.cn/api/paas/v4";
-const TEXT_TIMEOUT_MS = 4000;
-const VISION_TIMEOUT_MS = 8000;
+const TEXT_TIMEOUT_MS = 7000;
+const VISION_TIMEOUT_MS = 10000;
 
 export async function requestAiJson({ instruction, text, image, onFailure }: Prompt): Promise<unknown> {
   const key = process.env.ZHIPU_API_KEY?.trim();

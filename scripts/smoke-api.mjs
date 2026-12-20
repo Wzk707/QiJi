@@ -364,6 +364,43 @@ try {
   assert.ok(!(await api("/api/agent?task=" + finderTaskId)).initial.some(m => m.item.id === lostBottle.id),
     "resolved lost post must disappear from active XiaoZhi matches");
 
+  // Natural conversational turns: status feedback, platform guidance, and post-task follow-up chat.
+  const chatId = "0123456789abcdef0123456789abcdef";
+  const handedTurn = await post("/api/agent", {
+    id: chatId,
+    message: "我之前的那个水杯现在已经交给失主了",
+    draft: { intent: "found", details: {}, asked: [] },
+  });
+  assert.equal(handedTurn.draft.details.item, undefined, "status update must not falsely extract an item");
+  assert.equal(handedTurn.task, undefined);
+  assert.match(handedTurn.reply, /确认已交接|我的/u);
+  const helpTurn = await post("/api/agent", {
+    id: chatId,
+    message: "防冒领验证怎么用？",
+    draft: handedTurn.draft,
+    history: [
+      { role: "user", text: "我之前的那个水杯现在已经交给失主了" },
+      { role: "assistant", text: handedTurn.reply },
+    ],
+  });
+  assert.equal(helpTurn.draft.details.item, undefined);
+  assert.match(helpTurn.reply, /核验|联系方式/u);
+  // Follow-up conversation after a watch task already started: chat + clue refinement.
+  const followUpChat = await post("/api/agent", {
+    id: finderTaskId,
+    message: "谢谢小智",
+    draft: foundTurn.draft,
+  });
+  assert.match(followUpChat.reply, /不客气|随时/u);
+  const followUpClue = await post("/api/agent", {
+    id: finderTaskId,
+    message: "是在东区操场捡到的",
+    draft: foundTurn.draft,
+  });
+  assert.ok(followUpClue.task);
+  assert.match(followUpClue.draft.details.place ?? "", /操场/u);
+  assert.match(followUpClue.reply, /重新比对|更新线索/u);
+
   const photoTaskId = "1234567890abcdef0000000000000000";
   const emptyDraft = { details: {}, asked: [] };
   const imageBase64 = `data:image/png;base64,${png}`;

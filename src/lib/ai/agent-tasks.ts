@@ -40,6 +40,7 @@ export async function saveAgentPhoto(id: string, image: string) {
     if (embedding) photos.push({ id, embedding, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
     database.agentPhotoDrafts = photos;
   });
+  return embedding;
 }
 
 function compact({ item, ...match }: DiscoveryMatch): StoredMatch {
@@ -90,6 +91,27 @@ export async function createAgentTask(id: string, details: AgentDetails, intent:
     };
     tasks.push(task);
     if (database.agentPhotoDrafts) database.agentPhotoDrafts = recentPhotoDrafts(database.agentPhotoDrafts, id);
+    return taskView(task, database.items);
+  });
+}
+
+export async function updateAgentTask(
+  id: string,
+  details: AgentDetails,
+  intent: PostType = "lost",
+  photoEmbedding?: number[],
+) {
+  const clues = agentClues(details);
+  const textEmbedding = photoEmbedding ? undefined : await embed({ description: clues.text });
+  return updateDatabase(database => {
+    const task = database.agentTasks?.find(entry => entry.id === id);
+    if (!task) return undefined;
+    task.intent = intent;
+    task.details = details;
+    task.clues = clues;
+    task.embedding = photoEmbedding ?? textEmbedding ?? task.embedding;
+    const { matches } = matchRecords(targetTypeFor(intent), clues, database.items, task.embedding);
+    task.initial = matches.filter(match => match.score >= 55).map(compact);
     return taskView(task, database.items);
   });
 }

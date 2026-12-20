@@ -19,11 +19,17 @@ export interface AgentDraft {
   pending?: AgentField;
 }
 
+export interface AgentHistoryEntry {
+  role: "user" | "assistant";
+  text: string;
+}
+
 export interface AgentTurnInput {
   id: string;
   draft: AgentDraft;
   message?: string;
   imageBase64?: string;
+  history?: AgentHistoryEntry[];
 }
 
 export interface AgentTask {

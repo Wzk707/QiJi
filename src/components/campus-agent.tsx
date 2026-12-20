@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { campusApi, CampusApiError, getErrorMessage } from "@/lib/api-client";
 import { preparePhoto, supportedPhotos } from "@/lib/item-photo";
-import { AGENT_FIELDS, type AgentDetails, type AgentDraft, type AgentTask } from "@/types/agent";
+import { AGENT_FIELDS, type AgentDetails, type AgentDraft, type AgentHistoryEntry, type AgentTask } from "@/types/agent";
 import type { PostType } from "@/types/api";
 import { useDemoRole } from "./demo-shell";
 import { MatchCards } from "./match-results";
@@ -206,7 +206,7 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
   }
 
   async function send(message: string, image?: { dataUrl: string; name: string }) {
-    if ((!message && !image) || inFlight.current || conversation?.started) return;
+    if ((!message && !image) || inFlight.current) return;
     inFlight.current = true;
     const baseDraft: AgentDraft = { intent: preferredIntent, details: {}, asked: [] };
     const current = conversation ?? { id: newId(), turns: [], draft: baseDraft };
@@ -219,14 +219,18 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
     if (fileInput.current) fileInput.current.value = "";
     const displayQuestion = message || "📷 已上传物品照片";
     setWaiting({ text: displayQuestion, photoUrl: image?.dataUrl });
+    const recentHistory: AgentHistoryEntry[] = current.turns.slice(-5).flatMap(turn => [
+      { role: "user", text: turn.question },
+      { role: "assistant", text: turn.answer },
+    ]);
     try {
-      const result = await campusApi.agentTurn(current.id, current.draft, message, image?.dataUrl);
+      const result = await campusApi.agentTurn(current.id, current.draft, message, image?.dataUrl, recentHistory);
       const turnIndex = current.turns.length;
       if (image?.dataUrl) {
         setPhotoPreviews((prev) => ({ ...prev, [`${current.id}:${turnIndex}`]: image.dataUrl }));
       }
       const updated = {
-        ...current, draft: result.draft, started: Boolean(result.task),
+        ...current, draft: result.draft, started: current.started || Boolean(result.task),
         turns: [...current.turns, { question: displayQuestion, answer: result.reply, hasPhoto: Boolean(image) }],
       };
       const nextHistory = readHistory(snapshot());
@@ -457,64 +461,65 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
           <form className="agent-composer" onSubmit={submit}>
             {error && <p className="text-xs text-red-800" role="alert">{error}</p>}
             {monitorError && <p className="text-xs text-campus-muted" role="status">{monitorError}</p>}
-            {conversation?.started ? (
+            {conversation?.started && (
               <div className="flex items-center justify-between gap-2">
                 <p className="agent-task-status truncate" role="status">
                   {monitorError
                     ? "暂时无法检查新动态"
-                    : isFound ? "监控新寻物中" : "监控新招领中"}
+                    : isFound ? "✦ 监控新寻物中" : "✦ 监控新招领中"}
                 </p>
                 <div className="flex shrink-0 items-center gap-1.5">
                   {publishHref && (
-                    <Link href={publishHref} className="campus-button min-h-9 px-3 text-xs">
+                    <Link href={publishHref} className="agent-mini-btn !border-campus-brand !bg-campus-brand !text-white">
                       {isFound ? "发布招领" : "发布寻物"}
                     </Link>
                   )}
-                  <button type="button" className="campus-button campus-button--secondary min-h-9 px-3 text-xs"
+                  <button type="button" className="agent-mini-btn"
                     onClick={() => { select(); input.current?.focus(); }}>
                     + 新对话
                   </button>
                 </div>
               </div>
-            ) : (
-              <>
-                {photo && (
-                  <div className="agent-photo-preview">
-                    <Image unoptimized src={photo.dataUrl} alt="" width={44} height={44} className="size-11 rounded-lg object-cover" />
-                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-campus-ink">{photo.name}</span>
-                    <button type="button" className="text-xs font-semibold text-campus-muted hover:text-red-700"
-                      onClick={() => { setPhoto(undefined); if (fileInput.current) fileInput.current.value = ""; }}>移除</button>
-                  </div>
+            )}
+            {photo && (
+              <div className="agent-photo-preview">
+                <Image unoptimized src={photo.dataUrl} alt="" width={44} height={44} className="size-11 rounded-lg object-cover" />
+                <span className="min-w-0 flex-1 truncate text-xs font-medium text-campus-ink">{photo.name}</span>
+                <button type="button" className="text-xs font-semibold text-campus-muted hover:text-red-700"
+                  onClick={() => { setPhoto(undefined); if (fileInput.current) fileInput.current.value = ""; }}>移除</button>
+              </div>
+            )}
+            <div className="agent-input-row">
+              <label className="agent-photo-btn" title="发图匹配">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.5" /><path d="m21 15-4.5-4.5L9 18" />
+                </svg>
+                <span className="sr-only">上传照片匹配</span>
+                <input ref={fileInput} type="file" className="sr-only" accept={supportedPhotos.join(",")}
+                  disabled={Boolean(waiting) || photoBusy} onChange={event => void pickPhoto(event.target.files?.[0])} />
+              </label>
+              <input ref={input} className="campus-control" aria-label="给小智发消息" value={text}
+                onChange={event => setText(event.target.value)} disabled={Boolean(waiting)}
+                placeholder={photoBusy
+                  ? "正在处理照片…"
+                  : conversation?.started
+                    ? "继续提问，或补充新线索重新匹配"
+                    : isFound ? "描述捡到的物品，或直接向我提问" : "描述丢了什么，或问我任何平台问题"}
+                maxLength={500} enterKeyHint="send" />
+              <button className="campus-button ai-button" type="submit" disabled={Boolean(waiting) || photoBusy || (!text.trim() && !photo)}>发送</button>
+            </div>
+            {!conversation?.started && Boolean(details.item) && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button className="agent-start" type="button" disabled={Boolean(waiting)}
+                  onClick={() => void send(isFound ? "帮我查失主" : "开始找")}>
+                  ✦ {isFound ? "就这些，立即查失主 →" : "就这些，立即帮我找 →"}
+                </button>
+                {publishHref && (
+                  <Link href={publishHref} className="text-xs font-semibold text-campus-brand hover:underline px-1">
+                    {isFound ? "直接去发布招领" : "直接去发布寻物"}
+                  </Link>
                 )}
-                <div className="agent-input-row">
-                  <label className="agent-photo-btn" title="发图匹配">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.5" /><path d="m21 15-4.5-4.5L9 18" />
-                    </svg>
-                    <span className="sr-only">上传照片匹配</span>
-                    <input ref={fileInput} type="file" className="sr-only" accept={supportedPhotos.join(",")}
-                      disabled={Boolean(waiting) || photoBusy} onChange={event => void pickPhoto(event.target.files?.[0])} />
-                  </label>
-                  <input ref={input} className="campus-control" aria-label="给小智发消息" value={text}
-                    onChange={event => setText(event.target.value)} disabled={Boolean(waiting)}
-                    placeholder={photoBusy ? "正在处理照片…" : isFound ? "描述捡到的物品，或点击左侧发图" : "描述丢了什么，或说“我捡到…”"}
-                    maxLength={500} enterKeyHint="send" />
-                  <button className="campus-button ai-button" type="submit" disabled={Boolean(waiting) || photoBusy || (!text.trim() && !photo)}>发送</button>
-                </div>
-                {Boolean(details.item) && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button className="agent-start" type="button" disabled={Boolean(waiting)}
-                      onClick={() => void send(isFound ? "帮我查失主" : "开始找")}>
-                      ✦ {isFound ? "就这些，立即查失主 →" : "就这些，立即帮我找 →"}
-                    </button>
-                    {publishHref && (
-                      <Link href={publishHref} className="text-xs font-semibold text-campus-brand hover:underline px-1">
-                        {isFound ? "直接去发布招领" : "直接去发布寻物"}
-                      </Link>
-                    )}
-                  </div>
-                )}
-              </>
+              </div>
             )}
           </form>
         </section>

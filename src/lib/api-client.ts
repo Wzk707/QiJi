@@ -2,7 +2,7 @@ import type {
   AnalyzeImageInput, AnalyzeImageResult, ApiErrorResponse, DemoRole, HealthStatus,
   CreateItemInput, ItemResponse, ItemsQuery, ItemListResponse, MatchInput, MatchResult,
 } from "@/types/api";
-import type { AgentDraft, AgentTask, AgentTurnResult } from "@/types/agent";
+import type { AgentDraft, AgentHistoryEntry, AgentTask, AgentTurnResult } from "@/types/agent";
 import type { ClaimInput, ClaimProgress, FinderAction, MyCampus } from "@/types/claim";
 
 export class CampusApiError extends Error {
@@ -63,10 +63,10 @@ async function personal<T>(path: string, role: DemoRole, options?: RequestInit, 
 }
 
 export const campusApi = {
-  agentTurn(id: string, draft: AgentDraft, message?: string, imageBase64?: string) {
+  agentTurn(id: string, draft: AgentDraft, message?: string, imageBase64?: string, history?: AgentHistoryEntry[]) {
     return request<AgentTurnResult>("/agent", {
       method: "POST",
-      body: JSON.stringify({ id, draft, message: message || undefined, imageBase64 }),
+      body: JSON.stringify({ id, draft, message: message || undefined, imageBase64, history }),
     });
   },
   agentTask(id: string, signal?: AbortSignal) {
