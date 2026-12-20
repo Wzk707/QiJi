@@ -81,6 +81,9 @@ export const campusApi = {
   publish(input: CreateItemInput, role: DemoRole) {
     return personal<ItemResponse>("/items", role, { method: "POST", body: JSON.stringify(input) });
   },
+  resolveLostItem(id: string, role: DemoRole) {
+    return personal<ItemResponse>(itemHref(id), role, { method: "PATCH", body: JSON.stringify({ status: "resolved" }) });
+  },
   deleteItem(id: string, role: DemoRole) {
     return personal<{ deleted: true; itemId: string }>(itemHref(id), role, { method: "DELETE" });
   },

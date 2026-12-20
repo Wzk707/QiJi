@@ -1,20 +1,39 @@
-import { CAMPUS_LOCATIONS, CAMPUS_PLACES, ITEM_CATEGORIES } from "@/types/api";
+import { CAMPUS_LOCATIONS, CAMPUS_PLACES, ITEM_CATEGORIES, type PostType } from "@/types/api";
 import { AGENT_FIELDS, type AgentDetails, type AgentDraft } from "@/types/agent";
 import { campusDay } from "@/lib/db/item-text";
 import type { Clues } from "./discovery";
 import { itemColor, itemKind } from "./features";
 import { aiObject, aiText, requestAiJson } from "./provider";
 
-const questions = {
-  item: "你丢的是什么？告诉我物品名称就行。",
-  features: "它有没有什么容易认出来的细节，比如挂件、贴纸或划痕？",
-  place: "大概在哪儿丢的？说个楼名或你记得的地点就行。",
-  time: "大概什么时候丢的？记得哪一天就行。",
-};
+const questionsByIntent = {
+  lost: {
+    item: "你丢的是什么？告诉我物品名称就行。",
+    features: "它有没有什么容易认出来的细节，比如挂件、贴纸或划痕？",
+    place: "大概在哪儿丢的？说个楼名或你记得的地点就行。",
+    time: "大概什么时候丢的？记得哪一天就行。",
+  },
+  found: {
+    item: "你捡到的是什么？告诉我物品名称就行。",
+    features: "它有没有什么容易辨认的外观特征，比如颜色、品牌或款式？",
+    place: "大概在哪儿捡到的？说个楼名或你记得的地点就行。",
+    time: "大概什么时候捡到的？记得哪一天就行。",
+  },
+} as const;
 
-const start = /就这些|只有这些|开始找|先帮我找|直接找|确认创建|先找吧|开始匹配/u;
+const foundPhrase = /(?:捡到|拾到|捡了|拾了|拾获|捡起|找失主|找主人|发招领|发布招领|谁丢了)/u;
+const lostPhrase = /(?:我丢了|丢了|遗失|弄丢|掉了|找不到|落下了?|寻物)/u;
+const start = /就这些|只有这些|开始找|先帮我找|直接找|确认创建|先找吧|开始匹配|查一下|帮我查|有没有人丢|有没有人捡|找失主|找一下/u;
 const skip = /^(?:没有|不知道|不清楚|不记得|记不清|忘了|想不起来|跳过|没有了)[。.!！ ]*$/u;
 const timePattern = /(?:\d{4}-\d{2}-\d{2}|(?:\d{4}年)?\d{1,2}月\d{1,2}[日号]|今天|昨天|前天|昨晚|今早|今晨|上周[一二三四五六日天]?|周[一二三四五六日天])(?:(?:早上|上午|中午|下午|晚上|傍晚)?(?:\d{1,2}|[一二两三四五六七八九十]{1,3})[点时](?:半|\d{1,2}分)?)?/u;
+
+function resolveIntent(message: string, current?: PostType): PostType {
+  if (foundPhrase.test(message)) return "found";
+  if (!current && lostPhrase.test(message)) return "lost";
+  if (current === "found" && /^我(?:刚才|昨天|今天|前天|在.{0,12})?(?:丢了|遗失|弄丢|掉了)/u.test(message)) {
+    return "lost";
+  }
+  return current ?? "lost";
+}
 
 function campusLocation(text: string) {
   const landmark = CAMPUS_PLACES.find(place => text.includes(place.label.split("（")[0]));
@@ -27,9 +46,10 @@ function localDetails(message: string): AgentDetails {
   const objectText = [landmark?.label.split("（")[0], location, time].reduce<string>(
     (text, part) => part ? text.replaceAll(part, " ") : text, message,
   );
-  const kind = objectText.includes("图书馆") ? undefined : itemKind(objectText);
+  const kind = itemKind(objectText.replaceAll("图书馆", " "));
   const color = itemColor(objectText);
-  const named = objectText.match(/(?:丢了|遗失了?|找不到|落下了?|弄丢了?)(?:一?[把个件顶只串本张部])?([^，。！？；\s]{1,20})/u)?.[1];
+  const rawNamed = objectText.match(/(?:丢了|遗失了?|找不到|落下了?|弄丢了?|捡到了?|拾到了?|捡了|拾了|拾获了?)(?:一?[把个件顶只串本张部条双支块])?([^，。！？；\s]{1,20})/u)?.[1];
+  const named = rawNamed?.replace(/(?:帮我|让我|查一下|有没有|看看|找失主).*$/u, "").trim() || undefined;
   return {
     item: kind ? (kind.kind.name === "雨伞" ? "伞" : kind.kind.name) : named,
     features: color || undefined,
@@ -39,17 +59,19 @@ function localDetails(message: string): AgentDetails {
   };
 }
 
-async function modelDetails(message: string, draft: AgentDraft, local: AgentDetails, image?: string): Promise<AgentDetails> {
+async function modelDetails(message: string, draft: AgentDraft, local: AgentDetails, intent: PostType, image?: string): Promise<AgentDetails> {
   let failure = false;
   const result = aiObject(await requestAiJson({
     instruction: [
-      "你是莆田学院失物助手。从最新一句提取用户实际提供的信息，结合当前追问理解短回答。",
-      "返回字段 item（物品名，如伞）、features（颜色和特征）、place（用户原话中的地点）、time（保留昨天等原话）、category。",
+      intent === "found"
+        ? "你是莆田学院失物招领助手，用户捡到了物品想找失主。从最新一句提取用户实际提供的物品信息，结合当前追问理解短回答。"
+        : "你是莆田学院失物助手。从最新一句提取用户实际提供的信息，结合当前追问理解短回答。",
+      "返回字段 item（物品名，如伞、水杯）、features（颜色和特征）、place（用户原话中的地点）、time（保留昨天等原话）、category。",
       "没有新增信息的字段省略。不要猜测地点、时间、特征或联系方式。用户只说开始找时返回空对象。",
       ...(image ? ["从照片中识别主要物品，另外返回 color（如黑色）和可辨认的 features。地点和时间只从用户文字提取，不从照片推断。看不清或有多个主体时省略物品名。"] : []),
       "category 必须从此列表选一项：" + ITEM_CATEGORIES.join("、"),
     ].join("\n"),
-    text: JSON.stringify({ message, previous: draft.details, pending: draft.pending }),
+    text: JSON.stringify({ intent, message, previous: draft.details, pending: draft.pending }),
     image,
     onFailure(reason) {
       failure = true;
@@ -83,14 +105,16 @@ async function modelDetails(message: string, draft: AgentDraft, local: AgentDeta
 }
 
 export async function advanceDialogue(draft: AgentDraft, message: string, image?: string) {
+  const intent = resolveIntent(message, draft.intent);
+  const questions = questionsByIntent[intent];
   const startNow = start.test(message);
-  const isOnlyCommand = startNow && !message.replace(/就这些|只有这些|开始找|先帮我找|直接找|确认创建|先找吧|开始匹配|[吧了请就，。！？、\s]/gu, "");
+  const isOnlyCommand = startNow && !message.replace(/就这些|只有这些|开始找|先帮我找|直接找|确认创建|先找吧|开始匹配|查一下|帮我查|有没有人丢失?了?|有没有人捡到?了?|找失主|找一下|[吧了请就给我让看，。！？、\s]/gu, "");
   const skipped = skip.test(message);
   const details = { ...draft.details };
   if (image || (!isOnlyCommand && !skipped)) {
     const description = isOnlyCommand || skipped ? "" : message;
     const local = localDetails(description);
-    const extracted = await modelDetails(description, draft, local, image);
+    const extracted = await modelDetails(description, draft, local, intent, image);
     if (draft.pending === "features" && description && !startNow) {
       extracted.features = image && extracted.features
         ? (description + "、" + extracted.features).slice(0, 220) : description.slice(0, 150);
@@ -114,10 +138,10 @@ export async function advanceDialogue(draft: AgentDraft, message: string, image?
   const nextField = AGENT_FIELDS.find(field =>
     !draft.asked.includes(field) && (!details[field] || field === "features"));
   if (details.item && (startNow || !nextField)) {
-    return { draft: { details, asked: draft.asked }, ready: true, reply: "" };
+    return { draft: { intent, details, asked: draft.asked }, ready: true, reply: "" };
   }
   const pending = !details.item && (startNow || !nextField) ? "item" : nextField ?? "item";
-  return { draft: { details, asked: [...new Set([...draft.asked, pending])], pending }, ready: false, reply: questions[pending] };
+  return { draft: { intent, details, asked: [...new Set([...draft.asked, pending])], pending }, ready: false, reply: questions[pending] };
 }
 
 export function agentClues(details: AgentDetails): Clues {

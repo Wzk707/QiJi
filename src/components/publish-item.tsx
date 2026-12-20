@@ -14,7 +14,9 @@ import { useDemoRole } from "./demo-shell";
 interface PublishItemProps {
   task?: boolean;
   initialType?: PostType;
+  initialTitle?: string;
   initialDescription?: string;
+  initialColor?: string;
   initialPlaceId?: CampusPlaceId;
   initialLocation?: CampusLocation;
   initialCategory?: ItemCategory;
@@ -23,7 +25,9 @@ interface PublishItemProps {
 export function PublishItem({
   task = false,
   initialType,
+  initialTitle = "",
   initialDescription = "",
+  initialColor = "",
   initialPlaceId,
   initialLocation,
   initialCategory,
@@ -33,10 +37,10 @@ export function PublishItem({
   const [type, setType] = useState<PostType>(initialType ?? (!task && role === "finder" ? "found" : "lost"));
   const [location, setLocation] = useState<CampusLocation | "">(initialLocation ?? "");
   const [placeId, setPlaceId] = useState<CampusPlaceId | undefined>(initialPlaceId);
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(initialTitle);
   const [category, setCategory] = useState<ItemCategory | "">(initialCategory ?? "");
   const [description, setDescription] = useState(initialDescription);
-  const [color, setColor] = useState("");
+  const [color, setColor] = useState(initialColor);
   const [tags, setTags] = useState("");
   const [photo, setPhoto] = useState<string>();
   const [secretHintValue, setSecretHintValue] = useState("");

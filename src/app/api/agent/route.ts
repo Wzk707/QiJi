@@ -1,7 +1,7 @@
 import { advanceDialogue } from "@/lib/ai/agent-dialogue";
 import { createAgentTask, getAgentTask, saveAgentPhoto } from "@/lib/ai/agent-tasks";
 import { AGENT_FIELDS, type AgentDraft, type AgentTurnResult } from "@/types/agent";
-import { ITEM_CATEGORIES } from "@/types/api";
+import { ITEM_CATEGORIES, POST_TYPES } from "@/types/api";
 import { ApiError, json, respond } from "../_http";
 import { IMAGE_JSON_LIMIT, choice, imageDataUrl, invalid, optionalString, readObject, requiredString } from "../_validation";
 
@@ -23,6 +23,7 @@ function readDraft(value: unknown): AgentDraft {
   const fields = record(draft.details);
   if (!Array.isArray(draft.asked) || draft.asked.length > 4) invalid("追问记录无效。");
   return {
+    intent: draft.intent === undefined ? undefined : choice(draft.intent, POST_TYPES, "任务方向"),
     details: {
       item: optionalString(fields.item, "物品", 90),
       features: optionalString(fields.features, "特征", 220),
@@ -47,12 +48,16 @@ export function POST(request: Request) {
     const draft = readDraft(input.draft);
     const [turn] = await Promise.all([advanceDialogue(draft, message, image), image && saveAgentPhoto(id, image)]);
     if (!turn.ready) return json<AgentTurnResult>({ draft: turn.draft, reply: turn.reply });
-    const task = await createAgentTask(id, turn.draft.details);
-    const watch = "已帮你持续盯着，有新招领会自动比对。";
-    const reply = task.initial.length
-      ? "帮你建好寻物任务了。先看看这几件可能匹配的物品。" + watch
-      : "帮你建好寻物任务了。暂时没有合适的结果。" + watch;
-    return json<AgentTurnResult>({ draft: { details: task.details, asked: turn.draft.asked }, reply, task });
+    const intent = turn.draft.intent ?? "lost";
+    const task = await createAgentTask(id, turn.draft.details, intent);
+    const reply = intent === "found"
+      ? (task.initial.length
+        ? "帮你查到可能匹配的寻物启事了。已开启持续监控，有新寻物发布也会自动提醒；也可以点下方按钮一键发布失物招领。"
+        : "暂时还没有匹配的寻物启事。已帮你持续盯着，有新寻物发布会自动提醒；建议点下方按钮一键发布失物招领，方便失主认领。")
+      : (task.initial.length
+        ? "帮你建好寻物任务了。先看看这几件可能匹配的物品。已帮你持续盯着，有新招领会自动比对。"
+        : "帮你建好寻物任务了。暂时没有合适的结果。已帮你持续盯着，有新招领会自动比对。");
+    return json<AgentTurnResult>({ draft: { intent, details: task.details, asked: turn.draft.asked }, reply, task });
   });
 }
 

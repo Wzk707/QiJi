@@ -6,7 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { campusApi, CampusApiError, getErrorMessage } from "@/lib/api-client";
 import { formatItemLocation, type ItemStatus, type MatchResult, type PublicItem } from "@/types/api";
 import { MatchCards } from "./match-results";
-import { useDemoRole } from "./demo-shell";
+import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
 import { ClaimFlow } from "./item-claim";
 import { formatCampusDate, ItemStatusBadge, itemTypeLabels } from "./item-card";
 import { SharePosterButton } from "./share-poster";
@@ -115,9 +115,13 @@ function ItemPhotoPreview({ src, title }: { src: string; title: string }) {
 
 export function ItemDetail({ id }: { id: string }) {
   const role = useDemoRole();
+  const switchRole = useSwitchDemoRole();
   const [item, setItem] = useState<PublicItem>();
   const [error, setError] = useState<{ message: string; missing: boolean }>();
   const [attempt, setAttempt] = useState(0);
+  const [ownedLostId, setOwnedLostId] = useState<string>();
+  const [resolving, setResolving] = useState(false);
+  const [resolveError, setResolveError] = useState("");
   const updateStatus = useCallback((status: ItemStatus) => {
     setItem((current) => current && current.status !== status ? { ...current, status } : current);
   }, []);
@@ -133,6 +137,38 @@ export function ItemDetail({ id }: { id: string }) {
       });
     return () => controller.abort();
   }, [id, attempt]);
+
+  const canCheckLostOwner = Boolean(item && item.type === "lost" && !item.isDemo && item.status !== "resolved" && role === "loser");
+  useEffect(() => {
+    if (!canCheckLostOwner || !item) return;
+    const itemId = item.id;
+    const controller = new AbortController();
+    campusApi.me("loser", controller.signal)
+      .then((me) => {
+        if (!controller.signal.aborted) {
+          setOwnedLostId(me.posts.some((post) => post.id === itemId) ? itemId : undefined);
+        }
+      })
+      .catch(() => { if (!controller.signal.aborted) setOwnedLostId(undefined); });
+    return () => controller.abort();
+  }, [canCheckLostOwner, item]);
+
+  const ownsLost = canCheckLostOwner && ownedLostId === item?.id;
+
+  async function markLostResolved() {
+    if (!item || resolving) return;
+    setResolving(true);
+    setResolveError("");
+    try {
+      const { item: updated } = await campusApi.resolveLostItem(item.id, role);
+      setItem(updated);
+      setOwnedLostId(undefined);
+    } catch (err) {
+      setResolveError(getErrorMessage(err));
+    } finally {
+      setResolving(false);
+    }
+  }
 
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width py-3 sm:py-7">
@@ -209,27 +245,60 @@ export function ItemDetail({ id }: { id: string }) {
           {item.type === "found" && (
             role === "loser"
               ? <ClaimFlow item={item} onStatus={updateStatus} />
-              : <Link className="campus-button campus-button--secondary mt-4" href="/me">在我的发布查看认领进度</Link>
+              : (
+                <section className="campus-panel mt-5 flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+                  <div className="min-w-0">
+                    <h2 className="text-base font-bold sm:text-lg">当前为「{role === "finder" ? "拾主" : "管理员"}」演示视角</h2>
+                    <p className="mt-0.5 text-sm text-campus-muted">
+                      如需体验失主认领验证流程，可一键切换为「失主」；或在「我的」处理待复核与交接确认。
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2.5">
+                    <button type="button" className="campus-button ai-button" onClick={() => switchRole("loser")}>
+                      切换为「失主」发起认领
+                    </button>
+                    <Link className="campus-button campus-button--secondary" href="/me">
+                      去「我的」查看进度 →
+                    </Link>
+                  </div>
+                </section>
+              )
           )}
           {item.type === "lost" && item.status !== "resolved" && (
-            <section className="campus-panel mt-5 flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
-              <div>
-                <h2 className="text-lg font-bold">我捡到了类似物品？</h2>
-                <p className="mt-0.5 text-sm text-campus-muted">一键带入该物品地点与类别发布招领，系统将立即匹配通知失主。</p>
+            <section className="campus-panel mt-5 space-y-4 p-5 sm:p-6">
+              {ownsLost && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-campus-soft/70 p-4">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-campus-deep">这是你发布的寻物启事</p>
+                    <p className="mt-0.5 text-xs text-campus-muted">如果物品已经找回，可一键结案，不再参与广场匹配。</p>
+                    {resolveError && <p role="alert" className="mt-1 text-xs text-red-800">{resolveError}</p>}
+                  </div>
+                  <button type="button" className="campus-button shrink-0" disabled={resolving} onClick={() => void markLostResolved()}>
+                    {resolving ? "更新中…" : "✓ 我已找回此物"}
+                  </button>
+                </div>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-lg font-bold">我捡到了类似物品？</h2>
+                  <p className="mt-0.5 text-sm text-campus-muted">一键带入该物品名称、地点与类别发布招领，系统将立即匹配并通知失主。</p>
+                </div>
+                <Link
+                  className="campus-button"
+                  href={{
+                    pathname: "/publish",
+                    query: {
+                      type: "found",
+                      title: item.title,
+                      ...(item.color ? { color: item.color } : {}),
+                      ...(item.campusPlaceId ? { place: item.campusPlaceId } : { location: item.location }),
+                      category: item.category,
+                    },
+                  }}
+                >
+                  发布招领并匹配 →
+                </Link>
               </div>
-              <Link
-                className="campus-button"
-                href={{
-                  pathname: "/publish",
-                  query: {
-                    type: "found",
-                    ...(item.campusPlaceId ? { place: item.campusPlaceId } : {}),
-                    category: item.category,
-                  },
-                }}
-              >
-                发布招领并匹配 →
-              </Link>
             </section>
           )}
           <RelatedItems source={item} key={`${item.id}-${item.status === "resolved"}`} />

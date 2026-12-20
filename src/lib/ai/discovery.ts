@@ -1,4 +1,4 @@
-import { CAMPUS_LOCATIONS, CAMPUS_PLACES, type CampusLocation, type CampusPlaceId, type DiscoveryMatch, type Item, type ItemCategory, type MatchResult, type StoredItem } from "@/types/api";
+import { CAMPUS_LOCATIONS, CAMPUS_PLACES, type CampusLocation, type CampusPlaceId, type DiscoveryMatch, type Item, type ItemCategory, type MatchResult, type PostType, type StoredItem } from "@/types/api";
 import { campusDay, normalizeText, searchTerms } from "@/lib/db/item-text";
 import { analyze } from "./analyze";
 import { calibratedScore, cosine, embed, hasEmbedding, itemEmbeddingText } from "./embedding";
@@ -102,8 +102,12 @@ function rank(clues: Clues, candidates: StoredItem[], query?: number[]): MatchRe
   return { matches: matches.sort((a, b) => b.score - a.score), usedMock: !matches.some(match => match.method === "embedding") };
 }
 
+export function matchRecords(targetType: PostType, clues: Clues, records: StoredItem[], embedding?: number[]) {
+  return rank(clues, records.filter(({ item }) => item.type === targetType && item.status !== "resolved" && item.status !== "claimed"), embedding);
+}
+
 export function matchFoundRecords(clues: Clues, records: StoredItem[], embedding?: number[]) {
-  return rank(clues, records.filter(({ item }) => item.type === "found" && item.status !== "resolved" && item.status !== "claimed"), embedding);
+  return matchRecords("found", clues, records, embedding);
 }
 
 export async function searchMatches(description: string, image: string | undefined, records: StoredItem[]) {
@@ -123,16 +127,32 @@ export async function matchPostedItem(source: StoredItem, records: StoredItem[])
   return rank(itemClues(source), candidates, query);
 }
 
-export function recordFoundMatches(found: StoredItem, records: StoredItem[]) {
-  if (found.item.type !== "found") return;
+export function recordFoundMatches(record: StoredItem, records: StoredItem[]): Array<{ target: StoredItem; score: number }> {
   const matchedAt = new Date().toISOString();
-  for (const lost of records) {
-    if (lost.item.type !== "lost" || lost.item.status === "resolved" || lost.firstMatchedAt) continue;
-    const query = hasEmbedding(lost.embedding) ? lost.embedding : undefined;
-    const [match] = rank(itemClues(lost), [found], query).matches;
+  const hits: Array<{ target: StoredItem; score: number }> = [];
+  if (record.item.type === "found") {
+    for (const lost of records) {
+      if (lost.item.type !== "lost" || lost.item.status === "resolved" || lost.item.status === "claimed") continue;
+      const query = hasEmbedding(lost.embedding) ? lost.embedding : undefined;
+      const [match] = rank(itemClues(lost), [record], query).matches;
+      if (match && match.score >= 60) {
+        if (!lost.firstMatchedAt) {
+          lost.firstMatchedAt = matchedAt;
+          record.firstMatchedAt ??= matchedAt;
+        }
+        hits.push({ target: lost, score: match.score });
+      }
+    }
+    return hits;
+  }
+  const query = hasEmbedding(record.embedding) ? record.embedding : undefined;
+  for (const found of records) {
+    if (found.item.type !== "found" || found.item.status === "resolved" || found.item.status === "claimed") continue;
+    const [match] = rank(itemClues(record), [found], query).matches;
     if (match && match.score >= 60) {
-      lost.firstMatchedAt = matchedAt;
-      found.firstMatchedAt ??= matchedAt;
+      record.firstMatchedAt ??= matchedAt;
+      hits.push({ target: found, score: match.score });
     }
   }
+  return hits;
 }

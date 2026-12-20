@@ -1,4 +1,4 @@
-import type { DiscoveryMatch, ItemCategory } from "./api";
+import type { DiscoveryMatch, ItemCategory, PostType } from "./api";
 
 export const AGENT_FIELDS = ["item", "features", "place", "time"] as const;
 export type AgentField = (typeof AGENT_FIELDS)[number];
@@ -13,6 +13,7 @@ export interface AgentDetails {
 }
 
 export interface AgentDraft {
+  intent?: PostType;
   details: AgentDetails;
   asked: AgentField[];
   pending?: AgentField;
@@ -27,6 +28,7 @@ export interface AgentTurnInput {
 
 export interface AgentTask {
   id: string;
+  intent?: PostType;
   details: AgentDetails;
   initial: DiscoveryMatch[];
   updates: DiscoveryMatch[];

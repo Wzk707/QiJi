@@ -301,6 +301,69 @@ try {
   })).task.id, fastId);
   assert.equal(JSON.parse(await readFile(dataFile, "utf8")).agentTasks.length, 2);
 
+  // Bidirectional XiaoZhi ("found" intent) + cross-post notification + lost post resolution loop.
+  const { item: lostBottle } = await api("/api/items", {
+    method: "POST", status: 201,
+    body: {
+      type: "lost", title: "绿色保温水杯", description: "在操场看台丢了一个绿色水杯。",
+      color: "绿色", tags: ["水杯", "保温杯"], location: "操场", category: "生活用品",
+    },
+  });
+  const finderTaskId = "fedcba0987654321fedcba0987654321";
+  const foundTurn = await post("/api/agent", {
+    id: finderTaskId,
+    message: "我捡到水杯，帮我查一下有没有人丢失了",
+    draft: { details: {}, asked: [] },
+  });
+  assert.equal(foundTurn.draft.intent, "found");
+  assert.equal(foundTurn.draft.details.item, "水杯");
+  assert.ok(foundTurn.task, "found intent with query phrase must immediately search lost posts");
+  assert.equal(foundTurn.task.intent, "found");
+  assert.ok(foundTurn.task.initial.some(m => m.item.id === lostBottle.id),
+    "found XiaoZhi task must match open lost water bottle");
+  const { item: secondLostBottle } = await api("/api/items", {
+    method: "POST", status: 201, headers: { Cookie: otherCookie },
+    body: {
+      type: "lost", title: "白色运动水杯", description: "图书馆自习室丢了白色水杯。",
+      color: "白色", tags: ["水杯"], location: "图书馆", category: "生活用品",
+    },
+  });
+  const finderTaskAfter = await api("/api/agent?task=" + finderTaskId);
+  assert.ok(finderTaskAfter.updates.some(m => m.item.id === secondLostBottle.id),
+    "found XiaoZhi task must receive live updates when a new lost post arrives");
+  const { item: foundBottle } = await api("/api/items", {
+    method: "POST", status: 201, headers: { Cookie: otherCookie, ...finder },
+    body: {
+      type: "found", title: "绿色保温水杯", description: "操场捡到绿色水杯。",
+      color: "绿色", tags: ["水杯"], location: "操场", category: "生活用品", contactInfo: "bottle_finder_01",
+    },
+  });
+  const loserMeAfterMatch = await api("/api/me");
+  assert.ok(loserMeAfterMatch.notifications.some(n => n.itemId === foundBottle.id && n.text.includes("高度匹配")),
+    "posting a matching found item must notify the lost post owner");
+  // Direct manual claim when canVerify === false + full dual handoff loop.
+  assert.equal(foundBottle.canVerify, false);
+  const directManual = await step(foundBottle.id, "manual", { evidence: "杯底贴着软实251小贴纸" });
+  assert.equal(directManual.phase, "pending");
+  const bottleReview = (await api("/api/me", { headers: { Cookie: otherCookie, ...finder } }))
+    .reviews.find(entry => entry.item.id === foundBottle.id);
+  assert.ok(bottleReview);
+  await review(bottleReview.id, "approve", 200, { Cookie: otherCookie, ...finder });
+  const unlockedBottle = await api("/api/claims?itemId=" + foundBottle.id);
+  assert.equal(unlockedBottle.contactInfo, "bottle_finder_01");
+  await step(foundBottle.id, "received");
+  assert.equal((await review(bottleReview.id, "handed", 200, { Cookie: otherCookie, ...finder })).item.status, "resolved");
+  // Lost post owner can mark their lost post as resolved; outsider gets 403.
+  await api("/api/items/" + lostBottle.id, {
+    method: "PATCH", body: { status: "resolved" }, headers: { Cookie: otherCookie }, status: 403,
+  });
+  const resolvedLost = await api("/api/items/" + lostBottle.id, {
+    method: "PATCH", body: { status: "resolved" },
+  });
+  assert.equal(resolvedLost.item.status, "resolved");
+  assert.ok(!(await api("/api/agent?task=" + finderTaskId)).initial.some(m => m.item.id === lostBottle.id),
+    "resolved lost post must disappear from active XiaoZhi matches");
+
   const photoTaskId = "1234567890abcdef0000000000000000";
   const emptyDraft = { details: {}, asked: [] };
   const imageBase64 = `data:image/png;base64,${png}`;

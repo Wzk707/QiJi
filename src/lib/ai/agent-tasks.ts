@@ -1,14 +1,15 @@
 import { embed, hasEmbedding } from "./embedding";
-import { matchFoundRecords, type Clues } from "./discovery";
+import { matchRecords, type Clues } from "./discovery";
 import { agentClues } from "./agent-dialogue";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
-import type { DiscoveryMatch, StoredItem } from "@/types/api";
+import type { DiscoveryMatch, PostType, StoredItem } from "@/types/api";
 import type { AgentDetails, AgentTask } from "@/types/agent";
 
 type StoredMatch = Omit<DiscoveryMatch, "item"> & { itemId: string };
 
 export interface StoredAgentTask {
   id: string;
+  intent?: PostType;
   details: AgentDetails;
   clues: Clues;
   embedding?: number[];
@@ -27,6 +28,10 @@ function recentPhotoDrafts(photos: AgentPhotoDraft[] | undefined, exceptId?: str
   return (photos ?? []).filter(photo => photo.id !== exceptId && photo.expiresAt > now);
 }
 
+function targetTypeFor(intent?: PostType): PostType {
+  return intent === "found" ? "lost" : "found";
+}
+
 export async function saveAgentPhoto(id: string, image: string) {
   const embedding = await embed({ image });
   await updateDatabase(database => {
@@ -42,15 +47,22 @@ function compact({ item, ...match }: DiscoveryMatch): StoredMatch {
 }
 
 function taskView(task: StoredAgentTask, items: StoredItem[]): AgentTask {
-  const found = new Map(items.filter(({ item }) => item.type === "found" && item.status !== "resolved" && item.status !== "claimed")
+  const target = targetTypeFor(task.intent);
+  const candidates = new Map(items.filter(({ item }) => item.type === target && item.status !== "resolved" && item.status !== "claimed")
     .map(({ item }) => [item.id, item]));
   function visible(matches: StoredMatch[]) {
     return matches.flatMap(({ itemId, ...match }) => {
-      const item = found.get(itemId);
+      const item = candidates.get(itemId);
       return item ? [{ ...match, item }] : [];
     });
   }
-  return { id: task.id, details: task.details, initial: visible(task.initial), updates: visible(task.updates) };
+  return {
+    id: task.id,
+    intent: task.intent ?? "lost",
+    details: task.details,
+    initial: visible(task.initial),
+    updates: visible(task.updates),
+  };
 }
 
 export async function getAgentTask(id: string) {
@@ -59,7 +71,7 @@ export async function getAgentTask(id: string) {
   return task && taskView(task, database.items);
 }
 
-export async function createAgentTask(id: string, details: AgentDetails) {
+export async function createAgentTask(id: string, details: AgentDetails, intent: PostType = "lost") {
   const snapshot = await readDatabase();
   const existing = snapshot.agentTasks?.find(task => task.id === id);
   if (existing) return taskView(existing, snapshot.items);
@@ -72,9 +84,9 @@ export async function createAgentTask(id: string, details: AgentDetails) {
     if (previous) return taskView(previous, database.items);
     const savedPhoto = recentPhotoDrafts(database.agentPhotoDrafts).find(draft => draft.id === id);
     const embedding = savedPhoto?.embedding ?? textEmbedding;
-    const { matches } = matchFoundRecords(clues, database.items, embedding);
+    const { matches } = matchRecords(targetTypeFor(intent), clues, database.items, embedding);
     const task: StoredAgentTask = {
-      id, details, clues, embedding, initial: matches.filter(match => match.score >= 55).map(compact), updates: [],
+      id, intent, details, clues, embedding, initial: matches.filter(match => match.score >= 55).map(compact), updates: [],
     };
     tasks.push(task);
     if (database.agentPhotoDrafts) database.agentPhotoDrafts = recentPhotoDrafts(database.agentPhotoDrafts, id);
@@ -83,9 +95,10 @@ export async function createAgentTask(id: string, details: AgentDetails) {
 }
 
 export function notifyAgentTasks(tasks: StoredAgentTask[] | undefined, record: StoredItem) {
-  if (record.item.type !== "found") return;
   for (const task of tasks ?? []) {
-    const [match] = matchFoundRecords(task.clues, [record], hasEmbedding(task.embedding) ? task.embedding : undefined).matches;
+    const target = targetTypeFor(task.intent);
+    if (record.item.type !== target) continue;
+    const [match] = matchRecords(target, task.clues, [record], hasEmbedding(task.embedding) ? task.embedding : undefined).matches;
     if (match && match.score >= 60) task.updates.push(compact(match));
   }
 }

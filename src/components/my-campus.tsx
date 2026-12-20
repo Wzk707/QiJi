@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { campusApi, getErrorMessage, itemHref } from "@/lib/api-client";
-import type { DemoRole, HealthStatus } from "@/types/api";
+import type { DemoRole, HealthStatus, PostType } from "@/types/api";
 import type { ClaimReviewEntry, FinderAction, MyCampus } from "@/types/claim";
-import { useDemoRole } from "./demo-shell";
+import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
 import { formatCampusDate, ItemCard, ItemStatusBadge } from "./item-card";
 
 const roleLabels: Record<DemoRole, { title: string; subtitle: string }> = {
@@ -26,19 +27,25 @@ export function MyCampusPage() {
   return <MyCampusView key={role} role={role} />;
 }
 
-function readTasks(): Array<{ id: string; title: string }> {
+function readTasks(targetIntent: PostType): Array<{ id: string; title: string; intent: PostType }> {
   try {
-    const threads: Array<{ id?: unknown; started?: boolean; draft?: { details?: { item?: unknown } } }> =
+    const threads: Array<{ id?: unknown; started?: boolean; draft?: { intent?: unknown; details?: { item?: unknown } } }> =
       JSON.parse(localStorage.getItem("campus:agent-conversations") ?? "{}")?.conversations;
-    return Array.isArray(threads) ? threads.flatMap(thread => thread?.started && typeof thread.id === "string"
-      && typeof thread.draft?.details?.item === "string" ? [{ id: thread.id, title: thread.draft.details.item }] : []) : [];
+    if (!Array.isArray(threads)) return [];
+    return threads.flatMap(thread => {
+      if (!thread?.started || typeof thread.id !== "string" || typeof thread.draft?.details?.item !== "string") return [];
+      const intent: PostType = thread.draft.intent === "found" ? "found" : "lost";
+      return intent === targetIntent ? [{ id: thread.id, title: thread.draft.details.item, intent }] : [];
+    });
   } catch { return []; }
 }
 
 function MyCampusView({ role }: { role: DemoRole }) {
+  const router = useRouter();
+  const switchRole = useSwitchDemoRole();
   const [data, setData] = useState<MyCampus>();
   const [health, setHealth] = useState<HealthStatus>();
-  const [tasks, setTasks] = useState<Array<{ id: string; title: string }>>([]);
+  const [tasks, setTasks] = useState<Array<{ id: string; title: string; intent: PostType }>>([]);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [busyId, setBusyId] = useState<string>();
@@ -66,7 +73,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
         if (controller.signal.aborted) return;
         setData(value);
         if (healthData) setHealth(healthData);
-        setTasks(role === "loser" ? readTasks() : []);
+        setTasks(role === "loser" ? readTasks("lost") : role === "finder" ? readTasks("found") : []);
         setError("");
       } catch (error) {
         if (!controller.signal.aborted) setError(getErrorMessage(error));
@@ -84,6 +91,21 @@ function MyCampusView({ role }: { role: DemoRole }) {
     setActionError("");
     try {
       await campusApi.reviewClaim(claimId, action);
+      setRefresh((value) => value + 1);
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+    } finally {
+      setBusyId(undefined);
+    }
+  }
+
+  async function handleResolveLost(itemId: string) {
+    if (busyId) return;
+    setBusyId(itemId);
+    setActionError("");
+    try {
+      await campusApi.resolveLostItem(itemId, role);
+      setConfirmDeleteId(undefined);
       setRefresh((value) => value + 1);
     } catch (err) {
       setActionError(getErrorMessage(err));
@@ -364,12 +386,17 @@ function MyCampusView({ role }: { role: DemoRole }) {
                                 {entry.finderConfirmed ? "✓ 拾主已确认交接" : "○ 等待拾主确认"}
                               </span>
                             </div>
-                            {!entry.finderConfirmed && (
+                            {!entry.finderConfirmed ? (
                               <button type="button" className="campus-button" disabled={working}
                                 onClick={() => void handleReview(entry.id, "handed")}>
                                 {working ? "确认中…" : "确认已交接物品"}
                               </button>
-                            )}
+                            ) : !entry.claimantConfirmed ? (
+                              <button type="button" className="campus-button campus-button--secondary text-campus-ai border-[#d9cdf5]"
+                                onClick={() => { switchRole("loser"); router.push(itemHref(entry.item.id)); }}>
+                                切换至「失主」确认收货 →
+                              </button>
+                            ) : null}
                           </div>
                         )}
                       </li>
@@ -415,14 +442,16 @@ function MyCampusView({ role }: { role: DemoRole }) {
             </section>
           )}
 
-          {role === "loser" && (
+          {(role === "loser" || role === "finder") && (
             <section className="campus-panel space-y-3 p-5" aria-labelledby="me-tasks-heading">
-              <h2 id="me-tasks-heading" className="text-lg font-bold sm:text-xl">我的寻物任务</h2>
+              <h2 id="me-tasks-heading" className="text-lg font-bold sm:text-xl">
+                {role === "finder" ? "我的寻主监控任务" : "我的寻物监控任务"}
+              </h2>
               {tasks.length ? <>
                 <ul className="divide-y divide-campus-line">{tasks.map(task =>
-                  <li key={task.id} className="py-2">{task.title} <span className="text-sm text-campus-muted">· 寻物中</span></li>)}</ul>
+                  <li key={task.id} className="py-2">{task.title} <span className="text-sm text-campus-muted">· {task.intent === "found" ? "寻主监控中" : "寻物监控中"}</span></li>)}</ul>
                 <Link href="/agent" className="inline-block text-sm font-semibold text-campus-ai hover:underline">打开小智查看 →</Link>
-              </> : <p className="text-sm text-campus-muted">暂无进行中的寻物任务。</p>}
+              </> : <p className="text-sm text-campus-muted">暂无进行中的监控任务。</p>}
             </section>
           )}
           <section className="space-y-3" aria-labelledby="me-posts-heading">
@@ -438,32 +467,43 @@ function MyCampusView({ role }: { role: DemoRole }) {
               <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {data.posts.map((item) => {
                   const canDelete = !item.isDemo && item.status !== "resolved";
-                  const deleting = busyId === item.id;
+                  const canResolveLost = !item.isDemo && item.type === "lost" && item.status !== "resolved";
+                  const working = busyId === item.id;
                   const confirming = confirmDeleteId === item.id;
                   return (
                     <li key={item.id} className="flex flex-col gap-1.5">
                       <ItemCard item={item} />
-                      {canDelete && (
+                      {(canDelete || canResolveLost) && (
                         <div className="me-delete-bar">
                           {confirming ? (
                             <>
                               <span className="text-xs font-medium text-red-800">确认下架此帖？</span>
                               <div className="flex items-center gap-2">
-                                <button type="button" className="text-xs font-bold text-red-700 hover:underline" disabled={deleting}
+                                <button type="button" className="text-xs font-bold text-red-700 hover:underline" disabled={working}
                                   onClick={() => void handleDelete(item.id)}>
-                                  {deleting ? "下架中…" : "确认下架"}
+                                  {working ? "下架中…" : "确认下架"}
                                 </button>
-                                <button type="button" className="text-xs font-medium text-campus-muted hover:underline" disabled={deleting}
+                                <button type="button" className="text-xs font-medium text-campus-muted hover:underline" disabled={working}
                                   onClick={() => setConfirmDeleteId(undefined)}>
                                   取消
                                 </button>
                               </div>
                             </>
                           ) : (
-                            <button type="button" className="ml-auto text-xs font-semibold text-campus-muted hover:text-red-700"
-                              onClick={() => setConfirmDeleteId(item.id)}>
-                              下架删除
-                            </button>
+                            <>
+                              {canResolveLost ? (
+                                <button type="button" className="text-xs font-bold text-campus-brand hover:underline" disabled={working}
+                                  onClick={() => void handleResolveLost(item.id)}>
+                                  {working ? "更新中…" : "✓ 标记已找回"}
+                                </button>
+                              ) : <span />}
+                              {canDelete && (
+                                <button type="button" className="text-xs font-semibold text-campus-muted hover:text-red-700" disabled={working}
+                                  onClick={() => setConfirmDeleteId(item.id)}>
+                                  下架删除
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       )}

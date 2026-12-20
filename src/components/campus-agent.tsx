@@ -1,10 +1,13 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { campusApi, CampusApiError, getErrorMessage } from "@/lib/api-client";
 import { preparePhoto, supportedPhotos } from "@/lib/item-photo";
-import { AGENT_FIELDS, type AgentDraft, type AgentTask } from "@/types/agent";
+import { AGENT_FIELDS, type AgentDetails, type AgentDraft, type AgentTask } from "@/types/agent";
+import type { PostType } from "@/types/api";
+import { useDemoRole } from "./demo-shell";
 import { MatchCards } from "./match-results";
 
 interface Turn { question: string; answer: string; hasPhoto?: boolean }
@@ -16,16 +19,27 @@ interface Conversation {
 }
 interface History { activeId?: string; conversations: Conversation[] }
 
+interface CampusAgentProps {
+  initialQuery?: string;
+  initialIntent?: PostType;
+}
+
 const storageKey = "campus:agent-conversations";
 const storageEvent = "campus:agent-conversations-changed";
 const emptyHistory = "{}";
-const emptyDraft: AgentDraft = { details: {}, asked: [] };
 const labels = { item: "物品", features: "特征", place: "地点", time: "时间" };
-const starters = [
-  "我昨天在图书馆丢了把黑色折叠伞",
-  "午饭后在渭庄食堂掉了白色蓝牙耳机",
-  "下课在弘文楼遗失了深蓝色校园卡套",
-];
+const startersByIntent: Record<PostType, readonly string[]> = {
+  lost: [
+    "我昨天在图书馆丢了把黑色折叠伞",
+    "午饭后在渭庄食堂掉了白色蓝牙耳机",
+    "我在操场捡到一个绿色水杯，帮我查一下有没有人丢",
+  ],
+  found: [
+    "我在图书馆捡到一把黑色折叠伞，帮我查一下有没有人丢",
+    "在操场捡到一个水杯，帮我找失主",
+    "在渭庄食堂捡到白色蓝牙耳机，查一下有没有人丢失",
+  ],
+};
 let memoryHistory: string | undefined;
 
 function subscribe(update: () => void) {
@@ -33,7 +47,7 @@ function subscribe(update: () => void) {
   window.addEventListener(storageEvent, update);
   return () => {
     window.removeEventListener("storage", update);
-    window.removeEventListener(storageEvent, update);
+    window.removeEventListener("storage", update);
   };
 }
 
@@ -68,10 +82,23 @@ function newId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export function CampusAgent() {
+function buildPublishHref(details: AgentDetails, intent: PostType) {
+  const query: Record<string, string> = { type: intent };
+  if (details.item) query.title = details.item;
+  const desc = [details.item, details.features, details.place, details.time].filter(Boolean).join("，");
+  if (desc) query.description = desc;
+  if (details.place) query.place = details.place;
+  if (details.category) query.category = details.category;
+  if (details.color) query.color = details.color;
+  return { pathname: "/publish", query };
+}
+
+export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
+  const role = useDemoRole();
   const history = readHistory(useSyncExternalStore(subscribe, snapshot, () => emptyHistory));
   const conversation = history.conversations.find(item => item.id === history.activeId);
-  const [text, setText] = useState("");
+  const [preferredIntent, setPreferredIntent] = useState<PostType>(initialIntent ?? (role === "finder" ? "found" : "lost"));
+  const [text, setText] = useState(initialQuery ?? "");
   const [photo, setPhoto] = useState<{ dataUrl: string; name: string }>();
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoPreviews, setPhotoPreviews] = useState<Record<string, string>>({});
@@ -79,6 +106,7 @@ export function CampusAgent() {
   const [error, setError] = useState("");
   const [monitorError, setMonitorError] = useState("");
   const [task, setTask] = useState<AgentTask>();
+  const [notesExpanded, setNotesExpanded] = useState(false);
   const inFlight = useRef(false);
   const log = useRef<HTMLOListElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -86,8 +114,21 @@ export function CampusAgent() {
   const activeTaskId = conversation?.started ? conversation.id : undefined;
   const views = task?.id === activeTaskId ? task : undefined;
   const turns = conversation?.turns ?? [];
-  const details = conversation?.draft.details ?? emptyDraft.details;
+  const details = conversation?.draft.details ?? {};
+  const intent: PostType = conversation?.draft.intent ?? views?.intent ?? preferredIntent;
+  const isFound = intent === "found";
   const filledCount = AGENT_FIELDS.filter(field => Boolean(details[field])).length;
+  const summaryChips = [details.item, details.place, details.time].filter(Boolean);
+  const starters = startersByIntent[intent];
+
+  useEffect(() => {
+    if (!initialQuery) return;
+    if (history.activeId) {
+      saveHistory({ ...readHistory(snapshot()), activeId: undefined });
+    }
+    // Only reset to a fresh conversation when explicitly arriving with a prefill query.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialQuery]);
 
   useEffect(() => {
     if (!activeTaskId) return;
@@ -106,7 +147,7 @@ export function CampusAgent() {
       } catch (error) {
         if (controller.signal.aborted) return;
         missing = error instanceof CampusApiError && error.status === 404;
-        setMonitorError(missing ? "这条寻物任务已失效，可以新建一条。" : "暂时无法检查新招领，连接恢复后会继续。");
+        setMonitorError(missing ? "这条监控任务已失效，可以新建一条。" : "暂时无法检查新动态，连接恢复后会继续。");
       } finally {
         checking = false;
       }
@@ -133,7 +174,20 @@ export function CampusAgent() {
     if (fileInput.current) fileInput.current.value = "";
     setError("");
     setMonitorError("");
+    setNotesExpanded(false);
     saveHistory({ ...readHistory(snapshot()), activeId: id });
+  }
+
+  function switchIntent(next: PostType) {
+    setPreferredIntent(next);
+    if (conversation && !conversation.started && !conversation.turns.length) {
+      const latest = readHistory(snapshot());
+      saveHistory({
+        ...latest,
+        conversations: latest.conversations.map(item => item.id === conversation.id
+          ? { ...item, draft: { ...item.draft, intent: next } } : item),
+      });
+    }
   }
 
   async function pickPhoto(file?: File) {
@@ -154,7 +208,8 @@ export function CampusAgent() {
   async function send(message: string, image?: { dataUrl: string; name: string }) {
     if ((!message && !image) || inFlight.current || conversation?.started) return;
     inFlight.current = true;
-    const current = conversation ?? { id: newId(), turns: [], draft: emptyDraft };
+    const baseDraft: AgentDraft = { intent: preferredIntent, details: {}, asked: [] };
+    const current = conversation ?? { id: newId(), turns: [], draft: baseDraft };
     // Record the conversation ID before sending so retries reuse the same task.
     const latest = readHistory(snapshot());
     if (!conversation) saveHistory({ activeId: current.id, conversations: [...latest.conversations, current] });
@@ -174,8 +229,8 @@ export function CampusAgent() {
         ...current, draft: result.draft, started: Boolean(result.task),
         turns: [...current.turns, { question: displayQuestion, answer: result.reply, hasPhoto: Boolean(image) }],
       };
-      const history = readHistory(snapshot());
-      saveHistory({ ...history, conversations: history.conversations.map(item => item.id === current.id ? updated : item) });
+      const nextHistory = readHistory(snapshot());
+      saveHistory({ ...nextHistory, conversations: nextHistory.conversations.map(item => item.id === current.id ? updated : item) });
       if (result.task) setTask(result.task);
     } catch (error) {
       setError(getErrorMessage(error));
@@ -195,68 +250,128 @@ export function CampusAgent() {
     void send(text.trim(), photo);
   }
 
+  const publishHref = details.item ? buildPublishHref(details, intent) : undefined;
+  const hasHistory = history.conversations.some(item => item.started) || Boolean(conversation?.turns.length);
+
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width agent-page">
       <header className="agent-heading flex flex-wrap items-center gap-2.5">
-        <h1>小智寻物助手</h1>
-        <span className="ai-chip">✦ AI 助手</span>
+        <h1>小智 AI 助手</h1>
+        <span className="ai-chip">✦ 寻物 · 招领双向匹配</span>
       </header>
       <div className="agent-layout">
         <aside className="campus-panel agent-notes" aria-labelledby="agent-notes-title">
-          <div className="flex items-center justify-between gap-2">
-            <h2 id="agent-notes-title">已记录信息</h2>
-            <span className="text-xs font-bold text-campus-ai">
-              {filledCount} / {AGENT_FIELDS.length}
-            </span>
-          </div>
-          <div className="agent-notes-bar" aria-hidden="true">
-            <i style={{ width: `${(filledCount / AGENT_FIELDS.length) * 100}%` }} />
-          </div>
-          <dl className="agent-field-list" aria-live="polite">
-            {AGENT_FIELDS.map(field => {
-              const filled = Boolean(details[field]);
-              return (
-                <div key={field} className={`agent-field-chip ${filled ? "agent-field-chip--filled" : ""}`}>
-                  <dt>{filled ? "✓ " : ""}{labels[field]}</dt>
-                  <dd className={filled ? undefined : "text-campus-muted"}>{details[field] ?? "待补充"}</dd>
-                </div>
-              );
-            })}
-          </dl>
-          {history.conversations.some(item => item.started) || conversation?.turns.length ? (
-            <div className="agent-history">
-              <button type="button" className="campus-button campus-button--secondary" disabled={Boolean(waiting)}
-                onClick={() => { select(); input.current?.focus(); }}>再找一件</button>
-              <label>
-                <span className="sr-only">切换寻物对话</span>
-                <select className="campus-control" value={conversation?.id ?? ""} disabled={Boolean(waiting)}
-                  onChange={event => select(event.target.value || undefined)}>
-                  <option value="">新对话</option>
-                  {history.conversations.map((item, index) => (
-                    <option key={item.id} value={item.id}>{index + 1} · {item.draft.details.item ?? "未完成的寻物对话"}</option>
-                  ))}
-                </select>
-              </label>
+          <div className="agent-notes-head">
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 id="agent-notes-title" className="shrink-0">已记录线索</h2>
+              <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-xs font-bold text-campus-ai border border-[#dcd1f6]">
+                {filledCount}/{AGENT_FIELDS.length}
+              </span>
+              {summaryChips.length > 0 && (
+                <span className="agent-notes-inline truncate text-xs font-medium text-campus-ink">
+                  {summaryChips.join(" · ")}
+                </span>
+              )}
             </div>
-          ) : null}
+            <div className="agent-notes-mobile-actions">
+              {hasHistory && (
+                <button type="button" className="agent-mini-btn" disabled={Boolean(waiting)}
+                  onClick={() => select()}>
+                  + 新建
+                </button>
+              )}
+              <button
+                type="button"
+                className="agent-mini-btn"
+                aria-expanded={notesExpanded}
+                aria-controls="agent-notes-body"
+                onClick={() => setNotesExpanded(open => !open)}
+              >
+                {notesExpanded ? "收起 ▴" : "详情 ▾"}
+              </button>
+            </div>
+          </div>
+
+          <div id="agent-notes-body" className="agent-notes-body" data-expanded={notesExpanded}>
+            <div className="agent-notes-bar" aria-hidden="true">
+              <i style={{ width: `${(filledCount / AGENT_FIELDS.length) * 100}%` }} />
+            </div>
+            <dl className="agent-field-list" aria-live="polite">
+              {AGENT_FIELDS.map(field => {
+                const filled = Boolean(details[field]);
+                return (
+                  <div key={field} className={`agent-field-chip ${filled ? "agent-field-chip--filled" : ""}`}>
+                    <dt>{filled ? "✓ " : ""}{labels[field]}</dt>
+                    <dd className={filled ? undefined : "text-campus-muted"}>{details[field] ?? "待补充"}</dd>
+                  </div>
+                );
+              })}
+            </dl>
+            {publishHref && (
+              <Link href={publishHref} className="campus-button mt-3 w-full text-sm">
+                {isFound ? "一键发布失物招领 →" : "一键发布寻物启事 →"}
+              </Link>
+            )}
+            {hasHistory && (
+              <div className="agent-history">
+                <button type="button" className="campus-button campus-button--secondary" disabled={Boolean(waiting)}
+                  onClick={() => { select(); input.current?.focus(); }}>新建对话</button>
+                <label>
+                  <span className="sr-only">切换对话记录</span>
+                  <select className="campus-control" value={conversation?.id ?? ""} disabled={Boolean(waiting)}
+                    onChange={event => select(event.target.value || undefined)}>
+                    <option value="">新对话</option>
+                    {history.conversations.map((item, index) => (
+                      <option key={item.id} value={item.id}>
+                        {index + 1} · {item.draft.intent === "found" ? "[招领] " : "[寻物] "}
+                        {item.draft.details.item ?? "未完成的对话"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+          </div>
         </aside>
-        <section className="campus-panel agent-chat" aria-label="寻物对话">
+
+        <section className="campus-panel agent-chat" aria-label="小智对话">
           <div className="agent-chat-bar">
             <span className="inline-flex items-center gap-2 font-semibold text-campus-ink">
               <span className="agent-live-dot" aria-hidden="true" />
-              小智在线
+              小智
             </span>
-            <span className="text-xs text-campus-ai">
-              {conversation?.started ? "持续监控中" : "对话寻物"}
-            </span>
+            {conversation?.started ? (
+              <span className="text-xs font-semibold text-campus-ai">
+                ✦ {isFound ? "寻主持续监控中" : "寻物持续监控中"}
+              </span>
+            ) : !turns.length ? (
+              <div className="agent-mode-switch" role="group" aria-label="对话模式">
+                <button type="button" aria-pressed={!isFound} onClick={() => switchIntent("lost")}>
+                  我丢了
+                </button>
+                <button type="button" aria-pressed={isFound} onClick={() => switchIntent("found")}>
+                  我捡到
+                </button>
+              </div>
+            ) : (
+              <span className="text-xs font-semibold text-campus-ai">
+                {isFound ? "✦ 帮找失主模式" : "✦ 帮找失物模式"}
+              </span>
+            )}
           </div>
+
           <ol ref={log} className="agent-log" role="log" aria-label="对话消息">
             <li className="agent-row">
               <span className="agent-avatar" aria-hidden="true">✦</span>
-              <p className="agent-bubble"><span className="sr-only">小智</span>你好，我是小智。你丢了什么？记得的颜色、地点或时间都可以一起告诉我。</p>
+              <p className="agent-bubble">
+                <span className="sr-only">小智</span>
+                {isFound
+                  ? "你好，我是小智。你捡到了什么？发照片或告诉我物品和地点，我马上帮你查有没有同学丢失，也能一键带入发布招领。"
+                  : "你好，我是小智。你丢了什么？颜色、地点、时间或照片都可以告诉我；如果你捡到了东西，也可以直接发给我查失主。"}
+              </p>
             </li>
             {!turns.length && !waiting && !conversation?.started && (
-              <li className="agent-starters" aria-label="快捷寻物示例">
+              <li className="agent-starters" aria-label="快捷示例">
                 {starters.map(sample => (
                   <button key={sample} type="button" className="agent-starter-btn"
                     onClick={() => void send(sample)}>
@@ -288,14 +403,33 @@ export function CampusAgent() {
             {views?.initial.length ? (
               <li className="agent-matches"><MatchCards matches={views.initial} /></li>
             ) : null}
+            {conversation?.started && publishHref && (
+              <li className="agent-publish-card">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-campus-ink">
+                    {isFound ? "顺手发布失物招领，让失主主动认领" : "还没有匹配到？顺手发布寻物启事"}
+                  </p>
+                  <p className="mt-0.5 text-xs text-campus-muted">
+                    已自动带入「{details.item}」的线索，补充联系方式即可发布。
+                  </p>
+                </div>
+                <Link href={publishHref} className={isFound ? "campus-button shrink-0" : "campus-button campus-button--secondary shrink-0"}>
+                  {isFound ? "一键发布招领 →" : "一键发布寻物 →"}
+                </Link>
+              </li>
+            )}
             {views?.updates.map(match => (
               <li key={match.item.id} className="agent-matches agent-live-push">
                 <div className="mb-2.5 flex flex-wrap items-center gap-2">
-                  <span className="ai-chip">✦ 实时监控命中新招领</span>
+                  <span className="ai-chip">✦ {isFound ? "实时监控命中新寻物" : "实时监控命中新招领"}</span>
                 </div>
                 <div className="agent-row mb-2.5">
                   <span className="agent-avatar" aria-hidden="true">✦</span>
-                  <p className="agent-bubble">刚有新的招领和你的寻物任务匹配，来看看是不是这件。</p>
+                  <p className="agent-bubble">
+                    {isFound
+                      ? "刚有新的寻物启事和你捡到的物品高度匹配，来看看是不是失主。"
+                      : "刚有新的招领和你的寻物任务匹配，来看看是不是这件。"}
+                  </p>
                 </div>
                 <MatchCards matches={[match]} />
               </li>
@@ -319,21 +453,31 @@ export function CampusAgent() {
               </li>
             )}
           </ol>
+
           <form className="agent-composer" onSubmit={submit}>
-            {error && <p className="text-red-800" role="alert">{error}</p>}
-            {monitorError && <p className="text-campus-muted" role="status">{monitorError}</p>}
+            {error && <p className="text-xs text-red-800" role="alert">{error}</p>}
+            {monitorError && <p className="text-xs text-campus-muted" role="status">{monitorError}</p>}
             {conversation?.started ? (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="agent-task-status" role="status">{monitorError ? "暂时无法检查新招领" : "持续监控中 · 有新招领自动提醒"}</p>
-                <button type="button" className="campus-button campus-button--secondary min-h-9 px-3 text-xs"
-                  onClick={() => { select(); input.current?.focus(); }}>
-                  + 新建寻物
-                </button>
+              <div className="flex items-center justify-between gap-2">
+                <p className="agent-task-status truncate" role="status">
+                  {monitorError
+                    ? "暂时无法检查新动态"
+                    : isFound ? "监控新寻物中" : "监控新招领中"}
+                </p>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {publishHref && (
+                    <Link href={publishHref} className="campus-button min-h-9 px-3 text-xs">
+                      {isFound ? "发布招领" : "发布寻物"}
+                    </Link>
+                  )}
+                  <button type="button" className="campus-button campus-button--secondary min-h-9 px-3 text-xs"
+                    onClick={() => { select(); input.current?.focus(); }}>
+                    + 新对话
+                  </button>
+                </div>
               </div>
             ) : (
               <>
-                {!turns.length && !waiting && <button className="ai-example" type="button"
-                  onClick={() => { setText("我昨天在图书馆丢了把黑伞"); input.current?.focus(); }}>试试 · 我昨天在图书馆丢了把黑伞</button>}
                 {photo && (
                   <div className="agent-photo-preview">
                     <Image unoptimized src={photo.dataUrl} alt="" width={44} height={44} className="size-11 rounded-lg object-cover" />
@@ -343,24 +487,32 @@ export function CampusAgent() {
                   </div>
                 )}
                 <div className="agent-input-row">
-                  <label className="agent-photo-btn" title="发图寻物">
+                  <label className="agent-photo-btn" title="发图匹配">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.5" /><path d="m21 15-4.5-4.5L9 18" />
                     </svg>
-                    <span className="sr-only">上传照片寻物</span>
+                    <span className="sr-only">上传照片匹配</span>
                     <input ref={fileInput} type="file" className="sr-only" accept={supportedPhotos.join(",")}
                       disabled={Boolean(waiting) || photoBusy} onChange={event => void pickPhoto(event.target.files?.[0])} />
                   </label>
                   <input ref={input} className="campus-control" aria-label="给小智发消息" value={text}
                     onChange={event => setText(event.target.value)} disabled={Boolean(waiting)}
-                    placeholder={photoBusy ? "正在处理照片…" : "描述线索或点击左侧发图"} maxLength={500} enterKeyHint="send" />
+                    placeholder={photoBusy ? "正在处理照片…" : isFound ? "描述捡到的物品，或点击左侧发图" : "描述丢了什么，或说“我捡到…”"}
+                    maxLength={500} enterKeyHint="send" />
                   <button className="campus-button ai-button" type="submit" disabled={Boolean(waiting) || photoBusy || (!text.trim() && !photo)}>发送</button>
                 </div>
                 {Boolean(details.item) && (
-                  <button className="agent-start" type="button" disabled={Boolean(waiting)}
-                    onClick={() => void send("开始找")}>
-                    ✦ 就这些，立即帮我找 →
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button className="agent-start" type="button" disabled={Boolean(waiting)}
+                      onClick={() => void send(isFound ? "帮我查失主" : "开始找")}>
+                      ✦ {isFound ? "就这些，立即查失主 →" : "就这些，立即帮我找 →"}
+                    </button>
+                    {publishHref && (
+                      <Link href={publishHref} className="text-xs font-semibold text-campus-brand hover:underline px-1">
+                        {isFound ? "直接去发布招领" : "直接去发布寻物"}
+                      </Link>
+                    )}
+                  </div>
                 )}
               </>
             )}

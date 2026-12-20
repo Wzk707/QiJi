@@ -64,8 +64,16 @@ export function MatchSearch() {
     {results && <div className="mt-5 space-y-3">
       <p role="status" className="text-sm text-campus-muted">{results.length ? "找到 " + results.length + " 件可能匹配的招领物品" : "暂无匹配，试试补充物品名称、颜色或地点。"} · {local ? "标签匹配" : "跨模态向量匹配"}</p>
       <MatchCards matches={results}/>
-      <Link className="campus-button campus-button--secondary"
-        href={{ pathname: "/publish", query: { task: "lost", description: text.trim() } }}>让小智创建寻物任务</Link>
+      <div className="flex flex-wrap gap-2.5">
+        <Link className="campus-button ai-button"
+          href={{ pathname: "/agent", query: text.trim() ? { q: text.trim(), intent: "lost" } : { intent: "lost" } }}>
+          ✦ 去小智持续监控 →
+        </Link>
+        <Link className="campus-button campus-button--secondary"
+          href={{ pathname: "/publish", query: { task: "lost", description: text.trim() } }}>
+          发布寻物启事
+        </Link>
+      </div>
     </div>}
   </section>;
 }

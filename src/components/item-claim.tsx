@@ -1,9 +1,11 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { campusApi, getErrorMessage } from "@/lib/api-client";
 import type { ItemStatus, PublicItem } from "@/types/api";
 import { MAX_CLAIM_FAILURES, type ClaimInput, type ClaimProgress } from "@/types/claim";
+import { useSwitchDemoRole } from "./demo-shell";
 
 const statusText: Partial<Record<ClaimProgress["phase"], string>> = {
   pending: "已把你的描述交给拾主复核，请稍后到「我的」查看审核结果。",
@@ -13,6 +15,8 @@ const statusText: Partial<Record<ClaimProgress["phase"], string>> = {
 };
 
 export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (status: ItemStatus) => void }) {
+  const router = useRouter();
+  const switchRole = useSwitchDemoRole();
   const [progress, setProgress] = useState<ClaimProgress>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -99,9 +103,15 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
     window.setTimeout(() => setCopyState("idle"), 2500);
   }
 
-  const canSwitchManual = current === "ready" && item.canVerify && (progress?.failures ?? 0) >= 1;
+  const canSwitchManual = current === "ready" && (!item.canVerify || (progress?.failures ?? 0) >= 1);
   const showManualForm = current === "manual" || (canSwitchManual && manualOpen);
   const canStartAuto = current === "ready" && !showManualForm;
+  const waitingFinder = current === "pending" || (current === "approved" && Boolean(progress?.claimantConfirmed) && !progress?.finderConfirmed);
+
+  function goAsFinder() {
+    switchRole("finder");
+    router.push("/me");
+  }
 
   return (
     <section className="campus-panel claim-panel claim-panel--ai mt-5 space-y-4 p-5 sm:p-7" aria-labelledby="item-claim-heading">
@@ -132,12 +142,12 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
             <button type="button" className="campus-button ai-button" disabled={busy}
               onClick={() => void send({ action: "start", itemId: item.id })}>
               <span aria-hidden="true" className="mr-1.5">✦</span>
-              {busy ? "生成中…" : progress?.failures ? "换题重新验证" : "认领"}
+              {busy ? "生成中…" : progress?.failures ? "换题重新验证" : item.canVerify ? "认领" : "问答提交人工复核"}
             </button>
             {canSwitchManual && (
               <button type="button" className="campus-button campus-button--secondary" disabled={busy}
                 onClick={() => { setManualOpen(true); setText(""); }}>
-                转人工复核
+                {item.canVerify ? "转人工复核" : "直接填写归属说明"}
               </button>
             )}
           </div>
@@ -273,9 +283,15 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
       )}
 
       {(current === "approved" || current === "pending" || error) && (
-        <div className="pt-1">
+        <div className="flex flex-wrap items-center gap-2.5 pt-1">
           <button type="button" className="campus-button campus-button--secondary" disabled={busy}
             onClick={() => { setError(""); setRefresh(value => value + 1); }}>刷新认领进度</button>
+          {waitingFinder && (
+            <button type="button" className="campus-button campus-button--secondary text-campus-ai border-[#d9cdf5]"
+              onClick={goAsFinder}>
+              {current === "pending" ? "切换至「拾主」前往审核 →" : "切换至「拾主」确认交接 →"}
+            </button>
+          )}
         </div>
       )}
     </section>

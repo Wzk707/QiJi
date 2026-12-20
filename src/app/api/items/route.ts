@@ -109,8 +109,22 @@ export function POST(request: Request): Promise<Response> {
     const ownerId = viewer.session + (type === "found" ? ":finder" : ":loser");
     const record: StoredItem = { item, ownerId, secretHint, contactInfo, privatePlace, privateTime, embedding, hasReportedTime: Boolean(date) };
     item.canVerify = privateVerification(record).length >= 2;
-    await updateDatabase(({ items, agentTasks }) => {
-      recordFoundMatches(record, items);
+    await updateDatabase(database => {
+      const { items, agentTasks } = database;
+      const hits = recordFoundMatches(record, items);
+      for (const { target, score } of hits) {
+        if (!target.ownerId || target.ownerId === record.ownerId) continue;
+        (database.claimNotices ??= []).push({
+          id: randomUUID(),
+          recipient: target.ownerId,
+          itemId: record.item.id,
+          title: record.item.title,
+          text: record.item.type === "found"
+            ? `有新招领与你的寻物启事「${target.item.title}」高度匹配（${score}%），点击查看并认领。`
+            : `有新寻物启事与你的招领「${target.item.title}」高度匹配（${score}%），点击查看详情。`,
+          createdAt: now,
+        });
+      }
       notifyAgentTasks(agentTasks, record);
       items.push(record);
     });
