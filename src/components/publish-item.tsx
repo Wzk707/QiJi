@@ -270,7 +270,7 @@ export function PublishItem({
               )}
               <p role="alert" className="text-sm text-red-800 empty:hidden">{error}</p>
               <button className="campus-button w-full" disabled={Boolean(busy)} type="submit">
-                {busy === "publish" ? "发布中…" : "发布物品"}
+                {busy === "publish" ? "发布中…" : type === "found" ? "发布失物招领" : "发布寻物启事"}
               </button>
             </div>
           </div>

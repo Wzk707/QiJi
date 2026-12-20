@@ -214,6 +214,23 @@ body {
   box-shadow: inset 0 0 0 1px #dfd4f6;
 }
 
+.nav-badge-dot {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.35rem;
+  min-width: 1.05rem;
+  height: 1.05rem;
+  padding-inline: 0.25rem;
+  border-radius: 999px;
+  background: #e11d48;
+  color: white;
+  font-size: 0.65rem;
+  font-weight: 750;
+  line-height: 1.05rem;
+  text-align: center;
+  box-shadow: 0 0 0 2px white;
+}
+
 /* Choice cards: keep border-width and font-weight constant to avoid layout jump on selection. */
 .publish-type {
   display: flex;

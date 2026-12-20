@@ -121,9 +121,38 @@ export function ItemDetail({ id }: { id: string }) {
   const [ownedLostId, setOwnedLostId] = useState<string>();
   const [resolving, setResolving] = useState(false);
   const [resolveError, setResolveError] = useState("");
+  const [copiedLink, setCopiedLink] = useState(false);
   const updateStatus = useCallback((status: ItemStatus) => {
     setItem((current) => current && current.status !== status ? { ...current, status } : current);
   }, []);
+
+  async function copyItemLink() {
+    const href = window.location.href;
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(href);
+        ok = true;
+      }
+    } catch { /* Fallback for plain HTTP origins. */ }
+    if (!ok) {
+      try {
+        const area = document.createElement("textarea");
+        area.value = href;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(area);
+      } catch { ok = false; }
+    }
+    if (ok) {
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -171,9 +200,17 @@ export function ItemDetail({ id }: { id: string }) {
 
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width py-3 sm:py-7">
-      <Link href="/" className="mb-2 inline-flex min-h-12 items-center gap-2 text-sm font-semibold text-campus-brand hover:underline">
-        <span aria-hidden="true">←</span> 返回物品广场
-      </Link>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <Link href="/" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-campus-brand hover:underline">
+          <span aria-hidden="true">←</span> 返回物品广场
+        </Link>
+        {item && (
+          <button type="button" className="campus-button campus-button--secondary min-h-9 px-3 text-xs"
+            onClick={() => void copyItemLink()}>
+            {copiedLink ? "链接已复制 ✓" : "复制链接"}
+          </button>
+        )}
+      </div>
       {!item && !error && (
         <div className="campus-panel space-y-4 p-5 sm:p-8" role="status" aria-label="正在加载物品详情">
           <div className="flex gap-2">

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { campusApi } from "@/lib/api-client";
 import type { DemoRole } from "@/types/api";
 import { MatchAlert } from "./match-alert";
 
@@ -70,9 +71,33 @@ export function DemoShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const publishing = pathname === "/publish";
   const [toast, setToast] = useState("");
+  const [meBadge, setMeBadge] = useState(0);
   const toastTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function checkPending() {
+      if (document.hidden) return;
+      try {
+        const data = await campusApi.me(role, controller.signal);
+        if (controller.signal.aborted) return;
+        const count = role === "finder"
+          ? data.reviews.filter(entry => entry.phase === "pending" || (entry.phase === "approved" && !entry.finderConfirmed)).length
+          : role === "admin"
+            ? data.notifications.length
+            : data.myClaims.filter(entry => entry.phase === "approved" && !entry.claimantConfirmed).length;
+        setMeBadge(count);
+      } catch { /* Silent background badge check. */ }
+    }
+    void checkPending();
+    window.addEventListener("focus", checkPending);
+    return () => {
+      controller.abort();
+      window.removeEventListener("focus", checkPending);
+    };
+  }, [role, pathname]);
 
   function switchRole(next: DemoRole) {
     setStoredRole(next);
@@ -110,9 +135,14 @@ export function DemoShell({ children }: { children: ReactNode }) {
                 <span className="hidden lg:inline">数据看板</span>
                 <span className="lg:hidden">看板</span>
               </Link>
-              <Link href="/me" aria-current={pathname === "/me" ? "page" : undefined}>
+              <Link href="/me" className="relative" aria-current={pathname === "/me" ? "page" : undefined}>
                 <NavIcon kind="me" />
                 <span>我的</span>
+                {meBadge > 0 && (
+                  <span className="nav-badge-dot" aria-label={`${meBadge} 条待处理`}>
+                    {meBadge > 9 ? "9+" : meBadge}
+                  </span>
+                )}
               </Link>
             </nav>
             <div className="role-pill" data-role={role}>

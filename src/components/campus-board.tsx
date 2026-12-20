@@ -315,11 +315,24 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
 
       <section className="campus-width py-5 sm:py-7" aria-labelledby="board-items-heading">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-baseline gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h2 id="board-items-heading" className="text-lg font-bold sm:text-xl">物品广场</h2>
             <p role="status" className="text-xs text-campus-muted">
               {data ? `${data.total} 条` : current ? "" : "加载中…"}
             </p>
+            <button
+              type="button"
+              className="landmark-chip !min-h-7 !px-2.5 !py-0.5 !text-xs"
+              aria-pressed={query.status === "open"}
+              onClick={() => {
+                const nextStatus: ItemsQuery["status"] = query.status === "open" ? undefined : "open";
+                const next: ItemsQuery = { ...query, status: nextStatus };
+                setDraft((prev) => ({ ...prev, status: nextStatus }));
+                runSearch(next);
+              }}
+            >
+              仅看待认领
+            </button>
           </div>
           <div className="board-segments w-full sm:w-auto sm:min-w-64" role="group" aria-label="发布类型">
             {boardTypes.map(({ type, label }) => (
