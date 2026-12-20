@@ -145,7 +145,7 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
               </button>
             </div>
             {searchMode === "ai" && (
-              <span className="text-xs text-campus-muted">支持一句话描述或发图搜图</span>
+              <span className="hidden text-xs text-campus-muted sm:inline">支持一句话描述或发图搜图</span>
             )}
           </div>
 
@@ -168,7 +168,7 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
                       maxLength={1000}
                       value={aiText}
                       onChange={e => setAiText(e.target.value)}
-                      placeholder="描述物品特征，或点左侧发图搜图"
+                      placeholder="描述物品特征，或点左侧发图"
                     />
                     <button className="campus-button ai-button min-h-9 px-3.5 text-sm" type="submit">匹配</button>
                   </div>
@@ -184,7 +184,7 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
                   )}
 
                   {!aiResults && !aiBusy && (
-                    <div className="flex items-center gap-1 overflow-x-auto text-xs text-campus-muted">
+                    <div className="no-scrollbar flex items-center gap-1 overflow-x-auto text-xs text-campus-muted">
                       <span className="shrink-0">试试：</span>
                       {aiExamples.map(example => (
                         <button key={example} className="ai-example shrink-0" type="button"

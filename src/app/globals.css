@@ -410,7 +410,12 @@ body {
   padding-bottom: 0.25rem;
   scrollbar-width: none;
 }
-.landmark-strip::-webkit-scrollbar { display: none; }
+.landmark-strip,
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.landmark-strip::-webkit-scrollbar,
+.no-scrollbar::-webkit-scrollbar { display: none; }
 
 .landmark-chip {
   flex: none;
