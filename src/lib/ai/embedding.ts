@@ -2,17 +2,14 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import sharp from "sharp";
 import type { Item } from "@/types/api";
+import { hasEmbedding } from "./embedding-vector.mjs";
+
+export { hasEmbedding };
 
 const model = "tongyi-embedding-vision-flash";
 const endpoint = "https://dashscope.aliyuncs.com/api/v1/services/embeddings/multimodal-embedding/multimodal-embedding";
-const dimensions = 768;
 const maxImageBytes = 3_000_000;
 let warnedMissingKey = false;
-
-export function hasEmbedding(value: unknown): value is number[] {
-  return Array.isArray(value) && value.length === dimensions
-    && value.every(Number.isFinite) && value.some(number => number !== 0);
-}
 
 async function imageBytes(source: string): Promise<Buffer> {
   const data = /^data:image\/(?:jpeg|png|bmp|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(source);

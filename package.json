@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test:api": "node scripts/smoke-api.mjs",
+    "check:deploy": "node scripts/deploy-check.mjs",
     "embedding:backfill": "tsx --env-file-if-exists=.env.local scripts/backfill-embeddings.ts",
     "package:source": "node scripts/package-source.mjs"
   },

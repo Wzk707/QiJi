@@ -6,7 +6,7 @@ export const DEMO_SESSION = "campus_demo";
 
 export function hasAdminCredential(request: Request) {
   const token = process.env.CAMPUS_RESET_TOKEN;
-  return Boolean(token && request.headers.get("x-campus-reset-token") === token);
+  return Boolean(token?.trim() && request.headers.get("x-campus-reset-token") === token);
 }
 
 export async function demoSession() {

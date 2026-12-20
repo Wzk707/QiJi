@@ -255,6 +255,18 @@ export interface StatsSummary {
   byCategory: Record<ItemCategory, number>;
 }
 
+export interface HealthStatus {
+  ok: true;
+  itemsCount: number;
+  embeddedCount: number;
+  openCount: number;
+  resolvedCount: number;
+  zhipuConfigured: boolean;
+  dashscopeConfigured: boolean;
+  resetEnabled: boolean;
+  storageMode: "file" | "memory";
+}
+
 export interface ResetDemoResult {
   reset: true;
   totalItems: number;

@@ -1,9 +1,10 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Claim, ResetDemoResult, StoredItem } from "@/types/api";
 import { seedItems } from "./seed";
+import { syncSeedEmbeddings } from "./seed-embeddings";
+import { writeJson } from "./json-file";
 import { privateVerification } from "./verification";
 import type { AgentPhotoDraft, StoredAgentTask } from "@/lib/ai/agent-tasks";
 import type { ClaimQuestion } from "@/lib/ai/claim-verification";
@@ -34,6 +35,7 @@ export interface Database {
 const dataFile = resolve(process.env.CAMPUS_DATA_FILE?.trim() || (
   process.env.VERCEL ? join(tmpdir(), "zhixun-campus", "campus.json") : join("data", "campus.json")
 ));
+const seedCacheFile = join(dirname(dataFile), "seed-embeddings.json");
 
 interface StorageState {
   queue: Promise<void>;
@@ -52,8 +54,10 @@ function serialize<T>(operation: () => Promise<T>): Promise<T> {
   return result;
 }
 
-function initialDatabase(): Database {
-  return { version: 1, items: seedItems(), claims: [] };
+async function initialDatabase(previous?: StoredItem[]): Promise<Database> {
+  const items = seedItems();
+  await syncSeedEmbeddings(seedCacheFile, items, previous);
+  return { version: 1, items, claims: [] };
 }
 
 function restoreClaimState(database: Database): Database {
@@ -75,19 +79,15 @@ async function save(database: Database): Promise<void> {
   storage.snapshot = structuredClone(database);
   if (storage.memoryOnly) return;
 
-  const temporary = `${dataFile}.${randomUUID()}.tmp`;
   try {
-    await mkdir(dirname(dataFile), { recursive: true });
-    await writeFile(temporary, JSON.stringify(database), { encoding: "utf8", flag: "wx", mode: 0o600 });
-    await rename(temporary, dataFile);
+    await writeJson(dataFile, database);
   } catch {
-    await rm(temporary, { force: true }).catch(() => undefined);
     switchToMemory();
   }
 }
 
 async function load(): Promise<Database> {
-  if (storage.memoryOnly) return restoreClaimState(structuredClone(storage.snapshot ?? initialDatabase()));
+  if (storage.memoryOnly) return restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
 
   try {
     const database: Database = JSON.parse(await readFile(dataFile, "utf8"));
@@ -95,11 +95,12 @@ async function load(): Promise<Database> {
       throw new Error("Unsupported campus database format");
     }
     restoreClaimState(database);
-    storage.snapshot = structuredClone(database);
+    if (await syncSeedEmbeddings(seedCacheFile, database.items)) await save(database);
+    else storage.snapshot = structuredClone(database);
     return database;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") switchToMemory();
-    const database = restoreClaimState(structuredClone(storage.snapshot ?? initialDatabase()));
+    const database = restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
     if (!storage.snapshot) await save(database);
     return database;
   }
@@ -109,10 +110,15 @@ export function readDatabase(): Promise<Database> {
   return serialize(load);
 }
 
+export function storageMode(): "file" | "memory" {
+  return storage.memoryOnly ? "memory" : "file";
+}
+
 export function updateDatabase<T>(change: (database: Database) => T): Promise<T> {
   return serialize(async () => {
     const database = await load();
     const result = change(database);
+    await syncSeedEmbeddings(seedCacheFile, database.items);
     await save(database);
     return result;
   });
@@ -120,7 +126,9 @@ export function updateDatabase<T>(change: (database: Database) => T): Promise<T>
 
 export function resetDatabase(): Promise<ResetDemoResult> {
   return serialize(async () => {
-    const database = initialDatabase();
+    // The first request after an upgrade can be a reset of an already backfilled DB.
+    const current = await load();
+    const database = await initialDatabase(current.items);
     await save(database);
     return { reset: true, totalItems: database.items.length };
   });

@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 const directory = await mkdtemp(join(tmpdir(), "campus-smoke-"));
 const dataFile = join(directory, "campus.json");
+const cacheFile = join(directory, "seed-embeddings.json");
 const server = spawn(process.execPath, [
   "node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", "0",
 ], {
@@ -60,6 +61,18 @@ try {
   }
 
   const admin = { method: "POST", headers: { "x-demo-role": "admin", "x-campus-reset-token": "fixture-reset-token" } };
+  async function checkHealth(counts = {}) {
+    const response = await fetch(url + "/api/health");
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+    // Exact keys and values: no room for paths, credentials, vector data or other strings.
+    assert.deepEqual(await response.json(), {
+      ok: true, itemsCount: 18, embeddedCount: 0, openCount: 15, resolvedCount: 3,
+      zhipuConfigured: false, dashscopeConfigured: false, resetEnabled: true, storageMode: "file",
+      ...counts,
+    });
+  }
+  await checkHealth();
   assert.deepEqual(await api("/api/admin/reset", admin), { reset: true, totalItems: 18 });
   await api("/api/admin/reset", { method: "POST", status: 403 });
 
@@ -138,6 +151,7 @@ try {
   const stats = await api("/api/stats");
   assert.equal(stats.totalItems, 19);
   assert.equal(stats.resolvedCount, 4);
+  await checkHealth({ itemsCount: 19, resolvedCount: 4 });
   assert.equal(stats.resolveRate, 4 / 19);
   assert.equal(typeof stats.averageMatchDurationMs, "number");
   assert.equal(Object.values(stats.byLocation).reduce((sum, n) => sum + n, 0), 19);
@@ -362,6 +376,45 @@ try {
   await api(taskPath, { status: 404 });
   await api(itemPath, { status: 404 });
   assert.equal((await api("/api/stats")).totalItems, 18);
+
+  // Simulate upgrading an existing, fully backfilled database with no cache file.
+  const seeded = JSON.parse(await readFile(dataFile, "utf8"));
+  const vectors = seeded.items.map((_, i) => Array.from({ length: 768 }, (_, j) => Number(i === j)));
+  seeded.items.forEach((record, i) => { record.embedding = vectors[i]; });
+  await writeFile(dataFile, JSON.stringify(seeded));
+  await api("/api/admin/reset", admin);
+  await checkHealth({ embeddedCount: 18 });
+  const restored = JSON.parse(await readFile(dataFile, "utf8"));
+  assert.deepEqual(restored.items.map(record => record.embedding), vectors);
+  const cache = JSON.parse(await readFile(cacheFile, "utf8"));
+  assert.deepEqual(Object.keys(cache).sort(), seeded.items.map(record => record.item.id).sort());
+
+  // A fresh process with only the cache must initialize without calling either provider.
+  await rm(dataFile);
+  const cold = spawn(process.execPath, ["node_modules/tsx/dist/cli.mjs", "scripts/backfill-embeddings.ts"], {
+    env: { ...process.env, CAMPUS_DATA_FILE: dataFile, DASHSCOPE_API_KEY: "", ZHIPU_API_KEY: "" },
+    stdio: "ignore", windowsHide: true,
+  });
+  assert.equal(await new Promise((resolve, reject) => { cold.on("error", reject); cold.on("close", resolve); }), 0);
+  assert.deepEqual(JSON.parse(await readFile(dataFile, "utf8")).items.map(record => record.embedding), vectors);
+
+  // Two poisoned entries must be ignored; the other sixteen remain usable.
+  cache[seeded.items[0].item.id].fingerprint = "stale";
+  cache[seeded.items[1].item.id].embedding = Array(768).fill(0);
+  for (const record of seeded.items) delete record.embedding;
+  await writeFile(dataFile, JSON.stringify(seeded));
+  await writeFile(cacheFile, JSON.stringify(cache));
+  await api("/api/admin/reset", admin);
+  await checkHealth({ embeddedCount: 16 });
+  const partialRestore = JSON.parse(await readFile(dataFile, "utf8"));
+  assert.deepEqual(partialRestore.items.map(record => record.embedding), [undefined, undefined, ...vectors.slice(2)]);
+
+  await writeFile(dataFile, JSON.stringify(seeded));
+  await writeFile(cacheFile, "{");
+  await api("/api/admin/reset", admin);
+  await checkHealth();
+  await writeFile(dataFile, "{");
+  await checkHealth({ storageMode: "memory" });
   console.log("核心业务及无 Key 的 AI 接口自测全部通过。");
 } catch (error) {
   console.error(output);
@@ -370,5 +423,6 @@ try {
   server.kill();
   await closed;
   await rm(dataFile, { force: true });
+  await rm(cacheFile, { force: true });
   await rmdir(directory);
 }
