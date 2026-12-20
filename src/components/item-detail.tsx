@@ -9,7 +9,6 @@ import { MatchCards } from "./match-results";
 import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
 import { ClaimFlow } from "./item-claim";
 import { formatCampusDate, ItemStatusBadge, itemTypeLabels } from "./item-card";
-import { SharePosterButton } from "./share-poster";
 
 function RelatedItems({ source }: { source: PublicItem }) {
   const [result, setResult] = useState<MatchResult>();
@@ -210,14 +209,11 @@ export function ItemDetail({ id }: { id: string }) {
       {item && (
         <>
           <article className="campus-panel p-5 sm:p-8">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="type-pill" data-type={item.type}>{itemTypeLabels[item.type]}</span>
-                <ItemStatusBadge status={item.status} />
-                {item.type === "found" && item.canVerify && <span className="ai-chip">✦ AI 防冒领核验</span>}
-                {item.isDemo && <span className="rounded-full bg-campus-bg px-2.5 py-0.5 text-xs text-campus-muted">模拟记录</span>}
-              </div>
-              <SharePosterButton item={item} />
+            <div className="mb-3 flex flex-wrap items-center gap-2.5">
+              <span className="type-pill" data-type={item.type}>{itemTypeLabels[item.type]}</span>
+              <ItemStatusBadge status={item.status} />
+              {item.type === "found" && item.canVerify && <span className="ai-chip">✦ AI 防冒领核验</span>}
+              {item.isDemo && <span className="rounded-full bg-campus-bg px-2.5 py-0.5 text-xs text-campus-muted">模拟记录</span>}
             </div>
             <h1 className="app-page-title wrap-break-word">{item.title}</h1>
             <div className={`mt-5 grid items-start gap-6 ${item.imageUrl ? "md:grid-cols-2" : ""}`}>

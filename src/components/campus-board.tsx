@@ -6,7 +6,7 @@ import { campusApi, getErrorMessage, itemsQueryString } from "@/lib/api-client";
 import { preparePhoto, supportedPhotos } from "@/lib/item-photo";
 import {
   CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, campusPlace,
-  type CampusPlaceId, type DiscoveryMatch, type ItemListResponse, type ItemsQuery,
+  type CampusPlaceId, type DiscoveryMatch, type ItemListResponse, type ItemsQuery, type PostType,
 } from "@/types/api";
 import { ItemCard, itemStatusLabels, itemTypeLabels } from "./item-card";
 import { MatchCards, MatchScan, scanDuration } from "./match-results";
@@ -28,7 +28,7 @@ const hotLandmarks: Array<{ id?: CampusPlaceId; label: string }> = [
   { id: "engineering", label: "机电楼" },
 ];
 
-const aiExamples = ["图书馆黑色折叠伞", "食堂白色蓝牙耳机", "蓝色校园卡套"];
+const aiExamples = ["图书馆黑色折叠伞", "食堂白色蓝牙耳机", "操场捡到水杯"];
 
 type BoardResult = { query: ItemsQuery; data: ItemListResponse } | { query: ItemsQuery; error: string };
 
@@ -48,6 +48,7 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
   const [aiError, setAiError] = useState("");
   const [aiResults, setAiResults] = useState<DiscoveryMatch[]>();
   const [aiLocal, setAiLocal] = useState(false);
+  const [aiTargetType, setAiTargetType] = useState<PostType>("found");
   const aiInput = useRef<HTMLInputElement>(null);
   const aiPhoto = useRef<HTMLInputElement>(null);
 
@@ -100,6 +101,7 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
       const [res] = await Promise.all([match(), scanDuration()]);
       setAiResults(res.matches);
       setAiLocal(res.usedMock);
+      setAiTargetType(res.targetType ?? "found");
     } catch (e) {
       setAiError(e instanceof Error ? e.message : "匹配失败，请重试。");
     } finally {
@@ -203,7 +205,9 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
                 <div className="mt-4 space-y-3 border-t border-campus-line pt-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p role="status" className="text-sm font-medium text-campus-ink">
-                      {aiResults.length ? `找到 ${aiResults.length} 件可能匹配的招领` : "暂未找到相近招领"}
+                      {aiResults.length
+                        ? `找到 ${aiResults.length} 条可能匹配的${aiTargetType === "lost" ? "寻物启事" : "失物招领"}`
+                        : `暂未找到相近${aiTargetType === "lost" ? "寻物启事" : "失物招领"}`}
                       <span className="ml-2 text-xs font-normal text-campus-muted">
                         {aiLocal ? "标签匹配" : "跨模态向量"}
                       </span>
@@ -214,12 +218,19 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
                   <MatchCards matches={aiResults} />
                   <div className="flex flex-wrap gap-2 pt-1">
                     <Link className="campus-button ai-button min-h-9 px-3.5 text-xs"
-                      href={{ pathname: "/agent", query: aiText.trim() ? { q: aiText.trim(), intent: "lost" } : { intent: "lost" } }}>
+                      href={{
+                        pathname: "/agent",
+                        query: aiText.trim()
+                          ? { q: aiText.trim(), intent: aiTargetType === "lost" ? "found" : "lost" }
+                          : { intent: aiTargetType === "lost" ? "found" : "lost" },
+                      }}>
                       ✦ 去小智持续监控 →
                     </Link>
                     <Link className="campus-button campus-button--secondary min-h-9 px-3.5 text-xs"
-                      href={{ pathname: "/publish", query: { task: "lost", description: aiText.trim() } }}>
-                      发布寻物启事
+                      href={aiTargetType === "lost"
+                        ? { pathname: "/publish", query: { type: "found", description: aiText.trim() } }
+                        : { pathname: "/publish", query: { task: "lost", description: aiText.trim() } }}>
+                      {aiTargetType === "lost" ? "发布失物招领" : "发布寻物启事"}
                     </Link>
                   </div>
                 </div>

@@ -192,6 +192,14 @@ try {
       assert.match(reason, /[\p{Script=Han}]/u);
     }
   }
+  // Bidirectional homepage search via POST /api/ai/match (auto-detect finder wording + explicit targetType + 400 validation).
+  const autoFinderSearch = await post(matchPath, { description: "我在图书馆捡到一把黑色折叠伞" });
+  assert.equal(autoFinderSearch.targetType, "lost");
+  assert.equal(autoFinderSearch.matches[0]?.item.id, "demo-lost-umbrella");
+  const explicitLostSearch = await post(matchPath, { description: "黑色折叠伞", targetType: "lost" });
+  assert.equal(explicitLostSearch.targetType, "lost");
+  assert.equal(explicitLostSearch.matches[0]?.item.id, "demo-lost-umbrella");
+  await api(matchPath, { method: "POST", body: { description: "黑伞", targetType: "invalid" }, status: 400 });
 
   await api("/api/ai/verify", { method: "POST", body: { action: "check", itemId: item.id }, status: 409 });
   const { item: recheck } = await api("/api/items", { method: "POST", body: {

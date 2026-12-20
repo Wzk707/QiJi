@@ -143,7 +143,9 @@ export interface AnalyzeImageResult {
   usedMock: boolean;
 }
 
-export type MatchInput = { itemId: string } | { description?: string; imageBase64?: string };
+export type MatchInput =
+  | { itemId: string }
+  | { description?: string; imageBase64?: string; targetType?: PostType };
 
 export interface DiscoveryMatch {
   item: Item;
@@ -160,6 +162,7 @@ export interface DiscoveryMatch {
 export interface MatchResult {
   matches: DiscoveryMatch[];
   usedMock: boolean;
+  targetType?: PostType;
 }
 
 export interface VerifyGenerateInput {

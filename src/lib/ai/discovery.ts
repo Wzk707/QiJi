@@ -102,6 +102,8 @@ function rank(clues: Clues, candidates: StoredItem[], query?: number[]): MatchRe
   return { matches: matches.sort((a, b) => b.score - a.score), usedMock: !matches.some(match => match.method === "embedding") };
 }
 
+const finderSearchPattern = /(?:捡到|拾到|捡了|拾了|拾获|捡起|找失主|找主人|发招领|发布招领|谁丢了)/u;
+
 export function matchRecords(targetType: PostType, clues: Clues, records: StoredItem[], embedding?: number[]) {
   return rank(clues, records.filter(({ item }) => item.type === targetType && item.status !== "resolved" && item.status !== "claimed"), embedding);
 }
@@ -110,10 +112,16 @@ export function matchFoundRecords(clues: Clues, records: StoredItem[], embedding
   return matchRecords("found", clues, records, embedding);
 }
 
-export async function searchMatches(description: string, image: string | undefined, records: StoredItem[]) {
-  const candidates = records.filter(({ item }) => item.type === "found" && item.status !== "resolved" && item.status !== "claimed");
+export async function searchMatches(
+  description: string,
+  image: string | undefined,
+  records: StoredItem[],
+  targetType?: PostType,
+): Promise<MatchResult> {
+  const resolvedTarget: PostType = targetType ?? (finderSearchPattern.test(description) ? "lost" : "found");
+  const candidates = records.filter(({ item }) => item.type === resolvedTarget && item.status !== "resolved" && item.status !== "claimed");
   const [clues, query] = await Promise.all([searchClues(description, image), embed({ description, image })]);
-  return rank(clues, candidates, query);
+  return { ...rank(clues, candidates, query), targetType: resolvedTarget };
 }
 
 export async function matchPostedItem(source: StoredItem, records: StoredItem[]) {

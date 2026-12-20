@@ -1,8 +1,9 @@
 import { matchPostedItem, searchMatches } from "@/lib/ai/discovery";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
+import { POST_TYPES } from "@/types/api";
 import { json, respond } from "../../_http";
 import { findItem } from "../../_items";
-import { IMAGE_JSON_LIMIT, imageDataUrl, invalid, optionalString, readObject, requiredString } from "../../_validation";
+import { IMAGE_JSON_LIMIT, choice, imageDataUrl, invalid, optionalString, readObject, requiredString } from "../../_validation";
 
 export const runtime = "nodejs";
 
@@ -13,8 +14,9 @@ export function POST(request: Request): Promise<Response> {
       const description = optionalString(body.description, "物品描述", 1000) ?? "";
       const image = optionalString(body.imageBase64, "图片", IMAGE_JSON_LIMIT);
       if (!description && !image) invalid("请描述物品或上传照片。");
+      const targetType = body.targetType === undefined ? undefined : choice(body.targetType, POST_TYPES, "匹配目标");
       const photo = image ? imageDataUrl(image, true) : undefined;
-      return json(await searchMatches(description, photo, (await readDatabase()).items));
+      return json(await searchMatches(description, photo, (await readDatabase()).items, targetType));
     }
     const itemId = requiredString(body.itemId, "物品 ID", 80);
     const { items } = await readDatabase();

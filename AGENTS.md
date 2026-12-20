@@ -1,6 +1,6 @@
 # AGENTS.md — 智寻校园协同开发规范
 
-> 本文件为 **Antigravity（项目主导 / 全栈与 UI 统筹）**、**Codex** 与 **Muse** 的共享上下文与协同开发契约。修改任何代码前，请先阅读本文件与近期 `git log`。
+> 本文件为 **Antigravity（项目主导 / 全栈与 UI 统筹）**、**Codex（GPT）** 与 **Muse** 的共享上下文与协同开发契约。修改任何代码前，请先阅读本文件与近期 `git log`。
 
 ---
 
@@ -10,34 +10,37 @@
 - **参赛队员**：陈梁（队长）、王泽楷、易晨凯
 - **交付截止**：2026 年 12 月 27 日（源码压缩包 + 5 分钟以内演示视频 + 作品说明文档 + 阿里云公网可访问 URL）
 - **核心演示动线（严禁破坏）**：
-  `小智对话寻物 (/agent) → 匹配卡片 → 发布招领 (/publish) → 立即匹配 (/items/[id]/matches) → 认领验证 (/items/[id]) → 联系方式交换 → 我的复核/交接 (/me)`
+  - 寻物闭环：`小智多轮对话/发图寻物 (/agent) → 匹配卡片 → 物品详情认领验证 (/items/[id]) → 解锁联系方式 → 双方确认交接 (/me)`
+  - 招领双向闭环：`小智/首页识别“捡到/拾到”查寻物启事 → 一键带入线索发布招领 (/publish) → 立即匹配 (/items/[id]/matches) → 自动通知失主 → 认领与交接 → 寻物启事一键标记已找回`
 
 ---
 
 ## 2. 技术栈与已验收核心逻辑（严禁擅自推翻）
-- **框架**：Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4（部署于阿里云服务器）
-- **数据持久化**：本地 JSON 存储（`data/campus.json`，无持久化磁盘时自动降级内存态）
-- **识图与对话 AI**：智谱 `glm-4v-flash` / `glm-4-flash`（`ZHIPU_API_KEY`）
+- **框架**：Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4（部署于阿里云 ECS + Apache 反代 + systemd）
+- **数据持久化**：本地 JSON 存储（`data/campus.json`，内置种子向量缓存 `data/seed-embeddings.json` 支持毫秒级重置恢复；无持久化磁盘时自动降级内存态）
+- **识图与多轮对话 AI**：智谱 `glm-4v-flash` / `glm-4-flash`（`ZHIPU_API_KEY`），支持小智多轮上下文自然对话（`chat` / `collect` / `search` 三模式）、发图识物、发布页 AI 帮填与后台静默提取特征词、防冒领出题与语义评分。
 - **跨模态匹配核心（已实测验收）**：
-  - 阿里云百炼 `tongyi-embedding-vision-flash`（768 维，`DASHSCOPE_API_KEY`），支持文字搜图 / 以图搜图；
+  - 阿里云百炼 `tongyi-embedding-vision-flash`（768 维，`DASHSCOPE_API_KEY`），支持文字搜图 / 以图搜图与寻物/招领双向检索；
   - 原始余弦相似度校准映射到 `55~98` 展示区间；
   - 多维加权打分：`向量 0.55 + 类别 0.15 + 地点 0.15 + 时间 0.15`；
-  - 多路召回：`向量 Top10 ∪ 标签匹配` 返回 Top5，百炼不可用时自动退回标签匹配。
+  - 多路召回：`向量 Top10 ∪ 标签匹配` 返回 Top5 按综合分降序展示，百炼不可用时自动退回标签匹配。
 - **视觉语言约定**：
-  - 校园主色：森绿（`--color-campus-brand: #116258`）用于普通业务；
-  - AI 强调色：紫罗兰（`--color-campus-ai: #58409a` + `✦ AI` 徽章）统一用于小智、AI 匹配、AI 帮我填与 AI 防冒领核验。
+  - 全站采用克制纯净浅灰白底（`--color-campus-bg: #f6f8f7`）+ 纯白细边框卡片；
+  - 校园主色：森绿（`--color-campus-brand: #0f6257`）用于普通业务；
+  - AI 强调色：紫罗兰（`--color-campus-ai: #5b3fc4` + `✦` 标识）克制点缀于小智、AI 智能找物、AI 帮我填与 AI 防冒领核验。
 
 ---
 
 ## 3. 团队协同规则（Antigravity + Codex + Muse）
 1. **主导与分工**：
-   - **Antigravity（项目主导）**：统筹整体架构、演示动线验收、UI/UX 体验打磨、跨模块集成与提交把关。
-   - **Codex / Muse（团队协作者）**：按约定任务负责后端接口稳定性、AI 能力与脚本测试、文案与说明文档等专项工作；涉及推翻已验收逻辑（匹配权重、小智对话状态机、认领安全规则）须先协商确认。
+   - **Antigravity（项目主导）**：统筹整体架构、演示动线验收、UI/UX 体验打磨、跨模块集成与线上部署。
+   - **Codex / Muse（团队协作者）**：按约定任务负责后端接口稳定性、AI 能力与回归测试脚本、源码打包验收与说明文档等专项工作；涉及推翻已验收逻辑（匹配权重、认领安全规则）须先协商确认。
 2. **禁止并发修改同一工作区**：同一时间只允许一位成员修改代码并执行 `git commit`，避免暂存区与文件覆盖冲突。
 3. **提交前强制门禁**：
    - 必须通过 `npm run typecheck`、`npm run lint`、`npm run build`、`npm run test:api`；
+   - 部署前后可用 `npm run check:deploy` 与 `npm run verify:live -- <URL>` 做只读验收；
    - Commit message 必须写清**改了什么、为什么改**，方便下一位 AI 成员快速理解上下文。
 4. **安全与隐私红线**：
-   - 密钥仅放 `.env.local`（`ZHIPU_API_KEY`、`DASHSCOPE_API_KEY`），严禁硬编码、提交进 Git 或在任何日志/输出中打印；
+   - 密钥仅放 `.env.local`（服务器 `/etc/zhixun-campus.env`），严禁硬编码、提交进 Git 或在任何日志/输出中打印；
    - 模拟数据保留莆田学院真实地标，数据看板与演示记录清晰标注模拟数据；
    - 注意 CSS 细节：`.app-header` 禁止添加 `backdrop-filter`/`transform`/`filter`，否则会为内部的移动端 `position: fixed` 底部导航创建包含块导致导航漂移到顶部。
