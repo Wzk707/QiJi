@@ -2,7 +2,7 @@ import sharp from "sharp";
 
 const MODEL = "tongyi-embedding-vision-flash";
 const ENDPOINT = "https://dashscope.aliyuncs.com/api/v1/services/embeddings/multimodal-embedding/multimodal-embedding";
-const TEXT = "黑色水杯";
+const TEXTS = ["黑色水杯", "红色雨伞", "图书馆的桌子"];
 const MAX_IMAGE_BYTES = 3_000_000;
 
 function cosine(a, b) {
@@ -32,7 +32,7 @@ async function main(key) {
     signal: AbortSignal.timeout(45_000),
     body: JSON.stringify({
       model: MODEL,
-      input: { contents: [{ text: TEXT }, { image: `data:image/jpeg;base64,${jpeg.toString("base64")}` }] },
+      input: { contents: [...TEXTS.map(text => ({ text })), { image: `data:image/jpeg;base64,${jpeg.toString("base64")}` }] },
     }),
   });
   const body = await response.text();
@@ -45,14 +45,15 @@ async function main(key) {
     throw new Error(`百炼返回 ${status}，响应无法解析为 JSON\n${body}`);
   }
   const vectors = result?.output?.embeddings;
-  const text = Array.isArray(vectors) && vectors.find(entry => entry?.index === 0)?.embedding;
-  const picture = Array.isArray(vectors) && vectors.find(entry => entry?.index === 1)?.embedding;
-  if (result?.code || ![text, picture].every(vector => Array.isArray(vector) && vector.length && vector.every(Number.isFinite))) {
+  const textVectors = TEXTS.map((_, index) => Array.isArray(vectors) && vectors.find(entry => entry?.index === index)?.embedding);
+  const picture = Array.isArray(vectors) && vectors.find(entry => entry?.index === TEXTS.length)?.embedding;
+  if (result?.code || ![...textVectors, picture].every(vector => Array.isArray(vector) && vector.length && vector.every(Number.isFinite))) {
     throw new Error(`百炼返回 ${status}，缺少有效的独立向量\n${body}`);
   }
-  console.log(`文字「${TEXT}」向量维度：${text.length}`);
   console.log(`图片向量维度：${picture.length}`);
-  console.log(`余弦相似度：${cosine(text, picture).toFixed(9)}`);
+  for (const [index, text] of TEXTS.entries()) {
+    console.log(`「${text}」向量维度：${textVectors[index].length}，余弦相似度：${cosine(textVectors[index], picture).toFixed(9)}`);
+  }
   console.log(`请求 ID：${result.request_id ?? "未返回"}`);
 }
 
