@@ -2,7 +2,8 @@ import { advanceDialogue } from "@/lib/ai/agent-dialogue";
 import { createAgentTask, getAgentTask, saveAgentPhoto, updateAgentTask } from "@/lib/ai/agent-tasks";
 import { AGENT_FIELDS, type AgentDraft, type AgentHistoryEntry, type AgentTurnResult } from "@/types/agent";
 import { ITEM_CATEGORIES, POST_TYPES } from "@/types/api";
-import { ApiError, json, respond } from "../_http";
+import { ApiError, json } from "../_http";
+import { rateLimited } from "../_rate-limit";
 import { IMAGE_JSON_LIMIT, choice, imageDataUrl, invalid, optionalString, readObject, requiredString } from "../_validation";
 
 export const runtime = "nodejs";
@@ -52,7 +53,7 @@ function readHistory(value: unknown): AgentHistoryEntry[] {
 }
 
 export function POST(request: Request) {
-  return respond(async () => {
+  return rateLimited(request, async () => {
     const input = await readObject(request, IMAGE_JSON_LIMIT);
     const id = taskId(input.id);
     const message = optionalString(input.message, "消息", 500) ?? "";
@@ -95,7 +96,7 @@ export function POST(request: Request) {
 }
 
 export function GET(request: Request) {
-  return respond(async () => {
+  return rateLimited(request, async () => {
     const id = taskId(new URL(request.url).searchParams.get("task") ?? undefined);
     const task = await getAgentTask(id);
     if (!task) throw new ApiError(404, "agent_task_missing", "没有找到这条寻物任务。");

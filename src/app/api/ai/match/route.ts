@@ -1,14 +1,15 @@
 import { matchPostedItem, searchMatches } from "@/lib/ai/discovery";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
 import { POST_TYPES } from "@/types/api";
-import { json, respond } from "../../_http";
+import { json } from "../../_http";
+import { rateLimited } from "../../_rate-limit";
 import { findItem } from "../../_items";
 import { IMAGE_JSON_LIMIT, choice, imageDataUrl, invalid, optionalString, readObject, requiredString } from "../../_validation";
 
 export const runtime = "nodejs";
 
 export function POST(request: Request): Promise<Response> {
-  return respond(async () => {
+  return rateLimited(request, async () => {
     const body = await readObject(request, IMAGE_JSON_LIMIT);
     if (body.itemId === undefined) {
       const description = optionalString(body.description, "物品描述", 1000) ?? "";

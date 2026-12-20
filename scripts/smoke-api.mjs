@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, rmdir, utimes, writeFile } from "node:fs/promises";
+import { require as loadTs } from "tsx/cjs/api";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -61,6 +62,16 @@ try {
   }
 
   const admin = { method: "POST", headers: { "x-demo-role": "admin", "x-campus-reset-token": "fixture-reset-token" } };
+  for (const path of ["/", "/api/health"]) {
+    const response = await fetch(url + path);
+    assert.equal(response.status, 200);
+    for (const [header, value] of Object.entries({
+      "x-content-type-options": "nosniff", "x-frame-options": "DENY",
+      "referrer-policy": "strict-origin-when-cross-origin",
+      "permissions-policy": "camera=(), microphone=(), geolocation=()",
+    })) assert.equal(response.headers.get(header), value, path + " " + header);
+    await response.body?.cancel();
+  }
   async function checkHealth(counts = {}) {
     const response = await fetch(url + "/api/health");
     assert.equal(response.status, 200);
@@ -75,6 +86,7 @@ try {
   await checkHealth();
   assert.deepEqual(await api("/api/admin/reset", admin), { reset: true, totalItems: 18 });
   await api("/api/admin/reset", { method: "POST", status: 403 });
+  await api("/api/admin/reset", { ...admin, headers: { ...admin.headers, "x-campus-reset-token": "wrong" }, status: 403 });
 
   const initial = await api("/api/items");
   assert.equal(initial.total, 18);
@@ -295,6 +307,18 @@ try {
   assert.equal(taskState.updates[0].item.id, newFound.id);
   assert.equal(taskState.updates[0].method, "tags");
   assertPublic(taskState.updates[0].item);
+  // Replay the publisher's notification on the actual task data, covering both lists.
+  const replayDb = JSON.parse(await readFile(dataFile, "utf8"));
+  const replayTask = replayDb.agentTasks.find(task => task.id === taskId);
+  const replayItem = replayDb.items.find(record => record.item.id === newFound.id);
+  const { notifyAgentTasks } = loadTs("../src/lib/ai/agent-tasks.ts", import.meta.url);
+  replayTask.updates = [];
+  notifyAgentTasks([replayTask], replayItem);
+  notifyAgentTasks([replayTask], replayItem);
+  assert.deepEqual(replayTask.updates.map(match => match.itemId), [newFound.id]);
+  replayTask.initial.push(replayTask.updates.pop());
+  notifyAgentTasks([replayTask], replayItem);
+  assert.equal(replayTask.updates.length, 0);
   const fastId = "abcdef1234567890abcdef1234567890";
   const partial = await post("/api/agent", {
     id: fastId, message: "我丢了扳手", draft: { details: {}, asked: [] },
@@ -480,6 +504,35 @@ try {
   assert.deepEqual(sorted.matches.map(({ item, score }) => [item.id, score]), [[sortTotal, 85], [sortVector, 63]]);
   assert.ok(sorted.matches[0].vector < sorted.matches[1].vector);
 
+  // An upgraded DB can already exceed both limits. Subsequent appends evict the oldest entries.
+  const history = JSON.parse(await readFile(dataFile, "utf8"));
+  history.agentTasks = Array.from({ length: 51 }, (_, i) => ({ ...replayTask, id: i.toString(16).padStart(32, "0") }));
+  history.claimNotices = Array.from({ length: 201 }, (_, i) => ({ ...history.claimNotices[0], id: "history-" + i }));
+  await writeFile(dataFile, JSON.stringify(history));
+  await api("/api/health");
+  const bounded = JSON.parse(await readFile(dataFile, "utf8"));
+  assert.deepEqual(bounded.agentTasks.map(task => task.id), history.agentTasks.slice(1).map(task => task.id));
+  assert.deepEqual(bounded.claimNotices.map(notice => notice.id), history.claimNotices.slice(1).map(notice => notice.id));
+  await post("/api/agent", { id: fastId, message: "就这些，开始找", draft: partial.draft });
+  const { item: manualItem } = await api("/api/items", { method: "POST", status: 201, body: {
+    ...fixture, secretHint: undefined, title: "裁剪测试物品",
+  } });
+  await step(manualItem.id, "manual", { evidence: "教学楼窗边" });
+  const appended = JSON.parse(await readFile(dataFile, "utf8"));
+  assert.deepEqual(appended.agentTasks.map(task => task.id), [...bounded.agentTasks.slice(1).map(task => task.id), fastId]);
+  assert.equal(appended.claimNotices.length, 200);
+  assert.ok(!appended.claimNotices.some(notice => notice.id === "history-1"));
+  assert.equal(appended.claimNotices.at(-1).itemId, manualItem.id);
+
+  const externalItem = appended.items.find(record => record.item.id === manualItem.id).item;
+  const fixedTime = 1_700_000_000;
+  for (const [title, mtime] of [["外部甲", fixedTime], ["外部乙", fixedTime + 1], ["外部修改丙", fixedTime + 1]]) {
+    externalItem.title = title;
+    await writeFile(dataFile, JSON.stringify(appended));
+    await utimes(dataFile, mtime, mtime);
+    assert.equal((await api("/api/items/" + externalItem.id)).item.title, title);
+  }
+
   await api("/api/admin/reset", admin);
   await api(taskPath, { status: 404 });
   await api(itemPath, { status: 404 });
@@ -523,6 +576,23 @@ try {
   await checkHealth();
   await writeFile(dataFile, "{");
   await checkHealth({ storageMode: "memory" });
+  const quotaCookie = await session();
+  const requestAi = (path, body) => fetch(url + path, {
+    method: "POST", headers: { Cookie: quotaCookie, "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  for (let n = 0; n < 45; n++) {
+    const response = await requestAi(analyzePath, { description: "模拟雨伞" });
+    assert.equal(response.status, 200);
+    await response.arrayBuffer();
+  }
+  for (const path of [analyzePath, matchPath, "/api/agent"]) {
+    const limited = await requestAi(path, {});
+    assert.equal(limited.status, 429);
+    assert.ok(Number(limited.headers.get("retry-after")) >= 1 && Number(limited.headers.get("retry-after")) <= 60);
+    assert.equal((await limited.json()).error.code, "rate_limited");
+  }
+  // Polling has its own budget, even after the same session exhausts the AI budget.
+  await api(taskPath, { headers: { Cookie: quotaCookie }, status: 404 });
   console.log("核心业务及无 Key 的 AI 接口自测全部通过。");
 } catch (error) {
   console.error(output);

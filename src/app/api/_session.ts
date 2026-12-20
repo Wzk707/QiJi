@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import type { DemoRole } from "@/types/api";
 import { ApiError } from "./_http";
@@ -6,7 +7,9 @@ export const DEMO_SESSION = "campus_demo";
 
 export function hasAdminCredential(request: Request) {
   const token = process.env.CAMPUS_RESET_TOKEN;
-  return Boolean(token?.trim() && request.headers.get("x-campus-reset-token") === token);
+  const supplied = request.headers.get("x-campus-reset-token");
+  if (!token?.trim() || !supplied) return false;
+  return timingSafeEqual(createHash("sha256").update(token).digest(), createHash("sha256").update(supplied).digest());
 }
 
 export async function demoSession() {

@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Claim, ResetDemoResult, StoredItem } from "@/types/api";
@@ -41,6 +41,7 @@ interface StorageState {
   queue: Promise<void>;
   memoryOnly: boolean;
   snapshot?: Database;
+  fileStamp?: { mtimeMs: number; size: number };
 }
 
 const processState = globalThis as typeof globalThis & { campusStores?: Map<string, StorageState> };
@@ -75,7 +76,19 @@ function switchToMemory() {
   console.warn("[campus] JSON storage unavailable. Using process memory for demo data.");
 }
 
+function trimHistories(database: Database) {
+  const { agentTasks, claimNotices } = database;
+  const excessTasks = Math.max(0, (agentTasks?.length ?? 0) - 50);
+  const excessNotices = Math.max(0, (claimNotices?.length ?? 0) - 200);
+  if (excessTasks) agentTasks?.splice(0, excessTasks);
+  if (excessNotices) claimNotices?.splice(0, excessNotices);
+  return excessTasks > 0 || excessNotices > 0;
+}
+
 async function save(database: Database): Promise<void> {
+  trimHistories(database);
+  // Validate the newly renamed file on its first read, including external replacements.
+  storage.fileStamp = undefined;
   storage.snapshot = structuredClone(database);
   if (storage.memoryOnly) return;
 
@@ -90,15 +103,24 @@ async function load(): Promise<Database> {
   if (storage.memoryOnly) return restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
 
   try {
+    const { mtimeMs, size } = await stat(dataFile);
+    if (storage.snapshot && storage.fileStamp?.mtimeMs === mtimeMs && storage.fileStamp.size === size) {
+      return structuredClone(storage.snapshot);
+    }
     const database: Database = JSON.parse(await readFile(dataFile, "utf8"));
     if (database?.version !== 1 || !Array.isArray(database.items) || !Array.isArray(database.claims)) {
       throw new Error("Unsupported campus database format");
     }
     restoreClaimState(database);
-    if (await syncSeedEmbeddings(seedCacheFile, database.items)) await save(database);
-    else storage.snapshot = structuredClone(database);
+    const trimmed = trimHistories(database);
+    if (await syncSeedEmbeddings(seedCacheFile, database.items) || trimmed) await save(database);
+    else {
+      storage.snapshot = structuredClone(database);
+      storage.fileStamp = { mtimeMs, size };
+    }
     return database;
   } catch (error) {
+    storage.fileStamp = undefined;
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") switchToMemory();
     const database = restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
     if (!storage.snapshot) await save(database);

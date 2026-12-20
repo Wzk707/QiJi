@@ -112,6 +112,8 @@ export async function updateAgentTask(
     task.embedding = photoEmbedding ?? textEmbedding ?? task.embedding;
     const { matches } = matchRecords(targetTypeFor(intent), clues, database.items, task.embedding);
     task.initial = matches.filter(match => match.score >= 55).map(compact);
+    const initialIds = new Set(task.initial.map(match => match.itemId));
+    task.updates = task.updates.filter(match => !initialIds.has(match.itemId));
     return taskView(task, database.items);
   });
 }
@@ -120,6 +122,8 @@ export function notifyAgentTasks(tasks: StoredAgentTask[] | undefined, record: S
   for (const task of tasks ?? []) {
     const target = targetTypeFor(task.intent);
     if (record.item.type !== target) continue;
+    if (task.initial.some(match => match.itemId === record.item.id)
+      || task.updates.some(match => match.itemId === record.item.id)) continue;
     const [match] = matchRecords(target, task.clues, [record], hasEmbedding(task.embedding) ? task.embedding : undefined).matches;
     if (match && match.score >= 60) task.updates.push(compact(match));
   }
