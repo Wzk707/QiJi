@@ -38,6 +38,10 @@ export function DemoShell({ children }: { children: ReactNode }) {
               <span className="app-nav-icon app-nav-icon--stats" aria-hidden="true" />
               <span>数据看板</span>
             </Link>
+            <Link href="/agent" className="agent-nav-link" aria-current={pathname === "/agent" ? "page" : undefined}>
+              <span className="app-nav-icon app-nav-icon--agent" aria-hidden="true" />
+              <span>小智</span>
+            </Link>
           </nav>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <label htmlFor="demo-role" className="text-xs font-medium text-campus-muted sm:text-sm">演示身份</label>

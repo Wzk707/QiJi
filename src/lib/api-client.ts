@@ -4,6 +4,7 @@ import type {
   CreateItemInput, ItemResponse, ItemsQuery, ItemListResponse, MatchInput, MatchResult,
   VerifyCheckResult, VerifyGenerateResult,
 } from "@/types/api";
+import type { AgentDraft, AgentTask, AgentTurnResult } from "@/types/agent";
 
 export class CampusApiError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -44,6 +45,12 @@ export function itemsQueryString(query: ItemsQuery): string {
 }
 
 export const campusApi = {
+  agentTurn(id: string, draft: AgentDraft, message: string) {
+    return request<AgentTurnResult>("/agent", { method: "POST", body: JSON.stringify({ id, draft, message }) });
+  },
+  agentTask(id: string, signal?: AbortSignal) {
+    return request<AgentTask>("/agent?task=" + encodeURIComponent(id), { signal });
+  },
   items(query: ItemsQuery, signal?: AbortSignal) {
     return request<ItemListResponse>(`/items${itemsQueryString(query)}`, { signal });
   },

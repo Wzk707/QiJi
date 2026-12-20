@@ -4,7 +4,7 @@ import { analyze } from "./analyze";
 import { calibratedScore, cosine, embed, hasEmbedding, itemEmbeddingText } from "./embedding";
 import { itemColor, itemKind } from "./features";
 
-interface Clues {
+export interface Clues {
   text: string;
   category?: ItemCategory;
   location?: CampusLocation;
@@ -99,6 +99,10 @@ function rank(clues: Clues, candidates: StoredItem[], query?: number[]): MatchRe
     matches.push((!tag || (vector && vector.score >= tag.score) ? byVector.shift() : tagCandidates.shift())!);
   }
   return { matches, usedMock: !matches.some(match => match.method === "embedding") };
+}
+
+export function matchFoundRecords(clues: Clues, records: StoredItem[], embedding?: number[]) {
+  return rank(clues, records.filter(({ item }) => item.type === "found" && item.status !== "resolved"), embedding);
 }
 
 export async function searchMatches(description: string, image: string | undefined, records: StoredItem[]) {

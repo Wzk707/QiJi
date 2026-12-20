@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { notifyAgentTasks } from "@/lib/ai/agent-tasks";
 import { recordFoundMatches } from "@/lib/ai/discovery";
 import { embed, itemEmbeddingText } from "@/lib/ai/embedding";
 import { campusDay, normalizeText, searchTerms } from "@/lib/db/item-text";
@@ -88,8 +89,9 @@ export function POST(request: Request): Promise<Response> {
     item.canVerify = hasPrivateVerification(item, secretHint);
     const embedding = await embed({ description: itemEmbeddingText(item), image: item.imageUrl });
     const record: StoredItem = { item, secretHint, contactInfo, embedding, hasReportedTime: Boolean(date) };
-    await updateDatabase(({ items }) => {
+    await updateDatabase(({ items, agentTasks }) => {
       recordFoundMatches(record, items);
+      notifyAgentTasks(agentTasks, record);
       items.push(record);
     });
     return json<ItemResponse>({ item }, 201);

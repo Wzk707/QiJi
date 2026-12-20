@@ -255,7 +255,43 @@ try {
   await api("/api/items", { method: "POST", body: { ...mapped, location: "操场" }, status: 400 });
   await api("/api/items", { method: "POST", body: { ...mapped, campusPlaceId: "unknown" }, status: 400 });
 
+  const taskId = "1234567890abcdef1234567890abcdef";
+  const agentTurn = (message, draft) => post("/api/agent", { id: taskId, message, draft });
+  const opening = await agentTurn("我昨天在图书馆丢了把黑伞", { details: {}, asked: [] });
+  assert.deepEqual(opening.draft.details, {
+    item: "伞", features: "黑色", place: "图书馆", time: "昨天", category: "生活用品",
+  });
+  assert.equal(opening.draft.pending, "features");
+  const started = await agentTurn("伞柄有一个黄色小鸭挂件", opening.draft);
+  assert.match(started.task.details.features, /黑色.*小鸭/u);
+  assert.match(started.reply, /有新招领会自动比对/u);
+  assert.ok(started.task.initial.length > 0);
+  const { item: newFound } = await api("/api/items", { method: "POST", status: 201, body: {
+    type: "found", title: "黑色雨伞", description: "图书馆捡到，伞柄有黄色小鸭挂件。",
+    color: "黑色", tags: ["小鸭挂件"], location: "图书馆", category: "生活用品", contactInfo: "测试保密",
+  } });
+  const taskPath = "/api/agent?task=" + taskId;
+  const taskState = await api(taskPath);
+  assert.equal(taskState.updates.length, 1);
+  assert.equal(taskState.updates[0].item.id, newFound.id);
+  assert.equal(taskState.updates[0].method, "tags");
+  assertPublic(taskState.updates[0].item);
+  const fastId = "abcdef1234567890abcdef1234567890";
+  const partial = await post("/api/agent", {
+    id: fastId, message: "我丢了扳手", draft: { details: {}, asked: [] },
+  });
+  assert.equal(partial.draft.details.item, "扳手");
+  const fast = await post("/api/agent", { id: fastId, message: "就这些，开始找", draft: partial.draft });
+  assert.equal(fast.task.id, fastId);
+  assert.equal(fast.task.initial.length, 0);
+  assert.match(fast.reply, /已帮你持续盯着/u);
+  assert.equal((await post("/api/agent", {
+    id: fastId, message: "就这些，开始找", draft: partial.draft,
+  })).task.id, fastId);
+  assert.equal(JSON.parse(await readFile(dataFile, "utf8")).agentTasks.length, 2);
+
   await api("/api/admin/reset", admin);
+  await api(taskPath, { status: 404 });
   await api(itemPath, { status: 404 });
   assert.equal((await api("/api/stats")).totalItems, 18);
   console.log("核心业务及无 Key 的 AI 接口自测全部通过。");

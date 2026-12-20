@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import type { Claim, ResetDemoResult, StoredItem } from "@/types/api";
 import { seedItems } from "./seed";
 import { hasPrivateVerification } from "./verification";
+import type { StoredAgentTask } from "@/lib/ai/agent-tasks";
 
 export interface StoredClaim extends Claim {
   evidence?: string;
@@ -14,6 +15,7 @@ interface Database {
   version: 1;
   items: StoredItem[];
   claims: StoredClaim[];
+  agentTasks?: StoredAgentTask[];
 }
 
 const dataFile = resolve(process.env.CAMPUS_DATA_FILE?.trim() || (
