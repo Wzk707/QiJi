@@ -9,7 +9,7 @@ export async function preparePhoto(file: File): Promise<string> {
     const photo = new window.Image();
     photo.src = url;
     await photo.decode();
-    const scale = Math.min(1, 1600 / Math.max(photo.naturalWidth, photo.naturalHeight));
+    const scale = Math.min(1, 1280 / Math.max(photo.naturalWidth, photo.naturalHeight));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(photo.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(photo.naturalHeight * scale));
@@ -18,8 +18,8 @@ export async function preparePhoto(file: File): Promise<string> {
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(photo, 0, 0, canvas.width, canvas.height);
-    let data = canvas.toDataURL("image/jpeg", 0.84);
-    if (data.length > 3_000_000) data = canvas.toDataURL("image/jpeg", 0.64);
+    let data = canvas.toDataURL("image/jpeg", 0.78);
+    if (data.length > 2_400_000) data = canvas.toDataURL("image/jpeg", 0.6);
     if (!data.startsWith("data:image/jpeg;base64,") || data.length > 3_000_000) {
       throw new Error("图片处理失败，请换一张较小的照片。");
     }

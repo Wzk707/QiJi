@@ -21,7 +21,7 @@ function compact({ item, ...match }: DiscoveryMatch): StoredMatch {
 }
 
 function taskView(task: StoredAgentTask, items: StoredItem[]): AgentTask {
-  const found = new Map(items.filter(({ item }) => item.type === "found" && item.status !== "resolved")
+  const found = new Map(items.filter(({ item }) => item.type === "found" && item.status !== "resolved" && item.status !== "claimed")
     .map(({ item }) => [item.id, item]));
   function visible(matches: StoredMatch[]) {
     return matches.flatMap(({ itemId, ...match }) => {

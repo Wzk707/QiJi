@@ -1,7 +1,7 @@
 import type { PostType, PublicItem } from "@/types/api";
 
 export function eligible(items: PublicItem[], type: PostType) {
-  return items.filter(item => item.type !== type && item.status !== "resolved");
+  return items.filter(item => item.type !== type && item.status !== "resolved" && item.status !== "claimed");
 }
 
 interface Watch { id: string; type: PostType; seen: string; matched?: string[] }

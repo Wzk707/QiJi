@@ -17,6 +17,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
+  const [manualOpen, setManualOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const sending = useRef(false);
@@ -43,6 +44,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
       const value = await campusApi.claim(command);
       setProgress(value);
       setText("");
+      setManualOpen(false);
       onStatus(value.itemStatus);
     } catch (error) {
       setError(getErrorMessage(error));
@@ -72,8 +74,9 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
     } catch { /* Fallback: user can select text directly. */ }
   }
 
-  const showManualForm = current === "manual";
-  const canStartAuto = current === "ready";
+  const canSwitchManual = current === "ready" && item.canVerify && (progress?.failures ?? 0) >= 1;
+  const showManualForm = current === "manual" || (canSwitchManual && manualOpen);
+  const canStartAuto = current === "ready" && !showManualForm;
 
   return (
     <section className="campus-panel claim-panel claim-panel--ai mt-5 space-y-4 p-5 sm:p-7" aria-labelledby="item-claim-heading">
@@ -111,6 +114,12 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
               <span aria-hidden="true" className="mr-1.5">✦</span>
               {busy ? "正在生成核验题…" : progress?.failures ? "换题重新验证" : "认领"}
             </button>
+            {canSwitchManual && (
+              <button type="button" className="campus-button campus-button--secondary" disabled={busy}
+                onClick={() => { setManualOpen(true); setText(""); }}>
+                记不清细节？转拾主人工复核
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -159,6 +168,12 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
             <button type="submit" className="campus-button" disabled={busy || !text.trim()}>
               {busy ? "提交中…" : "提交拾主人工复核"}
             </button>
+            {manualOpen && (
+              <button type="button" className="campus-button campus-button--secondary" disabled={busy}
+                onClick={() => { setManualOpen(false); setText(""); }}>
+                返回 AI 换题重试
+              </button>
+            )}
           </div>
         </form>
       )}

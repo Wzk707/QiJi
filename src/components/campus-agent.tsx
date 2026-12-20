@@ -152,17 +152,31 @@ export function CampusAgent() {
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width agent-page">
       <header className="agent-heading">
-        <h1>小智寻物助手</h1>
-        <p>说说你丢了什么，小智帮你在校园招领里找。</p>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="ai-chip">✦ AI 对话式寻物</span>
+          <span className="text-xs text-campus-muted">一次一问 · 持续盯新招领</span>
+        </div>
+        <h1 className="mt-1.5">小智寻物助手</h1>
+        <p>说说你丢了什么，小智逐项梳理线索并在校园招领库里持续帮你找。</p>
       </header>
       <div className="agent-layout">
         <aside className="campus-panel agent-notes" aria-labelledby="agent-notes-title">
-          <h2 id="agent-notes-title">已记录信息</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="agent-notes-title">已记录信息</h2>
+            <span className="text-xs font-semibold text-campus-ai">
+              {AGENT_FIELDS.filter(field => Boolean(details[field])).length} / {AGENT_FIELDS.length}
+            </span>
+          </div>
           <dl className="agent-field-list" aria-live="polite">
-            {AGENT_FIELDS.map(field => (
-              <div key={field}><dt>{labels[field]}</dt>
-                <dd className={details[field] ? undefined : "text-campus-muted"}>{details[field] ?? "待补充"}</dd></div>
-            ))}
+            {AGENT_FIELDS.map(field => {
+              const filled = Boolean(details[field]);
+              return (
+                <div key={field} className={`agent-field-chip ${filled ? "agent-field-chip--filled" : ""}`}>
+                  <dt>{filled ? "✓ " : ""}{labels[field]}</dt>
+                  <dd className={filled ? undefined : "text-campus-muted"}>{details[field] ?? "待补充"}</dd>
+                </div>
+              );
+            })}
           </dl>
           {history.conversations.some(item => item.started) || conversation?.turns.length ? (
             <div className="agent-history">
@@ -183,11 +197,17 @@ export function CampusAgent() {
         </aside>
         <section className="campus-panel agent-chat" aria-label="寻物对话">
           <ol ref={log} className="agent-log" role="log" aria-label="对话消息">
-            <li className="agent-bubble"><span className="sr-only">小智</span>你好，我是小智。你丢了什么？记得的细节都可以一起告诉我。</li>
+            <li className="agent-row">
+              <span className="agent-avatar" aria-hidden="true">✦</span>
+              <p className="agent-bubble"><span className="sr-only">小智</span>你好，我是小智。你丢了什么？记得的颜色、地点或时间都可以一起告诉我。</p>
+            </li>
             {turns.map((turn, index) => (
               <li className="agent-exchange" key={index}>
                 <p className="agent-bubble agent-user"><span className="sr-only">你</span>{turn.question}</p>
-                <p className="agent-bubble"><span className="sr-only">小智</span>{turn.answer}</p>
+                <div className="agent-row">
+                  <span className="agent-avatar" aria-hidden="true">✦</span>
+                  <p className="agent-bubble"><span className="sr-only">小智</span>{turn.answer}</p>
+                </div>
               </li>
             ))}
             {views?.initial.length ? (
@@ -195,14 +215,23 @@ export function CampusAgent() {
             ) : null}
             {views?.updates.map(match => (
               <li key={match.item.id} className="agent-matches">
-                <p className="agent-bubble">有新的招领和你的寻物任务匹配，来看看是不是这件。</p>
+                <div className="agent-row mb-2.5">
+                  <span className="agent-avatar" aria-hidden="true">✦</span>
+                  <p className="agent-bubble">有新的招领和你的寻物任务匹配，来看看是不是这件。</p>
+                </div>
                 <MatchCards matches={[match]} />
               </li>
             ))}
             {waiting && (
               <li className="agent-exchange">
                 <p className="agent-bubble agent-user">{waiting}</p>
-                <p className="agent-bubble text-campus-muted">小智正在整理线索…</p>
+                <div className="agent-row">
+                  <span className="agent-avatar" aria-hidden="true">✦</span>
+                  <p className="agent-bubble text-campus-muted inline-flex items-center gap-2">
+                    小智正在整理线索
+                    <span className="agent-typing" aria-hidden="true"><i /><i /><i /></span>
+                  </p>
+                </div>
               </li>
             )}
           </ol>
@@ -221,8 +250,12 @@ export function CampusAgent() {
                     placeholder="告诉小智你记得的线索" maxLength={500} enterKeyHint="send" />
                   <button className="campus-button ai-button" type="submit" disabled={Boolean(waiting) || !text.trim()}>发送</button>
                 </div>
-                {Boolean(details.item) && <button className="agent-start" type="button" disabled={Boolean(waiting)}
-                  onClick={() => void send("开始找")}>就这些，开始找</button>}
+                {Boolean(details.item) && (
+                  <button className="agent-start" type="button" disabled={Boolean(waiting)}
+                    onClick={() => void send("开始找")}>
+                    ✦ 就这些，立即帮我找 →
+                  </button>
+                )}
               </>
             )}
           </form>

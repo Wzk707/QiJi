@@ -102,18 +102,19 @@ function rank(clues: Clues, candidates: StoredItem[], query?: number[]): MatchRe
 }
 
 export function matchFoundRecords(clues: Clues, records: StoredItem[], embedding?: number[]) {
-  return rank(clues, records.filter(({ item }) => item.type === "found" && item.status !== "resolved"), embedding);
+  return rank(clues, records.filter(({ item }) => item.type === "found" && item.status !== "resolved" && item.status !== "claimed"), embedding);
 }
 
 export async function searchMatches(description: string, image: string | undefined, records: StoredItem[]) {
-  const candidates = records.filter(({ item }) => item.type === "found" && item.status !== "resolved");
+  const candidates = records.filter(({ item }) => item.type === "found" && item.status !== "resolved" && item.status !== "claimed");
   const [clues, query] = await Promise.all([searchClues(description, image), embed({ description, image })]);
   return rank(clues, candidates, query);
 }
 
 export async function matchPostedItem(source: StoredItem, records: StoredItem[]) {
+  const closed = source.item.status === "resolved" || source.item.status === "claimed";
   const candidates = records.filter(({ item }) => item.type !== source.item.type
-    && (item.status === "resolved") === (source.item.status === "resolved"));
+    && (item.status === "resolved" || item.status === "claimed") === closed);
   let query = hasEmbedding(source.embedding) ? source.embedding : undefined;
   if (!query && candidates.some(candidate => hasEmbedding(candidate.embedding))) {
     query = await embed({ description: itemEmbeddingText(source.item), image: source.item.imageUrl });

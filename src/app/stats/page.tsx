@@ -16,7 +16,7 @@ export default async function StatsPage() {
   const data = await campusDashboard();
   const rate = data.monthlyLost ? Math.round(100*data.monthlyRecovered/data.monthlyLost)+"%" : "—";
   return <main id="campus-content" tabIndex={-1} className="campus-width space-y-5 py-6 sm:py-10">
-    <header><h1 className="app-page-title">数据看板</h1><p className="mt-2 text-campus-muted">{data.month}{data.simulated && " · 含演示记录"}</p></header>
+    <header><h1 className="app-page-title">数据看板</h1><p className="mt-2 text-campus-muted">{data.month}{data.simulated && " · 含校园模拟数据"}</p></header>
     <div className="grid gap-4 sm:grid-cols-2">
       <section className="dashboard-stat"><h2>本月寻回率</h2><strong>{rate}</strong><p>本月登记 {data.monthlyLost} 件，已寻回 {data.monthlyRecovered} 件</p></section>
       <section className="dashboard-stat"><h2>累计寻回件数</h2><strong>{data.totalRecovered} <small>件</small></strong><p>自平台启用以来</p></section>
