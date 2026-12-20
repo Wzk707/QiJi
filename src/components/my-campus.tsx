@@ -135,7 +135,21 @@ function MyCampusView({ role }: { role: DemoRole }) {
       )}
 
       {!data && !error && (
-        <p className="campus-panel p-6 text-campus-muted" role="status">正在读取个人记录…</p>
+        <div className="space-y-4" role="status" aria-label="正在读取个人记录">
+          <div className="me-summary-bar" aria-hidden="true">
+            {[0, 1, 2, 3].map((idx) => (
+              <div key={idx} className="me-stat-tile space-y-2">
+                <div className="campus-skeleton h-3.5 w-16" />
+                <div className="campus-skeleton h-7 w-10" />
+              </div>
+            ))}
+          </div>
+          <div className="campus-panel space-y-3 p-5 sm:p-6" aria-hidden="true">
+            <div className="campus-skeleton h-6 w-28" />
+            <div className="campus-skeleton h-4 w-2/3" />
+            <div className="campus-skeleton h-4 w-1/2" />
+          </div>
+        </div>
       )}
 
       {data && (

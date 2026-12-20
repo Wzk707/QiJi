@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { campusApi, CampusApiError, getErrorMessage } from "@/lib/api-client";
 import { formatItemLocation, type ItemStatus, type MatchResult, type PublicItem } from "@/types/api";
 import { MatchCards } from "./match-results";
@@ -53,6 +53,66 @@ function RelatedItems({ source }: { source: PublicItem }) {
   );
 }
 
+function ItemPhotoPreview({ src, title }: { src: string; title: string }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || "closedBy" in HTMLDialogElement.prototype) return;
+    let pressedOutside = false;
+    const outside = (e: PointerEvent) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    const onDown = (e: PointerEvent) => { pressedOutside = outside(e); };
+    const onUp = (e: PointerEvent) => { if (pressedOutside && outside(e)) dialog.close(); };
+    dialog.addEventListener("pointerdown", onDown);
+    dialog.addEventListener("pointerup", onUp);
+    return () => {
+      dialog.removeEventListener("pointerdown", onDown);
+      dialog.removeEventListener("pointerup", onUp);
+    };
+  }, []);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => dialogRef.current?.showModal()}
+        className="group relative block w-full overflow-hidden rounded-xl border border-campus-line bg-campus-bg text-left cursor-zoom-in"
+        aria-label={`放大查看「${title}」的照片`}
+      >
+        <Image unoptimized src={src} alt={title} width={720} height={420}
+          className="max-h-96 w-full object-contain transition-transform duration-200 group-hover:scale-[1.015]" />
+        <span className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white">
+          点击查看大图
+        </span>
+      </button>
+      <dialog
+        ref={dialogRef}
+        aria-labelledby={titleId}
+        className="photo-lightbox"
+        {...({ closedby: "any" } as Record<string, string>)}
+      >
+        <div className="flex items-center justify-between gap-4 border-b border-white/10 px-4 py-3">
+          <h1 id={titleId} className="truncate text-sm font-semibold">{title}</h1>
+          <form method="dialog">
+            <button type="submit" autoFocus aria-label="关闭大图"
+              className="inline-grid size-8 place-items-center rounded-full bg-white/15 text-sm text-white hover:bg-white/25 cursor-pointer">
+              ✕
+            </button>
+          </form>
+        </div>
+        <div className="grid place-items-center overflow-auto p-3 sm:p-5">
+          <Image unoptimized src={src} alt={title} width={1280} height={960}
+            className="max-h-[80dvh] w-auto max-w-full rounded-lg object-contain" />
+        </div>
+      </dialog>
+    </>
+  );
+}
+
 export function ItemDetail({ id }: { id: string }) {
   const role = useDemoRole();
   const [item, setItem] = useState<PublicItem>();
@@ -79,7 +139,26 @@ export function ItemDetail({ id }: { id: string }) {
       <Link href="/" className="mb-2 inline-flex min-h-12 items-center gap-2 text-sm font-semibold text-campus-brand hover:underline">
         <span aria-hidden="true">←</span> 返回物品广场
       </Link>
-      {!item && !error && <p className="campus-panel p-6" role="status">正在加载物品详情…</p>}
+      {!item && !error && (
+        <div className="campus-panel space-y-4 p-5 sm:p-8" role="status" aria-label="正在加载物品详情">
+          <div className="flex gap-2">
+            <div className="campus-skeleton h-6 w-20" />
+            <div className="campus-skeleton h-6 w-16" />
+          </div>
+          <div className="campus-skeleton h-9 w-2/3" />
+          <div className="grid gap-4 pt-3 md:grid-cols-2">
+            <div className="campus-skeleton h-56 w-full" />
+            <div className="space-y-3">
+              <div className="campus-skeleton h-4 w-full" />
+              <div className="campus-skeleton h-4 w-4/5" />
+              <div className="grid grid-cols-2 gap-3 pt-4">
+                <div className="campus-skeleton h-16" />
+                <div className="campus-skeleton h-16" />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {error && (
         <div className="campus-panel space-y-4 p-6">
           <h1 className="text-2xl font-semibold">{error.missing ? "物品不存在" : "无法加载详情"}</h1>
@@ -106,10 +185,7 @@ export function ItemDetail({ id }: { id: string }) {
             </div>
             <h1 className="app-page-title wrap-break-word">{item.title}</h1>
             <div className={`mt-5 grid items-start gap-6 ${item.imageUrl ? "md:grid-cols-2" : ""}`}>
-              {item.imageUrl && (
-                <Image unoptimized src={item.imageUrl} alt={item.title} width={720} height={420}
-                  className="max-h-96 w-full rounded-xl border border-campus-line bg-campus-bg object-contain" />
-              )}
+              {item.imageUrl && <ItemPhotoPreview src={item.imageUrl} title={item.title} />}
               <div className="min-w-0">
                 {item.description !== item.title && (
                   <p className="whitespace-pre-wrap wrap-break-word leading-relaxed text-campus-muted">{item.description}</p>

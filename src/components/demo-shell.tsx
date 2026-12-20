@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { DemoRole } from "@/types/api";
 import { MatchAlert } from "./match-alert";
+
+const roleNames: Record<DemoRole, string> = { loser: "失主", finder: "拾主", admin: "管理员" };
 
 const RoleContext = createContext<DemoRole>("loser");
 const roleStorageKey = "campus:demo-role";
@@ -62,6 +64,17 @@ export function DemoShell({ children }: { children: ReactNode }) {
   const role = useSyncExternalStore<DemoRole>(subscribeRole, getRoleSnapshot, () => "loser");
   const pathname = usePathname();
   const publishing = pathname === "/publish";
+  const [toast, setToast] = useState("");
+  const toastTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  function switchRole(next: DemoRole) {
+    setStoredRole(next);
+    setToast(`已切换至「${roleNames[next]}」演示视角`);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(""), 1800);
+  }
 
   return (
     <RoleContext.Provider value={role}>
@@ -100,7 +113,7 @@ export function DemoShell({ children }: { children: ReactNode }) {
             <span className="role-dot" aria-hidden="true" />
             <label htmlFor="demo-role" className="sr-only text-xs font-medium text-campus-muted sm:not-sr-only">演示身份</label>
             <select id="demo-role" aria-label="演示身份" className="app-role-select" value={role}
-              onChange={(event) => setStoredRole(event.target.value as DemoRole)}>
+              onChange={(event) => switchRole(event.target.value as DemoRole)}>
               <option value="loser">失主</option>
               <option value="finder">拾主</option>
               <option value="admin">管理员</option>
@@ -109,6 +122,12 @@ export function DemoShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <MatchAlert />
+      {toast && (
+        <div className="role-toast" role="status" aria-live="polite">
+          <span className="role-dot" aria-hidden="true" />
+          <span>{toast}</span>
+        </div>
+      )}
       {children}
     </RoleContext.Provider>
   );

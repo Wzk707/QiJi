@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { campusApi, getErrorMessage, itemsQueryString } from "@/lib/api-client";
 import {
-  CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, type CampusPlaceId, type ItemListResponse, type ItemsQuery,
+  CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, campusPlace, type CampusPlaceId, type ItemListResponse, type ItemsQuery,
 } from "@/types/api";
 import { MatchSearch } from "./match-search";
 import { ItemCard, itemStatusLabels, itemTypeLabels } from "./item-card";
@@ -213,7 +213,67 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
             );
           })}
         </div>
+        {(query.q || query.location || query.category || query.status || query.campusPlaceId) && (
+          <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="已启用筛选">
+            {query.q && (
+              <button type="button" className="active-filter-pill" onClick={() => {
+                const next = { ...query, q: undefined };
+                setDraft({ ...draft, q: undefined });
+                runSearch(next);
+              }}>关键词：{query.q} <span aria-hidden="true">×</span></button>
+            )}
+            {query.campusPlaceId && (
+              <button type="button" className="active-filter-pill" onClick={() => {
+                const next = { ...query, campusPlaceId: undefined };
+                setDraft({ ...draft, campusPlaceId: undefined });
+                runSearch(next);
+              }}>地标：{campusPlace(query.campusPlaceId)?.label} <span aria-hidden="true">×</span></button>
+            )}
+            {query.location && (
+              <button type="button" className="active-filter-pill" onClick={() => {
+                const next = { ...query, location: undefined };
+                setDraft({ ...draft, location: undefined });
+                runSearch(next);
+              }}>区域：{query.location} <span aria-hidden="true">×</span></button>
+            )}
+            {query.category && (
+              <button type="button" className="active-filter-pill" onClick={() => {
+                const next = { ...query, category: undefined };
+                setDraft({ ...draft, category: undefined });
+                runSearch(next);
+              }}>类别：{query.category} <span aria-hidden="true">×</span></button>
+            )}
+            {query.status && (
+              <button type="button" className="active-filter-pill" onClick={() => {
+                const next = { ...query, status: undefined };
+                setDraft({ ...draft, status: undefined });
+                runSearch(next);
+              }}>状态：{itemStatusLabels[query.status]} <span aria-hidden="true">×</span></button>
+            )}
+            <button type="button" className="text-xs font-semibold text-campus-muted hover:text-campus-brand hover:underline"
+              onClick={clearSearch}>清除全部</button>
+          </div>
+        )}
         <div aria-busy={!current}>
+          {!current && (
+            <ul className="grid gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3" aria-hidden="true">
+              {[0, 1, 2, 3, 4, 5].map((idx) => (
+                <li key={idx} className="campus-panel space-y-3 p-4 sm:p-5">
+                  <div className="flex justify-between">
+                    <div className="campus-skeleton h-5 w-16" />
+                    <div className="campus-skeleton h-5 w-14" />
+                  </div>
+                  <div className="campus-skeleton h-6 w-3/4" />
+                  <div className="campus-skeleton h-4 w-full" />
+                  <div className="campus-skeleton h-4 w-2/3" />
+                  <div className="flex gap-3 border-t border-campus-line pt-3">
+                    <div className="campus-skeleton h-4 w-24" />
+                    <div className="campus-skeleton h-4 w-20" />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
           {error && (
             <div className="campus-panel space-y-3 p-6">
               <p role="alert">{error}</p>

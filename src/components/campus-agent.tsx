@@ -289,10 +289,13 @@ export function CampusAgent() {
               <li className="agent-matches"><MatchCards matches={views.initial} /></li>
             ) : null}
             {views?.updates.map(match => (
-              <li key={match.item.id} className="agent-matches">
+              <li key={match.item.id} className="agent-matches agent-live-push">
+                <div className="mb-2.5 flex flex-wrap items-center gap-2">
+                  <span className="ai-chip">✦ 实时监控命中新招领</span>
+                </div>
                 <div className="agent-row mb-2.5">
                   <span className="agent-avatar" aria-hidden="true">✦</span>
-                  <p className="agent-bubble">有新的招领和你的寻物任务匹配，来看看是不是这件。</p>
+                  <p className="agent-bubble">刚有新的招领和你的寻物任务匹配，来看看是不是这件。</p>
                 </div>
                 <MatchCards matches={[match]} />
               </li>
@@ -320,7 +323,13 @@ export function CampusAgent() {
             {error && <p className="text-red-800" role="alert">{error}</p>}
             {monitorError && <p className="text-campus-muted" role="status">{monitorError}</p>}
             {conversation?.started ? (
-              <p className="agent-task-status" role="status">{monitorError ? "暂时无法检查新招领" : "持续监控中 · 有新招领自动提醒"}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="agent-task-status" role="status">{monitorError ? "暂时无法检查新招领" : "持续监控中 · 有新招领自动提醒"}</p>
+                <button type="button" className="campus-button campus-button--secondary min-h-9 px-3 text-xs"
+                  onClick={() => { select(); input.current?.focus(); }}>
+                  + 新建寻物
+                </button>
+              </div>
             ) : (
               <>
                 {!turns.length && !waiting && <button className="ai-example" type="button"

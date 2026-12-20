@@ -23,6 +23,9 @@ export function PublishItem({ task = false, initialDescription = "" }: { task?: 
   const [color, setColor] = useState("");
   const [tags, setTags] = useState("");
   const [photo, setPhoto] = useState<string>();
+  const [secretHintValue, setSecretHintValue] = useState("");
+  const [privatePlaceValue, setPrivatePlaceValue] = useState("");
+  const [privateTimeValue, setPrivateTimeValue] = useState("");
   const [notice, setNotice] = useState("");
   const [hint, setHint] = useState("");
   const [photoError, setPhotoError] = useState("");
@@ -31,6 +34,11 @@ export function PublishItem({ task = false, initialDescription = "" }: { task?: 
   const [busy, setBusy] = useState<"photo" | "ai" | "publish">();
   const inFlight = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  const clueCount =
+    secretHintValue.split(/[；;\n]+/u).map((part) => part.trim()).filter(Boolean).slice(0, 3).length
+    + (privatePlaceValue.trim() ? 1 : 0)
+    + (privateTimeValue.trim() ? 1 : 0);
 
   async function run(kind: NonNullable<typeof busy>, action: () => Promise<void>) {
     if (inFlight.current) return;
@@ -211,22 +219,29 @@ export function PublishItem({ task = false, initialDescription = "" }: { task?: 
                 <section className="campus-panel space-y-3 p-4 sm:p-6" aria-labelledby="publish-handoff-title">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 id="publish-handoff-title" className="text-xl font-semibold">认领设置</h2>
-                    <span className="ai-chip">✦ AI 防冒领</span>
+                    <span className={clueCount >= 2 ? "ai-chip" : "rounded-full bg-campus-bg px-2.5 py-0.5 text-xs font-semibold text-campus-muted"}>
+                      {clueCount >= 2 ? `✦ AI 自动核验已就绪（${clueCount} 项）` : `已填 ${clueCount}/2 项线索`}
+                    </span>
                   </div>
                   <label className="grid gap-1.5 text-sm font-semibold">
                     未公开的核验线索
                     <textarea name="secretHint" className="campus-control" maxLength={400} rows={2}
+                      value={secretHintValue} onChange={(event) => setSecretHintValue(event.target.value)}
                       placeholder="例如：内侧贴有红色五角星贴纸；拉链头轻微掉漆" />
                   </label>
                   {hint && <p className="text-xs text-campus-ai">✦ AI 建议：{hint}</p>}
                   <p className="text-xs text-campus-muted">分号隔开，最多 3 条；填满 2 项未公开线索可启用 AI 自动核验。</p>
                   <label className="grid gap-1.5 text-sm font-semibold">
                     私有地点线索
-                    <input className="campus-control" name="privatePlace" maxLength={100} placeholder="例如：三楼靠窗第 4 个座位" />
+                    <input className="campus-control" name="privatePlace" maxLength={100}
+                      value={privatePlaceValue} onChange={(event) => setPrivatePlaceValue(event.target.value)}
+                      placeholder="例如：三楼靠窗第 4 个座位" />
                   </label>
                   <label className="grid gap-1.5 text-sm font-semibold">
                     私有时间线索
-                    <input className="campus-control" name="privateTime" maxLength={80} placeholder="例如：周三晚自习结束前" />
+                    <input className="campus-control" name="privateTime" maxLength={80}
+                      value={privateTimeValue} onChange={(event) => setPrivateTimeValue(event.target.value)}
+                      placeholder="例如：周三晚自习结束前" />
                   </label>
                   <div className="grid gap-1.5">
                     <div className="flex items-center justify-between gap-2">
