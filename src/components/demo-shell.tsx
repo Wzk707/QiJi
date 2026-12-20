@@ -111,8 +111,8 @@ export function DemoShell({ children }: { children: ReactNode }) {
       <SwitchRoleContext.Provider value={switchRole}>
         <a href="#campus-content" className="skip-link">跳到正文</a>
         <header className="app-header">
-          <div className="campus-width flex min-h-16 items-center justify-between gap-2 sm:gap-5">
-            <Link href="/" className="flex min-h-12 shrink-0 items-center gap-2.5 font-bold tracking-tight sm:text-lg">
+          <div className="campus-width flex min-h-14 items-center justify-between gap-2 sm:gap-5">
+            <Link href="/" className="flex min-h-11 shrink-0 items-center gap-2 font-bold tracking-tight sm:text-base">
               <span className="brand-symbol" aria-hidden="true">寻</span>
               <span>智寻校园</span>
             </Link>

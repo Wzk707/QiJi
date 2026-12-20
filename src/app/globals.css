@@ -98,14 +98,13 @@ body {
 
 .brand-symbol {
   display: grid;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 2rem;
+  height: 2rem;
   place-items: center;
-  border-radius: 0.75rem;
-  background: linear-gradient(135deg, #157a6c 0%, var(--color-campus-deep) 100%);
+  border-radius: 0.65rem;
+  background: var(--color-campus-brand);
   color: white;
-  font-size: 1rem;
-  box-shadow: 0 3px 10px rgb(15 98 87 / 24%);
+  font-size: 0.92rem;
 }
 
 /* Keep .app-header free of backdrop-filter/transform so mobile fixed nav anchors to viewport. */
@@ -114,8 +113,7 @@ body {
   top: 0;
   z-index: 20;
   background: white;
-  border-block-end: 1px solid var(--color-campus-line);
-  box-shadow: 0 2px 12px rgb(15 41 36 / 4%);
+  border-block-end: 1px solid #edf1ef;
   padding-block-start: env(safe-area-inset-top);
 }
 
@@ -523,6 +521,99 @@ body {
 }
 
 .skip-link:focus { transform: translateY(0); }
+
+/* Minimal Spotlight Search Bar & Clean Filter Controls */
+.spot-search {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.35rem 0.32rem 0.45rem;
+  border-radius: 1rem;
+  border: 1px solid #e2e8e5;
+  background: white;
+  box-shadow: 0 2px 12px -4px rgb(15 41 36 / 7%);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.spot-search:focus-within {
+  border-color: var(--color-campus-ai);
+  box-shadow: 0 0 0 3px rgb(91 63 196 / 10%), 0 4px 16px -6px rgb(91 63 196 / 14%);
+}
+
+.spot-search input {
+  min-width: 0;
+  flex: 1;
+  padding: 0.45rem 0.35rem;
+  font-size: 0.94rem;
+  background: transparent;
+  color: var(--color-campus-ink);
+}
+.spot-search input:focus-visible { outline: none; }
+
+.spot-search-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
+  min-height: 2.35rem;
+  padding: 0 0.95rem;
+  border-radius: 0.72rem;
+  background: var(--color-campus-ai);
+  color: white;
+  font-size: 0.85rem;
+  font-weight: 650;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 140ms ease;
+}
+.spot-search-btn:hover { background: var(--color-campus-ai-hover); }
+
+.clean-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.2rem;
+  border-radius: 0.75rem;
+  background: #ebf0ed;
+}
+.clean-tabs button {
+  min-height: 2.05rem;
+  padding: 0.2rem 0.8rem;
+  border-radius: 0.58rem;
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--color-campus-muted);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+.clean-tabs button[aria-pressed="true"] {
+  background: white;
+  color: var(--color-campus-ink);
+  box-shadow: 0 1px 3px rgb(15 41 36 / 9%);
+}
+
+.clean-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.05rem;
+  padding: 0.2rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid #e2e8e5;
+  background: white;
+  color: var(--color-campus-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+.clean-pill:hover { border-color: #b7cac1; color: var(--color-campus-ink); }
+.clean-pill[aria-pressed="true"] {
+  border-color: var(--color-campus-brand);
+  background: var(--color-campus-soft);
+  color: var(--color-campus-deep);
+}
 
 /* Clean Unified Search & AI Hub */
 .search-hub {

@@ -19,11 +19,9 @@ function presetDateTime(preset: TimePreset): string {
   const now = new Date();
   if (preset === "now") return toLocalDateTime(now);
   if (preset === "earlier") {
-    const earlier = new Date(now.getTime() - 2 * 60 * 60 * 1000);
-    return toLocalDateTime(earlier);
+    return toLocalDateTime(new Date(now.getTime() - 2 * 60 * 60 * 1000));
   }
-  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  return toLocalDateTime(yesterday);
+  return toLocalDateTime(new Date(now.getTime() - 24 * 60 * 60 * 1000));
 }
 
 interface CampusLocationFieldsProps {
@@ -35,6 +33,7 @@ interface CampusLocationFieldsProps {
 export function CampusLocationFields({ location, placeId, onLocation }: CampusLocationFieldsProps) {
   const [occurredAt, setOccurredAt] = useState("");
   const [preset, setPreset] = useState<TimePreset>();
+  const [showCustomTime, setShowCustomTime] = useState(false);
 
   function choose(value: string) {
     const place = campusPlace(value);
@@ -48,17 +47,18 @@ export function CampusLocationFields({ location, placeId, onLocation }: CampusLo
   function applyPreset(next: TimePreset) {
     setPreset(next);
     setOccurredAt(presetDateTime(next));
+    setShowCustomTime(false);
   }
 
   return (
-    <section className="campus-panel min-w-0 space-y-4 p-4 sm:p-6" aria-labelledby="publish-location-title">
-      <h2 id="publish-location-title" className="text-xl font-semibold">地点和时间</h2>
+    <section className="campus-panel min-w-0 space-y-4 p-4 sm:p-5" aria-labelledby="publish-location-title">
+      <h2 id="publish-location-title" className="text-base font-bold text-campus-ink">地点与时间</h2>
       <div className="grid gap-1.5">
-        <label htmlFor="publish-place" className="text-sm font-semibold">遗失或拾到地点</label>
+        <label htmlFor="publish-place" className="text-xs font-semibold text-campus-muted">校园地点（必填）</label>
         <select id="publish-place" name="place" className="campus-control w-full" required
           value={placeId ?? (location ? `category:${location}` : "")}
           onChange={(event) => choose(event.target.value)}>
-          <option value="" disabled>选择地标或大致地点</option>
+          <option value="" disabled>选择地标或大致区域</option>
           {zones.map((zone) => (
             <optgroup key={zone.id} label={zone.label}>
               {CAMPUS_PLACES.filter((place) => place.zone === zone.id).map((place) => (
@@ -66,41 +66,49 @@ export function CampusLocationFields({ location, placeId, onLocation }: CampusLo
               ))}
             </optgroup>
           ))}
-          <optgroup label="只知道大致地点">
+          <optgroup label="只知道大致区域">
             {CAMPUS_LOCATIONS.map((category) => (
               <option key={category} value={`category:${category}`}>{category}</option>
             ))}
           </optgroup>
         </select>
       </div>
-      <label className="grid gap-1.5 text-sm font-semibold">
-        具体位置
-        <input name="locationDetail" maxLength={100} className="campus-control" placeholder="例如：图书馆二楼自习区" />
+      <label className="grid gap-1.5 text-xs font-semibold text-campus-muted">
+        具体位置（选填）
+        <input name="locationDetail" maxLength={100} className="campus-control font-normal" placeholder="例如：二楼靠窗自习区" />
       </label>
       <div className="grid gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <label htmlFor="publish-occurred-at" className="text-sm font-semibold">遗失或拾到时间</label>
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="快捷时间选择">
-            {([
-              ["now", "刚刚"],
-              ["earlier", "2 小时前"],
-              ["yesterday", "昨天"],
-            ] as const).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                className="landmark-chip !min-h-7 !px-2.5 !py-0.5 !text-xs"
-                aria-pressed={preset === key}
-                onClick={() => applyPreset(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+        <span className="text-xs font-semibold text-campus-muted">发生时间（选填，默认当前时间）</span>
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="快捷时间选择">
+          {([
+            ["now", "刚刚"],
+            ["earlier", "2 小时前"],
+            ["yesterday", "昨天"],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className="clean-pill"
+              aria-pressed={preset === key}
+              onClick={() => applyPreset(key)}
+            >
+              {label}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="clean-pill"
+            aria-pressed={showCustomTime}
+            onClick={() => setShowCustomTime((open) => !open)}
+          >
+            自选时间
+          </button>
         </div>
         <input
           id="publish-occurred-at"
-          className="campus-control w-full"
+          aria-label="自定义发生时间"
+          className={showCustomTime ? "campus-control w-full" : "sr-only"}
+          tabIndex={showCustomTime ? 0 : -1}
           type="datetime-local"
           name="occurredAt"
           value={occurredAt}

@@ -21,30 +21,36 @@ export function ItemStatusBadge({ status }: { status: ItemStatus }) {
 }
 
 export function ItemCard({ item }: { item: PublicItem }) {
+  const closed = item.status === "claimed" || item.status === "resolved";
   return (
     <article
-      data-closed={item.status === "claimed" || item.status === "resolved"}
-      className="item-card campus-panel relative flex h-full min-w-0 flex-col justify-between gap-3 p-4"
+      data-closed={closed}
+      className="item-card campus-panel relative flex h-full min-w-0 flex-col justify-between gap-2.5 p-4"
     >
       <div className="flex items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2">
-          <span className="type-pill" data-type={item.type}>{itemTypeLabels[item.type]}</span>
-          {item.type === "found" && item.canVerify && (
-            <span className="text-[11px] font-semibold text-campus-ai">✦ AI 核验</span>
-          )}
-        </div>
-        <ItemStatusBadge status={item.status} />
+        <span className="inline-flex items-center gap-1.5 font-semibold" data-type={item.type}>
+          <span
+            aria-hidden="true"
+            className={`size-1.5 rounded-full ${item.type === "found" ? "bg-campus-brand" : "bg-amber-600"}`}
+          />
+          <span className={item.type === "found" ? "text-campus-brand" : "text-amber-700"}>
+            {item.type === "found" ? "招领" : "寻物"}
+          </span>
+        </span>
+        <span className={`text-xs font-medium ${closed ? "text-campus-muted/75" : item.status === "verifying" ? "text-amber-700" : "text-campus-muted"}`}>
+          {itemStatusLabels[item.status]}
+        </span>
       </div>
 
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1 space-y-1">
-          <h3 className="text-base font-bold leading-snug text-campus-ink">
+          <h3 className="text-[15.5px] font-bold leading-snug text-campus-ink">
             <Link href={itemHref(item.id)} className="item-card-link line-clamp-2 wrap-break-word">
               {item.title}
             </Link>
           </h3>
           {item.description !== item.title && (
-            <p className="line-clamp-2 text-xs leading-relaxed text-campus-muted sm:text-sm">
+            <p className="line-clamp-1 text-[13px] leading-relaxed text-campus-muted">
               {item.description}
             </p>
           )}
@@ -54,16 +60,20 @@ export function ItemCard({ item }: { item: PublicItem }) {
             unoptimized
             src={item.imageUrl}
             alt={item.title}
-            width={76}
-            height={76}
-            className="size-[4.5rem] shrink-0 rounded-xl border border-campus-line/80 object-cover"
+            width={72}
+            height={72}
+            className="size-[4.35rem] shrink-0 rounded-xl border border-black/5 object-cover"
           />
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 text-xs text-campus-muted">
-        <span className="min-w-0 truncate font-medium text-campus-ink/75">{formatItemLocation(item)}</span>
-        <time className="shrink-0" dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
+      <div className="flex items-center justify-between gap-2 pt-0.5 text-xs text-campus-muted">
+        <span className="min-w-0 truncate">
+          {formatItemLocation(item)} · <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
+        </span>
+        {item.type === "found" && item.canVerify && !closed && (
+          <span className="shrink-0 text-[11px] font-semibold text-campus-ai">✦ AI 核验</span>
+        )}
       </div>
     </article>
   );
