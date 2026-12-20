@@ -106,6 +106,38 @@ export function DemoShell({ children }: { children: ReactNode }) {
     toastTimer.current = window.setTimeout(() => setToast(""), 1800);
   }
 
+  const navLinks = (
+    <>
+      <Link href="/" aria-current={pathname === "/" ? "page" : pathname.startsWith("/items/") ? "location" : undefined}>
+        <NavIcon kind="board" />
+        <span>广场</span>
+      </Link>
+      <Link href="/publish" aria-current={publishing ? "page" : undefined}>
+        <NavIcon kind="publish" />
+        <span className="hidden lg:inline">发布物品</span>
+        <span className="lg:hidden">发布</span>
+      </Link>
+      <Link href="/agent" className="agent-nav-link" aria-current={pathname === "/agent" ? "page" : undefined}>
+        <NavIcon kind="agent" />
+        <span>小智</span>
+      </Link>
+      <Link href="/stats" aria-current={pathname === "/stats" ? "page" : undefined}>
+        <NavIcon kind="stats" />
+        <span className="hidden lg:inline">数据看板</span>
+        <span className="lg:hidden">看板</span>
+      </Link>
+      <Link href="/me" className="relative" aria-current={pathname === "/me" ? "page" : undefined}>
+        <NavIcon kind="me" />
+        <span>我的</span>
+        {meBadge > 0 && (
+          <span className="nav-badge-dot" aria-label={`${meBadge} 条待处理`}>
+            {meBadge > 9 ? "9+" : meBadge}
+          </span>
+        )}
+      </Link>
+    </>
+  );
+
   return (
     <RoleContext.Provider value={role}>
       <SwitchRoleContext.Provider value={switchRole}>
@@ -116,34 +148,8 @@ export function DemoShell({ children }: { children: ReactNode }) {
               <span className="brand-symbol" aria-hidden="true">寻</span>
               <span>智寻校园</span>
             </Link>
-            <nav className="app-nav" aria-label="主要导航">
-              <Link href="/" aria-current={pathname === "/" ? "page" : pathname.startsWith("/items/") ? "location" : undefined}>
-                <NavIcon kind="board" />
-                <span>广场</span>
-              </Link>
-              <Link href="/publish" aria-current={publishing ? "page" : undefined}>
-                <NavIcon kind="publish" />
-                <span className="hidden lg:inline">发布物品</span>
-                <span className="lg:hidden">发布</span>
-              </Link>
-              <Link href="/agent" className="agent-nav-link" aria-current={pathname === "/agent" ? "page" : undefined}>
-                <NavIcon kind="agent" />
-                <span>小智</span>
-              </Link>
-              <Link href="/stats" aria-current={pathname === "/stats" ? "page" : undefined}>
-                <NavIcon kind="stats" />
-                <span className="hidden lg:inline">数据看板</span>
-                <span className="lg:hidden">看板</span>
-              </Link>
-              <Link href="/me" className="relative" aria-current={pathname === "/me" ? "page" : undefined}>
-                <NavIcon kind="me" />
-                <span>我的</span>
-                {meBadge > 0 && (
-                  <span className="nav-badge-dot" aria-label={`${meBadge} 条待处理`}>
-                    {meBadge > 9 ? "9+" : meBadge}
-                  </span>
-                )}
-              </Link>
+            <nav className="app-nav app-nav--desktop" aria-label="主要导航">
+              {navLinks}
             </nav>
             <div className="role-pill" data-role={role}>
               <span className="role-dot" aria-hidden="true" />
@@ -165,6 +171,9 @@ export function DemoShell({ children }: { children: ReactNode }) {
           </div>
         )}
         {children}
+        <nav className="app-nav app-nav--mobile" aria-label="底部导航">
+          {navLinks}
+        </nav>
       </SwitchRoleContext.Provider>
     </RoleContext.Provider>
   );

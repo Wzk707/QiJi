@@ -327,7 +327,7 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
             {hasHistory && (
               <div className="agent-history">
                 <button type="button" className="campus-button campus-button--secondary" disabled={Boolean(waiting)}
-                  onClick={() => { select(); input.current?.focus(); }}>新建对话</button>
+                  onClick={() => { select(); if (window.matchMedia?.("(pointer: fine)").matches) input.current?.focus(); }}>新建对话</button>
                 <label>
                   <span className="sr-only">切换对话记录</span>
                   <select className="campus-control" value={conversation?.id ?? ""} disabled={Boolean(waiting)}
@@ -478,7 +478,7 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
                     </Link>
                   )}
                   <button type="button" className="agent-mini-btn"
-                    onClick={() => { select(); input.current?.focus(); }}>
+                    onClick={() => { select(); if (window.matchMedia?.("(pointer: fine)").matches) input.current?.focus(); }}>
                     + 新对话
                   </button>
                 </div>
