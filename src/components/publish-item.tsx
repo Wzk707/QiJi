@@ -139,11 +139,17 @@ export function PublishItem({ task = false, initialDescription = "" }: { task?: 
               </fieldset>
 
               <div className="grid gap-1.5">
-                <label htmlFor="publish-photo" className="text-sm font-semibold">物品照片</label>
-                <input id="publish-photo" name="photo" type="file" ref={fileInput} accept={supportedPhotos.join(",")} aria-describedby="publish-photo-help"
-                  className="campus-control w-full file:mr-3 file:rounded file:border-0 file:bg-campus-bg file:px-2 file:py-1"
-                  onChange={(event) => upload(event.target.files?.[0])} />
-                <p id="publish-photo-help" className="text-sm text-campus-muted">照片会公开展示，请遮住卡号、姓名和联系方式。</p>
+                <span className="text-sm font-semibold">物品照片（选填，支持 AI 识图填表）</span>
+                <label htmlFor="publish-photo" className="photo-dropzone">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.5" /><path d="m21 15-4.5-4.5L9 18" />
+                  </svg>
+                  <span className="text-sm font-semibold">{photo ? "点击更换物品照片" : "点击上传或拍摄物品照片"}</span>
+                  <span id="publish-photo-help" className="text-xs text-campus-muted">照片会公开展示，请遮住卡号、姓名和联系方式</span>
+                  <input id="publish-photo" name="photo" type="file" ref={fileInput} accept={supportedPhotos.join(",")} aria-describedby="publish-photo-help"
+                    className="sr-only"
+                    onChange={(event) => upload(event.target.files?.[0])} />
+                </label>
               </div>
               {photo && (
                 <div className="flex flex-wrap items-end gap-3">

@@ -46,10 +46,19 @@ export function MatchSearch() {
     <form onSubmit={search} className="mt-4"><fieldset disabled={busy} className="min-w-0 space-y-3">
       <div className="finder-input"><input ref={input} aria-label="描述你丢的东西" maxLength={1000} value={text} onChange={e=>setText(e.target.value)}
         placeholder="描述你丢的东西，比如：黑色双肩包，拉链有小挂件" /><button className="campus-button ai-button" type="submit">AI 匹配</button></div>
-      <div className="flex flex-wrap items-center gap-2">{examples.map(example => <button key={example} className="ai-example" type="button" onClick={()=>{setText(example);input.current?.focus();}}>{example}</button>)}</div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium text-campus-muted">试试：</span>
+        {examples.map(example => <button key={example} className="ai-example" type="button" onClick={()=>{setText(example);input.current?.focus();}}>{example}</button>)}
+      </div>
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <label className="photo-search"><input ref={photo} type="file" className="sr-only" accept={supportedPhotos.join(",")} onChange={e=>setFile(e.target.files?.[0])}/>上传照片以图搜图</label>
-        {file && <><span className="min-w-0 max-w-full truncate">{file.name}</span><button type="button" className="underline" onClick={()=>{setFile(undefined);if(photo.current) photo.current.value="";}}>移除</button></>}
+        <label className="photo-search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.5" /><path d="m21 15-4.5-4.5L9 18" />
+          </svg>
+          <input ref={photo} type="file" className="sr-only" accept={supportedPhotos.join(",")} onChange={e=>setFile(e.target.files?.[0])}/>
+          上传照片以图搜图
+        </label>
+        {file && <><span className="min-w-0 max-w-full truncate rounded-full bg-white px-2.5 py-1 text-xs font-medium text-campus-ink border border-[#ddd2f3]">{file.name}</span><button type="button" className="text-xs font-semibold text-campus-ai underline" onClick={()=>{setFile(undefined);if(photo.current) photo.current.value="";}}>移除</button></>}
       </div>
     </fieldset></form>
     {busy && <MatchScan />}

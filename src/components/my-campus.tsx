@@ -123,6 +123,41 @@ function MyCampusView({ role }: { role: DemoRole }) {
 
       {data && (
         <>
+          <div className="me-summary-bar" aria-label="个人概览">
+            <div className="me-stat-tile">
+              <span>站内通知</span>
+              <strong>{data.notifications.length}</strong>
+            </div>
+            {role === "loser" && (
+              <>
+                <div className="me-stat-tile">
+                  <span>认领进度</span>
+                  <strong>{data.myClaims.length}</strong>
+                </div>
+                <div className="me-stat-tile me-stat-tile--ai">
+                  <span>✦ 小智寻物任务</span>
+                  <strong>{tasks.length}</strong>
+                </div>
+              </>
+            )}
+            {role === "finder" && (
+              <>
+                <div className="me-stat-tile">
+                  <span>待处理复核/交接</span>
+                  <strong>{pendingCount}</strong>
+                </div>
+                <div className="me-stat-tile me-stat-tile--ai">
+                  <span>✦ 拾主荣誉积分</span>
+                  <strong>{data.points}</strong>
+                </div>
+              </>
+            )}
+            <div className="me-stat-tile">
+              <span>{role === "finder" ? "管理招领" : "已发布记录"}</span>
+              <strong>{data.posts.length}</strong>
+            </div>
+          </div>
+
           <section className="campus-panel p-5 sm:p-6" aria-labelledby="me-notices-heading">
             <div className="flex items-center justify-between gap-3">
               <h2 id="me-notices-heading" className="text-lg font-bold sm:text-xl">

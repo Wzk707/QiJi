@@ -19,6 +19,11 @@ const storageEvent = "campus:agent-conversations-changed";
 const emptyHistory = "{}";
 const emptyDraft: AgentDraft = { details: {}, asked: [] };
 const labels = { item: "物品", features: "特征", place: "地点", time: "时间" };
+const starters = [
+  "我昨天在图书馆丢了把黑色折叠伞",
+  "午饭后在渭庄食堂掉了白色蓝牙耳机",
+  "下课在弘文楼遗失了深蓝色校园卡套",
+];
 let memoryHistory: string | undefined;
 
 function subscribe(update: () => void) {
@@ -70,6 +75,7 @@ export function CampusAgent() {
   const views = task?.id === activeTaskId ? task : undefined;
   const turns = conversation?.turns ?? [];
   const details = conversation?.draft.details ?? emptyDraft.details;
+  const filledCount = AGENT_FIELDS.filter(field => Boolean(details[field])).length;
 
   useEffect(() => {
     if (!activeTaskId) return;
@@ -163,9 +169,12 @@ export function CampusAgent() {
         <aside className="campus-panel agent-notes" aria-labelledby="agent-notes-title">
           <div className="flex items-center justify-between gap-2">
             <h2 id="agent-notes-title">已记录信息</h2>
-            <span className="text-xs font-semibold text-campus-ai">
-              {AGENT_FIELDS.filter(field => Boolean(details[field])).length} / {AGENT_FIELDS.length}
+            <span className="text-xs font-bold text-campus-ai">
+              {filledCount} / {AGENT_FIELDS.length}
             </span>
+          </div>
+          <div className="agent-notes-bar" aria-hidden="true">
+            <i style={{ width: `${(filledCount / AGENT_FIELDS.length) * 100}%` }} />
           </div>
           <dl className="agent-field-list" aria-live="polite">
             {AGENT_FIELDS.map(field => {
@@ -196,11 +205,32 @@ export function CampusAgent() {
           ) : null}
         </aside>
         <section className="campus-panel agent-chat" aria-label="寻物对话">
+          <div className="agent-chat-bar">
+            <span className="inline-flex items-center gap-2 font-semibold text-campus-ink">
+              <span className="agent-live-dot" aria-hidden="true" />
+              小智在线 · 跨模态语义寻物
+            </span>
+            <span className="text-xs text-campus-ai">
+              {conversation?.started ? "持续监控中" : "一次一问 · 精准梳理"}
+            </span>
+          </div>
           <ol ref={log} className="agent-log" role="log" aria-label="对话消息">
             <li className="agent-row">
               <span className="agent-avatar" aria-hidden="true">✦</span>
               <p className="agent-bubble"><span className="sr-only">小智</span>你好，我是小智。你丢了什么？记得的颜色、地点或时间都可以一起告诉我。</p>
             </li>
+            {!turns.length && !waiting && !conversation?.started && (
+              <li className="agent-starters" aria-label="快捷寻物示例">
+                <p className="text-xs font-semibold text-campus-muted">点一句快速开始演示：</p>
+                {starters.map(sample => (
+                  <button key={sample} type="button" className="agent-starter-btn"
+                    onClick={() => void send(sample)}>
+                    <span>{sample}</span>
+                    <span className="shrink-0 text-xs font-bold text-campus-ai" aria-hidden="true">发送 →</span>
+                  </button>
+                ))}
+              </li>
+            )}
             {turns.map((turn, index) => (
               <li className="agent-exchange" key={index}>
                 <p className="agent-bubble agent-user"><span className="sr-only">你</span>{turn.question}</p>

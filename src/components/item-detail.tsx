@@ -25,11 +25,13 @@ function RelatedItems({ source }: { source: PublicItem }) {
 
   return (
     <section className="py-7" aria-labelledby="item-related-heading">
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
-        <h2 id="item-related-heading" className="text-2xl font-semibold text-campus-ai">可能匹配的物品</h2>
-        {result?.matches.length ? (
-          <span className="text-sm text-campus-ai">{result.usedMock ? "标签匹配" : "跨模态向量匹配"}</span>
-        ) : null}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 id="item-related-heading" className="text-xl font-bold text-campus-ai sm:text-2xl">可能匹配的物品</h2>
+          {result?.matches.length ? (
+            <span className="ai-chip">✦ {result.usedMock ? "标签匹配" : "跨模态向量匹配"}</span>
+          ) : null}
+        </div>
       </div>
       {!result && !error && <p className="text-campus-muted" role="status">正在查找匹配记录…</p>}
       {error && (
@@ -92,10 +94,11 @@ export function ItemDetail({ id }: { id: string }) {
       {item && (
         <>
           <article className="campus-panel p-5 sm:p-8">
-            <div className="mb-3 flex flex-wrap items-center gap-3">
-              <span className="text-sm font-semibold text-campus-brand">{itemTypeLabels[item.type]}</span>
+            <div className="mb-3 flex flex-wrap items-center gap-2.5">
+              <span className="type-pill" data-type={item.type}>{itemTypeLabels[item.type]}</span>
               <ItemStatusBadge status={item.status} />
-              {item.isDemo && <span className="text-sm text-campus-muted">模拟记录</span>}
+              {item.type === "found" && item.canVerify && <span className="ai-chip">✦ AI 防冒领核验</span>}
+              {item.isDemo && <span className="rounded-full bg-campus-bg px-2.5 py-0.5 text-xs text-campus-muted">模拟记录</span>}
             </div>
             <h1 className="app-page-title wrap-break-word">{item.title}</h1>
             <div className={`mt-5 grid items-start gap-6 ${item.imageUrl ? "md:grid-cols-2" : ""}`}>
@@ -107,13 +110,13 @@ export function ItemDetail({ id }: { id: string }) {
                 {item.description !== item.title && (
                   <p className="whitespace-pre-wrap wrap-break-word leading-relaxed text-campus-muted">{item.description}</p>
                 )}
-                <dl className="mt-5 grid grid-cols-2 gap-5 border-t border-campus-line pt-5 sm:grid-cols-4 md:grid-cols-2">
-                  <div><dt className="text-sm text-campus-muted">地点</dt><dd className="mt-1 wrap-break-word font-medium">{formatItemLocation(item)}</dd></div>
-                  <div><dt className="text-sm text-campus-muted">发生时间</dt><dd className="mt-1 font-medium">
+                <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-campus-line pt-5">
+                  <div className="rounded-xl bg-campus-bg/75 p-3"><dt className="text-xs font-medium text-campus-muted">地点</dt><dd className="mt-1 wrap-break-word text-sm font-semibold">{formatItemLocation(item)}</dd></div>
+                  <div className="rounded-xl bg-campus-bg/75 p-3"><dt className="text-xs font-medium text-campus-muted">发生时间</dt><dd className="mt-1 text-sm font-semibold">
                     <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
                   </dd></div>
-                  <div><dt className="text-sm text-campus-muted">类别</dt><dd className="mt-1 font-medium">{item.category}</dd></div>
-                  {item.color && <div><dt className="text-sm text-campus-muted">颜色</dt><dd className="mt-1 font-medium">{item.color}</dd></div>}
+                  <div className="rounded-xl bg-campus-bg/75 p-3"><dt className="text-xs font-medium text-campus-muted">类别</dt><dd className="mt-1 text-sm font-semibold">{item.category}</dd></div>
+                  {item.color && <div className="rounded-xl bg-campus-bg/75 p-3"><dt className="text-xs font-medium text-campus-muted">颜色</dt><dd className="mt-1 text-sm font-semibold">{item.color}</dd></div>}
                 </dl>
                 {item.tags.length > 0 && (
                   <ul className="mt-5 flex flex-wrap gap-2" aria-label="物品特征">

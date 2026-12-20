@@ -51,9 +51,14 @@ export function MatchCards({ matches }: { matches: DiscoveryMatch[] }) {
           return (
             <li key={item.id} className={`campus-panel match-card ${high ? "match-card--high" : ""}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-baseline gap-2">
-                  <span className="match-percent">{score}<small>%</small></span>
-                  <span className="text-xs font-medium text-campus-muted">综合匹配度</span>
+                <div className="flex items-center gap-2.5">
+                  <div className="match-ring" style={{ ["--score-deg" as string]: `${Math.round(score * 3.6)}deg` }} aria-hidden="true">
+                    <span>{score}%</span>
+                  </div>
+                  <div>
+                    <span className="match-percent">{score}<small>%</small></span>
+                    <p className="text-xs font-medium text-campus-muted">综合匹配度</p>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="match-method-pill">
@@ -88,8 +93,8 @@ export function MatchCards({ matches }: { matches: DiscoveryMatch[] }) {
               </p>
 
               <dl className="match-bars">
-                {dimensions.map(([label, value]) => (
-                  <div key={label} data-missing={value === undefined}>
+                {dimensions.map(([label, value], index) => (
+                  <div key={label} data-primary={index === 0} data-missing={value === undefined}>
                     <dt>{label}</dt>
                     <dd>
                       <span className="match-track" aria-hidden="true">

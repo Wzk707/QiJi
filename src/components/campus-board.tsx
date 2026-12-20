@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { campusApi, getErrorMessage, itemsQueryString } from "@/lib/api-client";
 import {
@@ -61,12 +62,24 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
     <main id="campus-content" className="campus-board" tabIndex={-1}>
       <section className="campus-width pt-4 sm:pt-7" aria-labelledby="board-heading">
           <div className="board-hero">
-            <div>
-              <p className="mb-2 text-sm font-semibold text-emerald-100 sm:mb-3">莆田学院</p>
-              <h1 id="board-heading">校园失物招领</h1>
+            <div className="max-w-xl space-y-3">
+              <span className="hero-badge">莆田学院 · AI+ 校园失物招领</span>
+              <h1 id="board-heading">智寻校园，让失物更快回家</h1>
+              <p className="text-sm leading-relaxed text-emerald-50/90 sm:text-base">
+                融合跨模态 AI 识图匹配、对话式寻物助手与防冒领智能核验，覆盖李文正图书馆、渭庄食堂、弘文楼等全校高频场景。
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <Link href="/agent" className="campus-button ai-button">
+                  <span aria-hidden="true">✦</span>
+                  问问小智帮找
+                </Link>
+                <Link href="/publish" className="hero-glass-btn">
+                  发布招领 / 寻物 →
+                </Link>
+              </div>
             </div>
             <div className="board-hero-photo">
-              <Image src="/images/campus-found.webp" fill sizes="(max-width: 1184px) calc(100vw - 2rem), 72rem" preload alt="" />
+              <Image src="/images/campus-found.webp" fill sizes="(max-width: 1184px) calc(100vw - 2rem), 74rem" preload alt="" />
             </div>
           </div>
           <MatchSearch />
@@ -75,7 +88,11 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
               <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-1.5 sm:gap-2.5">
                 <div className="board-search">
                   <label htmlFor="board-query" className="sr-only">关键词或一句话</label>
-                  <span className="search-mark" aria-hidden="true" />
+                  <span className="search-mark" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="11" cy="11" r="7.5" /><path d="m20 20-3.8-3.8" />
+                    </svg>
+                  </span>
                   <input
                     id="board-query"
                     name="q"
