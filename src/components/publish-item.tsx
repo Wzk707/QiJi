@@ -41,7 +41,7 @@ export function PublishItem({
   const [category, setCategory] = useState<ItemCategory | "">(initialCategory ?? "");
   const [description, setDescription] = useState(initialDescription);
   const [color, setColor] = useState(initialColor);
-  const [tags, setTags] = useState("");
+  const [aiTags, setAiTags] = useState<string[]>([]);
   const [photo, setPhoto] = useState<string>();
   const [secretHintValue, setSecretHintValue] = useState("");
   const [privatePlaceValue, setPrivatePlaceValue] = useState("");
@@ -104,7 +104,7 @@ export function PublishItem({
       if (!title.trim() && !["待辨认物品", "待补充名称的物品"].includes(result.title)) setTitle(result.title);
       if (!category) setCategory(result.category);
       if (!color.trim()) setColor(result.color);
-      if (!tags.trim()) setTags(result.tags.join("、"));
+      if (result.tags.length) setAiTags(result.tags.slice(0, 8));
       setHint(result.suggestedSecretHint);
       setNotice(result.usedMock
         ? "已生成本地草稿，请核对名称和特征。"
@@ -126,14 +126,9 @@ export function PublishItem({
       setError("请检查遗失或拾到时间。");
       return;
     }
-    const parsedTags = tags.split(/[、，,；;]/u).map((tag) => tag.trim()).filter(Boolean);
-    if (parsedTags.length > 8 || parsedTags.some((tag) => tag.length > 30)) {
-      setError("最多填写 8 个标签，每个标签限 30 字。");
-      return;
-    }
     const input: CreateItemInput = {
       type, title: title.trim(), description: description.trim() || title.trim(),
-      category, color: color.trim(), tags: parsedTags, location, campusPlaceId: placeId,
+      category, color: color.trim(), tags: aiTags, location, campusPlaceId: placeId,
       locationDetail: text("locationDetail"), imageUrl: photo,
       occurredAt: occurredDate?.toISOString(),
       secretHint: text("secretHint"), contactInfo: text("contactInfo"),
@@ -224,11 +219,6 @@ export function PublishItem({
                     onChange={(event) => setColor(event.target.value)} />
                 </label>
               </div>
-              <label className="grid gap-1.5 text-sm font-semibold">
-                标签
-                <input className="campus-control" name="tags" maxLength={256} value={tags}
-                  onChange={(event) => setTags(event.target.value)} placeholder="用顿号或逗号分隔" />
-              </label>
             </section>
             <div className="min-w-0 space-y-4">
               <CampusLocationFields location={location} placeId={placeId} onLocation={(next, id) => {
