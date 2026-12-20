@@ -103,21 +103,16 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
 
       {canStartAuto && (
         <div className="space-y-3">
-          <p className="text-sm leading-relaxed text-campus-muted">
-            {item.canVerify
-              ? "AI 会根据拾主线索出 2–3 道题，答对至少 2 题即可解锁联系方式。"
-              : "请回答丢失场景问题，系统会把你的描述交给拾主复核。"}
-          </p>
           <div className="flex flex-wrap items-center gap-2.5">
             <button type="button" className="campus-button ai-button" disabled={busy}
               onClick={() => void send({ action: "start", itemId: item.id })}>
               <span aria-hidden="true" className="mr-1.5">✦</span>
-              {busy ? "正在生成核验题…" : progress?.failures ? "换题重新验证" : "认领"}
+              {busy ? "生成中…" : progress?.failures ? "换题重新验证" : "认领"}
             </button>
             {canSwitchManual && (
               <button type="button" className="campus-button campus-button--secondary" disabled={busy}
                 onClick={() => { setManualOpen(true); setText(""); }}>
-                记不清细节？转拾主人工复核
+                转人工复核
               </button>
             )}
           </div>
@@ -153,16 +148,11 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
 
       {showManualForm && (
         <form onSubmit={submit} className="max-w-2xl space-y-3">
-          <p className="text-sm text-campus-muted">
-            {!item.canVerify
-              ? "这件物品未设置足够的自动核验线索，请描述你能证明归属的细节，提交后由拾主人工复核。"
-              : "请尽量补充其他能证明物品归属的细节，拾主在「我的」中确认后会向你解锁联系方式。"}
-          </p>
           <label className="grid gap-1.5 text-sm font-semibold">
-            补充归属说明
+            补充归属线索
             <textarea className="campus-control" required maxLength={600} rows={3} disabled={busy} value={text}
               onChange={event => setText(event.target.value)}
-              placeholder="例如：遗失经过、物品内侧特征、购买凭证或其它只有失主知道的细节" />
+              placeholder="写下能证明归属的细节，提交后由拾主复核" />
           </label>
           <div className="flex flex-wrap gap-2.5">
             <button type="submit" className="campus-button" disabled={busy || !text.trim()}>

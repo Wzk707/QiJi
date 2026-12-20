@@ -62,12 +62,9 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
     <main id="campus-content" className="campus-board" tabIndex={-1}>
       <section className="campus-width pt-4 sm:pt-7" aria-labelledby="board-heading">
           <div className="board-hero">
-            <div className="max-w-xl space-y-3">
-              <span className="hero-badge">莆田学院 · AI+ 校园失物招领</span>
+            <div className="max-w-xl space-y-3.5">
+              <span className="hero-badge">莆田学院</span>
               <h1 id="board-heading">智寻校园，让失物更快回家</h1>
-              <p className="text-sm leading-relaxed text-emerald-50/90 sm:text-base">
-                融合跨模态 AI 识图匹配、对话式寻物助手与防冒领智能核验，覆盖李文正图书馆、渭庄食堂、弘文楼等全校高频场景。
-              </p>
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 <Link href="/agent" className="campus-button ai-button">
                   <span aria-hidden="true">✦</span>

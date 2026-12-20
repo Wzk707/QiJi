@@ -92,10 +92,9 @@ function MyCampusView({ role }: { role: DemoRole }) {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-campus-soft px-3 py-1 text-xs font-semibold text-campus-deep">
-            当前演示身份 · {role === "loser" ? "失主" : role === "finder" ? "拾主" : "管理员"}
+            {role === "loser" ? "失主" : role === "finder" ? "拾主" : "管理员"}
           </span>
-          <h1 className="app-page-title mt-2">{info.title}</h1>
-          <p className="mt-1.5 text-sm text-campus-muted sm:text-base">{info.subtitle}</p>
+          <h1 className="app-page-title mt-1.5">{info.title}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           {role === "finder" && (
@@ -188,7 +187,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                 ))}
               </ul>
             ) : (
-              <p className="mt-3 text-sm text-campus-muted">暂无新通知。认领通过、人工复核或确认交接后，消息会第一时间出现在这里。</p>
+              <p className="mt-3 text-sm text-campus-muted">暂无新通知。</p>
             )}
           </section>
 
@@ -269,7 +268,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                   })}
                 </ul>
               ) : (
-                <p className="mt-3 text-sm text-campus-muted">当前暂无待处理的认领申请。当失主通过验证或提交人工复核后，会显示在这里。</p>
+                <p className="mt-3 text-sm text-campus-muted">暂无待处理申请。</p>
               )}
             </section>
           )}
@@ -301,20 +300,22 @@ function MyCampusView({ role }: { role: DemoRole }) {
                 </ul>
               ) : (
                 <p className="mt-3 text-sm text-campus-muted">
-                  你还没有发起过认领。可以去 <Link href="/agent" className="font-semibold text-campus-ai hover:underline">小智助手</Link> 或 <Link href="/" className="font-semibold text-campus-brand hover:underline">广场</Link> 寻找物品。
+                  暂无认领记录，去 <Link href="/agent" className="font-semibold text-campus-ai hover:underline">小智</Link> 或 <Link href="/" className="font-semibold text-campus-brand hover:underline">广场</Link> 找找看。
                 </p>
               )}
             </section>
           )}
 
-          <section className="campus-panel space-y-3 p-5" aria-labelledby="me-tasks-heading">
-            <h2 id="me-tasks-heading" className="text-xl font-bold">我的寻物任务</h2>
-            {tasks.length ? <>
-              <ul className="divide-y divide-campus-line">{tasks.map(task =>
-                <li key={task.id} className="py-2">{task.title} <span className="text-sm text-campus-muted">· 寻物中</span></li>)}</ul>
-              <Link href="/agent" className="font-semibold text-campus-ai hover:underline">打开小智查看进度</Link>
-            </> : <p className="text-sm text-campus-muted">当前身份还没有小智寻物任务。</p>}
-          </section>
+          {role === "loser" && (
+            <section className="campus-panel space-y-3 p-5" aria-labelledby="me-tasks-heading">
+              <h2 id="me-tasks-heading" className="text-lg font-bold sm:text-xl">我的寻物任务</h2>
+              {tasks.length ? <>
+                <ul className="divide-y divide-campus-line">{tasks.map(task =>
+                  <li key={task.id} className="py-2">{task.title} <span className="text-sm text-campus-muted">· 寻物中</span></li>)}</ul>
+                <Link href="/agent" className="inline-block text-sm font-semibold text-campus-ai hover:underline">打开小智查看 →</Link>
+              </> : <p className="text-sm text-campus-muted">暂无进行中的寻物任务。</p>}
+            </section>
+          )}
           <section className="space-y-3" aria-labelledby="me-posts-heading">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 id="me-posts-heading" className="text-lg font-bold sm:text-xl">
@@ -329,7 +330,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
               </ul>
             ) : (
               <div className="campus-panel p-6 text-sm text-campus-muted">
-                当前身份下还没有发布的记录，点击上方「发布新物品」即可体验一拍即发与自动匹配。
+                暂无发布记录。
               </div>
             )}
           </section>

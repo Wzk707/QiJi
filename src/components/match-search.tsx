@@ -37,13 +37,11 @@ export function MatchSearch() {
   }
 
   return <section className="ai-finder" aria-labelledby="finder-title">
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="ai-chip">✦ AI 跨模态匹配</span>
-      <span className="text-xs text-campus-muted">支持文字搜图 / 以图搜图</span>
+    <div className="flex flex-wrap items-center gap-2.5">
+      <h2 id="finder-title" className="text-xl font-bold sm:text-2xl">AI 智能匹配</h2>
+      <span className="ai-chip">✦ 跨模态匹配</span>
     </div>
-    <h2 id="finder-title" className="mt-2 text-2xl font-bold sm:text-3xl">AI 智能匹配</h2>
-    <p className="mt-1 text-sm text-campus-muted sm:text-base">不用刷帖，描述一下或拍张照，AI 帮你快速锁定最相近的物品</p>
-    <form onSubmit={search} className="mt-4"><fieldset disabled={busy} className="min-w-0 space-y-3">
+    <form onSubmit={search} className="mt-3.5"><fieldset disabled={busy} className="min-w-0 space-y-3">
       <div className="finder-input"><input ref={input} aria-label="描述你丢的东西" maxLength={1000} value={text} onChange={e=>setText(e.target.value)}
         placeholder="描述你丢的东西，比如：黑色双肩包，拉链有小挂件" /><button className="campus-button ai-button" type="submit">AI 匹配</button></div>
       <div className="flex flex-wrap items-center gap-2">

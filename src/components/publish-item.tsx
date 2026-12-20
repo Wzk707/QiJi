@@ -139,13 +139,13 @@ export function PublishItem({ task = false, initialDescription = "" }: { task?: 
               </fieldset>
 
               <div className="grid gap-1.5">
-                <span className="text-sm font-semibold">物品照片（选填，支持 AI 识图填表）</span>
+                <span className="text-sm font-semibold">物品照片</span>
                 <label htmlFor="publish-photo" className="photo-dropzone">
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.5" /><path d="m21 15-4.5-4.5L9 18" />
                   </svg>
-                  <span className="text-sm font-semibold">{photo ? "点击更换物品照片" : "点击上传或拍摄物品照片"}</span>
-                  <span id="publish-photo-help" className="text-xs text-campus-muted">照片会公开展示，请遮住卡号、姓名和联系方式</span>
+                  <span className="text-sm font-semibold">{photo ? "点击更换照片" : "点击上传或拍摄照片"}</span>
+                  <span id="publish-photo-help" className="text-xs text-campus-muted">请遮住卡号与隐私信息</span>
                   <input id="publish-photo" name="photo" type="file" ref={fileInput} accept={supportedPhotos.join(",")} aria-describedby="publish-photo-help"
                     className="sr-only"
                     onChange={(event) => upload(event.target.files?.[0])} />
@@ -211,18 +211,15 @@ export function PublishItem({ task = false, initialDescription = "" }: { task?: 
                 <section className="campus-panel space-y-3 p-4 sm:p-6" aria-labelledby="publish-handoff-title">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 id="publish-handoff-title" className="text-xl font-semibold">认领设置</h2>
-                    <span className="ai-chip">✦ 支持 AI 防冒领出题</span>
+                    <span className="ai-chip">✦ AI 防冒领</span>
                   </div>
-                  <p className="rounded-xl bg-campus-ai-soft/75 px-3 py-2 text-xs leading-relaxed text-campus-ai">
-                    至少填写 2 项未公开线索（例如「核验线索 + 私有地点/时间」），失主认领时将自动开启 AI 评分验证；不足 2 项时则走拾主人工复核。
-                  </p>
                   <label className="grid gap-1.5 text-sm font-semibold">
                     未公开的核验线索
                     <textarea name="secretHint" className="campus-control" maxLength={400} rows={2}
                       placeholder="例如：内侧贴有红色五角星贴纸；拉链头轻微掉漆" />
                   </label>
-                  {hint && <p className="text-sm text-campus-ai">✦ AI 建议：{hint}</p>}
-                  <p className="text-sm text-campus-muted">最多三条，用分号隔开。只填照片或帖子里看不到的细节。</p>
+                  {hint && <p className="text-xs text-campus-ai">✦ AI 建议：{hint}</p>}
+                  <p className="text-xs text-campus-muted">分号隔开，最多 3 条；填满 2 项未公开线索可启用 AI 自动核验。</p>
                   <label className="grid gap-1.5 text-sm font-semibold">
                     私有地点线索
                     <input className="campus-control" name="privatePlace" maxLength={100} placeholder="例如：三楼靠窗第 4 个座位" />
@@ -236,14 +233,14 @@ export function PublishItem({ task = false, initialDescription = "" }: { task?: 
                       <label htmlFor="publish-contact" className="text-sm font-semibold">私密联系方式</label>
                       <button type="button" className="text-xs font-semibold text-campus-brand hover:underline"
                         onClick={() => setShowContact((visible) => !visible)}>
-                        {showContact ? "隐藏内容" : "显示核对"}
+                        {showContact ? "隐藏" : "显示"}
                       </button>
                     </div>
                     <input id="publish-contact" className="campus-control" name="contactInfo"
                       type={showContact ? "text" : "password"} autoComplete="off" required maxLength={25}
                       pattern="(?:1[0-9]{10}|[A-Za-z][A-Za-z0-9_\x2D]{5,19})" placeholder="11 位手机号或 6–20 位微信号" />
                   </div>
-                  <p className="text-sm text-campus-muted">仅向通过认领验证或人工复核的失主解锁，绝不公开展示。</p>
+                  <p className="text-xs text-campus-muted">仅验证通过后向失主展示。</p>
                 </section>
               )}
               <p role="alert" className="text-sm text-red-800 empty:hidden">{error}</p>

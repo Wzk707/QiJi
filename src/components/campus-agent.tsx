@@ -157,13 +157,9 @@ export function CampusAgent() {
 
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width agent-page">
-      <header className="agent-heading">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="ai-chip">✦ AI 对话式寻物</span>
-          <span className="text-xs text-campus-muted">一次一问 · 持续盯新招领</span>
-        </div>
-        <h1 className="mt-1.5">小智寻物助手</h1>
-        <p>说说你丢了什么，小智逐项梳理线索并在校园招领库里持续帮你找。</p>
+      <header className="agent-heading flex flex-wrap items-center gap-2.5">
+        <h1>小智寻物助手</h1>
+        <span className="ai-chip">✦ AI 助手</span>
       </header>
       <div className="agent-layout">
         <aside className="campus-panel agent-notes" aria-labelledby="agent-notes-title">
@@ -208,10 +204,10 @@ export function CampusAgent() {
           <div className="agent-chat-bar">
             <span className="inline-flex items-center gap-2 font-semibold text-campus-ink">
               <span className="agent-live-dot" aria-hidden="true" />
-              小智在线 · 跨模态语义寻物
+              小智在线
             </span>
             <span className="text-xs text-campus-ai">
-              {conversation?.started ? "持续监控中" : "一次一问 · 精准梳理"}
+              {conversation?.started ? "持续监控中" : "对话寻物"}
             </span>
           </div>
           <ol ref={log} className="agent-log" role="log" aria-label="对话消息">
@@ -221,12 +217,11 @@ export function CampusAgent() {
             </li>
             {!turns.length && !waiting && !conversation?.started && (
               <li className="agent-starters" aria-label="快捷寻物示例">
-                <p className="text-xs font-semibold text-campus-muted">点一句快速开始演示：</p>
                 {starters.map(sample => (
                   <button key={sample} type="button" className="agent-starter-btn"
                     onClick={() => void send(sample)}>
                     <span>{sample}</span>
-                    <span className="shrink-0 text-xs font-bold text-campus-ai" aria-hidden="true">发送 →</span>
+                    <span className="shrink-0 text-xs font-bold text-campus-ai" aria-hidden="true">→</span>
                   </button>
                 ))}
               </li>
@@ -269,7 +264,7 @@ export function CampusAgent() {
             {error && <p className="text-red-800" role="alert">{error}</p>}
             {monitorError && <p className="text-campus-muted" role="status">{monitorError}</p>}
             {conversation?.started ? (
-              <p className="agent-task-status" role="status">{monitorError ? "暂时无法检查新招领" : "寻物任务进行中 · 有新匹配会出现在这里"}</p>
+              <p className="agent-task-status" role="status">{monitorError ? "暂时无法检查新招领" : "持续监控中 · 有新招领自动提醒"}</p>
             ) : (
               <>
                 {!turns.length && !waiting && <button className="ai-example" type="button"
