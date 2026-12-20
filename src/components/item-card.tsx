@@ -22,52 +22,48 @@ export function ItemStatusBadge({ status }: { status: ItemStatus }) {
 
 export function ItemCard({ item }: { item: PublicItem }) {
   return (
-    <article data-closed={item.status === "claimed" || item.status === "resolved"}
-      className="item-card campus-panel relative flex h-full min-w-0 flex-col gap-3 p-4 sm:p-5">
-      {item.imageUrl && (
-        <Image
-          unoptimized
-          src={item.imageUrl}
-          alt={item.title}
-          width={480}
-          height={270}
-          className="aspect-video w-full rounded-xl border border-campus-line/70 object-cover"
-        />
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-1.5">
+    <article
+      data-closed={item.status === "claimed" || item.status === "resolved"}
+      className="item-card campus-panel relative flex h-full min-w-0 flex-col justify-between gap-3 p-4"
+    >
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2">
           <span className="type-pill" data-type={item.type}>{itemTypeLabels[item.type]}</span>
           {item.type === "found" && item.canVerify && (
-            <span className="rounded-full bg-campus-ai-soft px-2 py-0.5 text-[11px] font-semibold text-campus-ai">✦ AI 核验</span>
+            <span className="text-[11px] font-semibold text-campus-ai">✦ AI 核验</span>
           )}
         </div>
         <ItemStatusBadge status={item.status} />
       </div>
-      <h3 className="flex min-w-0 items-center justify-between gap-3 text-lg font-bold leading-snug">
-        <Link href={itemHref(item.id)} className="item-card-link line-clamp-2 min-w-0 wrap-break-word">{item.title}</Link>
-        <span className="item-card-chevron" aria-hidden="true" />
-      </h3>
-      {item.description !== item.title && (
-        <p className="line-clamp-2 text-sm leading-relaxed text-campus-muted">{item.description}</p>
-      )}
-      {item.tags.length > 0 && (
-        <ul className="flex flex-wrap gap-1.5" aria-label="物品特征">
-          {item.tags.slice(0, 3).map((tag) => (
-            <li key={tag} className="rounded-md bg-campus-bg px-2 py-0.5 text-xs font-medium text-campus-muted">
-              #{tag}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-campus-line pt-3 text-xs text-campus-muted">
-        <span className="inline-flex items-center gap-1 font-medium text-campus-ink/80 wrap-break-word">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 21s-6-5.6-6-10a6 6 0 1 1 12 0c0 4.4-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" />
-          </svg>
-          {formatItemLocation(item)}
-        </span>
-        <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
-        {item.isDemo && <span className="ml-auto rounded bg-campus-bg px-1.5 py-0.5 text-[11px]">模拟</span>}
+
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1 space-y-1">
+          <h3 className="text-base font-bold leading-snug text-campus-ink">
+            <Link href={itemHref(item.id)} className="item-card-link line-clamp-2 wrap-break-word">
+              {item.title}
+            </Link>
+          </h3>
+          {item.description !== item.title && (
+            <p className="line-clamp-2 text-xs leading-relaxed text-campus-muted sm:text-sm">
+              {item.description}
+            </p>
+          )}
+        </div>
+        {item.imageUrl && (
+          <Image
+            unoptimized
+            src={item.imageUrl}
+            alt={item.title}
+            width={76}
+            height={76}
+            className="size-[4.5rem] shrink-0 rounded-xl border border-campus-line/80 object-cover"
+          />
+        )}
+      </div>
+
+      <div className="flex items-center justify-between gap-2 text-xs text-campus-muted">
+        <span className="min-w-0 truncate font-medium text-campus-ink/75">{formatItemLocation(item)}</span>
+        <time className="shrink-0" dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
       </div>
     </article>
   );
