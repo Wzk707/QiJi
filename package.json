@@ -12,12 +12,14 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test:api": "node scripts/smoke-api.mjs",
+    "embedding:backfill": "tsx --env-file-if-exists=.env.local scripts/backfill-embeddings.ts",
     "package:source": "node scripts/package-source.mjs"
   },
   "dependencies": {
     "next": "^16.5.3",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
@@ -28,6 +30,7 @@
     "eslint-config-next": "^16.5.3",
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.0"
   }
 }

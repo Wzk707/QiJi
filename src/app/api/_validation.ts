@@ -59,8 +59,8 @@ export function readAnswers(value: unknown): string[] {
   return value.map((answer) => requiredString(answer, "核验答案", 240));
 }
 
-export function imageDataUrl(value: string): string {
-  const dataUrl = /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/i.exec(value);
+export function imageDataUrl(value: string, allowBmp = false): string {
+  const dataUrl = /^data:(image\/(?:jpeg|png|webp|gif|bmp));base64,(.+)$/i.exec(value);
   const base64 = dataUrl?.[2] ?? value;
   if (base64.length > IMAGE_BASE64_LIMIT) {
     throw new ApiError(413, "payload_too_large", "图片过大，请压缩后重试。");
@@ -73,15 +73,18 @@ export function imageDataUrl(value: string): string {
     : hex.startsWith("89504e470d0a1a0a") ? "image/png"
       : /^GIF8[79]a/.test(ascii) ? "image/gif"
         : ascii.startsWith("RIFF") && ascii.slice(8, 12) === "WEBP" ? "image/webp"
+        : allowBmp && ascii.startsWith("BM") ? "image/bmp"
           : undefined;
-  if (!mime || (dataUrl && mime !== dataUrl[1].toLowerCase())) invalid("图片格式须为 JPEG、PNG、WebP 或 GIF。");
+  if (!mime || (dataUrl && mime !== dataUrl[1].toLowerCase())) {
+    invalid(allowBmp ? "图片格式须为 JPEG、PNG、BMP、WebP 或 GIF。" : "图片格式须为 JPEG、PNG、WebP 或 GIF。");
+  }
   return `data:${mime};base64,${base64}`;
 }
 
 export function publicImage(value: unknown): string | undefined {
   const image = optionalString(value, "图片地址", IMAGE_JSON_LIMIT);
   if (!image) return undefined;
-  if (image.startsWith("data:")) return imageDataUrl(image);
+  if (image.startsWith("data:")) return imageDataUrl(image, true);
   if (image.length <= 2048 && /^\/(?![\\/])/.test(image) && !image.includes("\\")) return image;
   try {
     const url = new URL(image);

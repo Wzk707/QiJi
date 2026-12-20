@@ -4,8 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { itemHref } from "@/lib/api-client";
-import type { DiscoveryMatch } from "@/lib/discovery-match";
-import { formatItemLocation } from "@/types/api";
+import { formatItemLocation, type DiscoveryMatch } from "@/types/api";
 
 const phases = ["正在理解你的描述…", "正在比对招领物品库…", "正在计算匹配度…"];
 
@@ -29,9 +28,9 @@ export function MatchCards({ matches }: { matches: DiscoveryMatch[] }) {
   if (!matches.length) return null;
   return <div className="space-y-2"><details className="text-sm text-campus-muted">
     <summary className="w-fit cursor-pointer">匹配度怎么算？</summary>
-    <p className="mt-1">图片和文字特征占 65%，地点占 22%，时间占 13%。缺少地点或时间时，按已知线索重新分配权重。</p>
+    <p className="mt-1">向量相似度占 55%，类别、地点和时间各占 15%。无可用向量时采用标签分，缺少的线索按已知项重分权重。</p>
   </details><ul aria-label="AI 匹配结果" className="grid gap-3 md:grid-cols-2">
-    {matches.map(({ item, score, semantic, location, time, reason }) => <li key={item.id} className="campus-panel match-card">
+    {matches.map(({ item, score, vector, tags, category, location, time, reason }) => <li key={item.id} className="campus-panel match-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="match-percent">{score}% <small>匹配度</small></span>
         {score >= 80 && <span className="match-badge">高度匹配</span>}
@@ -42,7 +41,7 @@ export function MatchCards({ matches }: { matches: DiscoveryMatch[] }) {
           <p className="text-sm text-campus-muted">{formatItemLocation(item)}</p></div>
       </div>
       <p className="text-sm text-campus-muted">{reason}</p>
-      <dl className="match-bars">{([["图片/语义相似度", semantic], ["地点接近度", location], ["时间接近度", time]] as const).map(([label,value]) =>
+      <dl className="match-bars">{([[vector === undefined ? "标签相似度" : "向量相似度", vector ?? tags], ["类别一致度", category], ["地点接近度", location], ["时间接近度", time]] as const).map(([label,value]) =>
         <div key={label}><dt>{label}</dt><dd><span className="match-track" aria-hidden="true"><i style={{width: (value ?? 0) + "%"}} /></span>
           <span>{value === undefined ? "未提供" : value + "%"}</span></dd></div>)}</dl>
     </li>)}

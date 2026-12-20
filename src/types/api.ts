@@ -79,6 +79,8 @@ export function formatItemLocation(item: Pick<PublicItem, "campusPlaceId" | "loc
 // Server storage only. Route handlers return the nested public item.
 export interface StoredItem {
   item: PublicItem;
+  embedding?: number[];
+  hasReportedTime?: boolean;
   secretHint?: string;
   contactInfo?: string;
   firstMatchedAt?: string;
@@ -135,12 +137,22 @@ export interface AnalyzeImageResult {
   usedMock: boolean;
 }
 
-export interface MatchInput {
-  itemId: string;
+export type MatchInput = { itemId: string } | { description?: string; imageBase64?: string };
+
+export interface DiscoveryMatch {
+  item: Item;
+  score: number;
+  method: "embedding" | "tags";
+  vector?: number;
+  tags?: number;
+  category?: number;
+  location?: number;
+  time?: number;
+  reason: string;
 }
 
 export interface MatchResult {
-  matches: Array<{ item: Item; score: number; reason: string }>;
+  matches: DiscoveryMatch[];
   usedMock: boolean;
 }
 

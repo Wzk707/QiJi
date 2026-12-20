@@ -1,0 +1,132 @@
+import { CAMPUS_LOCATIONS, CAMPUS_PLACES, type CampusLocation, type CampusPlaceId, type DiscoveryMatch, type Item, type ItemCategory, type MatchResult, type StoredItem } from "@/types/api";
+import { campusDay, normalizeText, searchTerms } from "@/lib/db/item-text";
+import { analyze } from "./analyze";
+import { calibratedScore, cosine, embed, hasEmbedding, itemEmbeddingText } from "./embedding";
+import { itemColor, itemKind } from "./features";
+
+interface Clues {
+  text: string;
+  category?: ItemCategory;
+  location?: CampusLocation;
+  place?: CampusPlaceId;
+  day?: string;
+}
+
+function itemClues({ item, hasReportedTime }: StoredItem): Clues {
+  return { text: itemEmbeddingText(item), category: item.category, location: item.location,
+    place: item.campusPlaceId, day: hasReportedTime === false ? undefined : campusDay(item.occurredAt) };
+}
+
+async function searchClues(description: string, image?: string): Promise<Clues> {
+  const landmark = CAMPUS_PLACES.find(place => description.includes(place.label.split("（")[0]));
+  const location = landmark?.location ?? CAMPUS_LOCATIONS.find(location => description.includes(location));
+  const objectDescription = [landmark?.label.split("（")[0], location].reduce<string>((text, place) =>
+    place ? text.replaceAll(place, " ") : text, description).trim();
+  const analysis = await analyze(objectDescription, image?.startsWith("data:image/bmp;") ? undefined : image);
+  const known = !["待补充名称的物品", "待辨认物品"].includes(analysis.title);
+  const day = description.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
+  const relativeDay = ["今天", "昨天", "前天"].findIndex(word => description.includes(word));
+  return {
+    text: [objectDescription, known ? analysis.title : "", analysis.color, ...analysis.tags].join(" "),
+    category: known ? analysis.category : undefined,
+    location,
+    place: landmark?.id,
+    day: day ?? (relativeDay < 0 ? undefined : campusDay(Date.now() - relativeDay * 86_400_000)),
+  };
+}
+
+function tagRelevance(clues: Clues, item: Item) {
+  const kind = itemKind(clues.text)?.kind.name;
+  const color = itemColor(clues.text);
+  const candidateText = [item.title, ...item.tags].join(" ");
+  const candidateKind = itemKind(candidateText)?.kind.name;
+  const candidateColor = itemColor([item.color, candidateText].join(" "));
+  const sameKind = Boolean(kind && kind === candidateKind);
+  if (kind && candidateKind && !sameKind) return;
+  const terms = searchTerms(clues.text).filter(term => term.length >= 2
+    && !itemColor(term) && !clues.location?.includes(term) && !["色的", "物品", "东西", "附近"].includes(term));
+  const searchable = normalizeText(candidateText + item.description);
+  const hits = terms.filter(term => searchable.includes(normalizeText(term)));
+  if (!sameKind && !hits.length) return;
+  const colorPoints = color && candidateColor ? (color === candidateColor ? 12 : -20) : 0;
+  const score = Math.min(100, Math.round((sameKind ? 71 : 42) + 25 * hits.length / Math.max(1, terms.length) + colorPoints));
+  if (score < 53) return;
+  return { score, reason: sameKind ? "物品类型吻合：" + kind + "。" : "描述或标签包含「" + hits.slice(0, 2).join("、") + "」。" };
+}
+
+function matchCard(clues: Clues, record: StoredItem, raw?: number, tag?: { score: number; reason: string }): DiscoveryMatch {
+  const { item } = record;
+  const category = clues.category === undefined ? undefined : (clues.category === item.category ? 100 : 0);
+  const location = clues.location === undefined ? undefined : clues.place && item.campusPlaceId
+    ? (clues.place === item.campusPlaceId ? 100 : clues.location === item.location ? 60 : 0)
+    : (clues.location === item.location ? 90 : 0);
+  const gap = clues.day && record.hasReportedTime !== false
+    ? Math.abs(Date.parse(clues.day) - Date.parse(campusDay(item.occurredAt))) / 86_400_000 : NaN;
+  const time = Number.isFinite(gap) ? Math.max(0, 100 - Math.round(gap * 12)) : undefined;
+  const vector = raw === undefined ? undefined : calibratedScore(raw);
+  const fields = [[vector ?? tag?.score, 55], [category, 15], [location, 15], [time, 15]] as const;
+  const weighted = fields.reduce((sum, [value, weight]) => sum + (value ?? 0) * weight, 0);
+  const weights = fields.reduce((sum, [value, weight]) => sum + (value === undefined ? 0 : weight), 0);
+  return {
+    item, score: Math.min(98, Math.round(weighted / weights)), method: raw === undefined ? "tags" : "embedding",
+    vector, tags: raw === undefined ? tag?.score : undefined, category, location, time,
+    reason: raw === undefined ? tag!.reason : "按图片与文字向量的余弦相似度召回。",
+  };
+}
+
+function rank(clues: Clues, candidates: StoredItem[], query?: number[]): MatchResult {
+  const vectorCandidates = query ? candidates.flatMap(record => hasEmbedding(record.embedding)
+    ? [{ record, raw: cosine(query, record.embedding) }] : []) : [];
+  vectorCandidates.sort((a, b) => b.raw - a.raw || b.record.item.createdAt.localeCompare(a.record.item.createdAt));
+  const recalled = new Set(vectorCandidates.slice(0, 10).map(({ record }) => record.item.id));
+  const vectorIds = new Set(vectorCandidates.map(({ record }) => record.item.id));
+  const tagCandidates = candidates.flatMap(record => {
+    const tag = tagRelevance(clues, record.item);
+    if (!tag) return [];
+    if (vectorIds.has(record.item.id)) {
+      recalled.add(record.item.id);
+      return [];
+    }
+    return [matchCard(clues, record, undefined, tag)];
+  }).sort((a, b) => b.score - a.score || b.item.createdAt.localeCompare(a.item.createdAt));
+  const byVector = vectorCandidates.filter(({ record }) => recalled.has(record.item.id))
+    .map(({ record, raw }) => matchCard(clues, record, raw));
+  // Merge both recall paths without changing the raw cosine order of vector results.
+  const matches: DiscoveryMatch[] = [];
+  while (matches.length < 5 && (byVector.length || tagCandidates.length)) {
+    const vector = byVector[0];
+    const tag = tagCandidates[0];
+    matches.push((!tag || (vector && vector.score >= tag.score) ? byVector.shift() : tagCandidates.shift())!);
+  }
+  return { matches, usedMock: !matches.some(match => match.method === "embedding") };
+}
+
+export async function searchMatches(description: string, image: string | undefined, records: StoredItem[]) {
+  const candidates = records.filter(({ item }) => item.type === "found" && item.status !== "resolved");
+  const [clues, query] = await Promise.all([searchClues(description, image), embed({ description, image })]);
+  return rank(clues, candidates, query);
+}
+
+export async function matchPostedItem(source: StoredItem, records: StoredItem[]) {
+  const candidates = records.filter(({ item }) => item.type !== source.item.type
+    && (item.status === "resolved") === (source.item.status === "resolved"));
+  let query = hasEmbedding(source.embedding) ? source.embedding : undefined;
+  if (!query && candidates.some(candidate => hasEmbedding(candidate.embedding))) {
+    query = await embed({ description: itemEmbeddingText(source.item), image: source.item.imageUrl });
+  }
+  return rank(itemClues(source), candidates, query);
+}
+
+export function recordFoundMatches(found: StoredItem, records: StoredItem[]) {
+  if (found.item.type !== "found") return;
+  const matchedAt = new Date().toISOString();
+  for (const lost of records) {
+    if (lost.item.type !== "lost" || lost.item.status === "resolved" || lost.firstMatchedAt) continue;
+    const query = hasEmbedding(lost.embedding) ? lost.embedding : undefined;
+    const [match] = rank(itemClues(lost), [found], query).matches;
+    if (match && match.score >= 60) {
+      lost.firstMatchedAt = matchedAt;
+      found.firstMatchedAt ??= matchedAt;
+    }
+  }
+}

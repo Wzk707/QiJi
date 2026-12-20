@@ -9,7 +9,7 @@ const dataFile = join(directory, "campus.json");
 const server = spawn(process.execPath, [
   "node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", "0",
 ], {
-  env: { ...process.env, CAMPUS_DATA_FILE: dataFile, ZHIPU_API_KEY: "" },
+  env: { ...process.env, CAMPUS_DATA_FILE: dataFile, ZHIPU_API_KEY: "", DASHSCOPE_API_KEY: "" },
   stdio: ["ignore", "pipe", "pipe"],
   windowsHide: true,
 });
@@ -34,7 +34,7 @@ function assertPublic(item) {
   assert.equal(typeof item.isDemo, "boolean");
   assert.equal(typeof item.canVerify, "boolean");
   assert.ok(Array.isArray(item.tags));
-  for (const field of ["secretHint", "contactInfo", "firstMatchedAt"]) {
+  for (const field of ["secretHint", "contactInfo", "firstMatchedAt", "embedding"]) {
     assert.equal(Object.hasOwn(item, field), false);
   }
 }

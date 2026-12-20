@@ -1,19 +1,10 @@
-import { campusApi } from "./api-client";
-import { postedClues, rankCandidates } from "./discovery-match";
 import type { PostType, PublicItem } from "@/types/api";
 
 export function eligible(items: PublicItem[], type: PostType) {
   return items.filter(item => item.type !== type && item.status !== "resolved");
 }
 
-export async function postedMatches(item: PublicItem, candidates: PublicItem[], signal?: AbortSignal) {
-  if (item.status === "resolved") return [];
-  const suggested = await campusApi.match(item.id, signal);
-  const reasons = new Map(suggested.matches.map(match => [match.item.id, match.reason]));
-  return rankCandidates(postedClues(item), candidates, reasons);
-}
-
-interface Watch { id: string; type: PostType; seen: string }
+interface Watch { id: string; type: PostType; seen: string; matched?: string[] }
 const key = "campus:match-watches";
 export const matchEvent = "campus:new-matches";
 

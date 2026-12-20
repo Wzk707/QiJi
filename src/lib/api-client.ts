@@ -1,7 +1,7 @@
 import type {
   AnalyzeImageInput, AnalyzeImageResult, ApiErrorResponse, ClaimReviewerRole, ClaimReviewListResponse,
   ClaimReviewAction, ClaimReviewResponse, ClaimStatusResponse, CreateClaimInput, CreateClaimResponse,
-  CreateItemInput, ItemResponse, ItemsQuery, ItemListResponse, MatchResult,
+  CreateItemInput, ItemResponse, ItemsQuery, ItemListResponse, MatchInput, MatchResult,
   VerifyCheckResult, VerifyGenerateResult,
 } from "@/types/api";
 
@@ -58,6 +58,9 @@ export const campusApi = {
   },
   match(id: string, signal?: AbortSignal) {
     return request<MatchResult>("/ai/match", { method: "POST", body: JSON.stringify({ itemId: id }), signal });
+  },
+  searchMatches(input: Exclude<MatchInput, { itemId: string }>) {
+    return request<MatchResult>("/ai/match", { method: "POST", body: JSON.stringify(input) });
   },
   questions(id: string) {
     return request<VerifyGenerateResult>("/ai/verify", {

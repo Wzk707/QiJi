@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { recordFoundMatches } from "@/lib/ai/discovery";
+import { embed, itemEmbeddingText } from "@/lib/ai/embedding";
 import { campusDay, normalizeText, searchTerms } from "@/lib/db/item-text";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
 import { hasPrivateVerification, verificationDetails } from "@/lib/db/verification";
@@ -84,7 +86,12 @@ export function POST(request: Request): Promise<Response> {
       status: "open", isDemo: false, canVerify: false,
     };
     item.canVerify = hasPrivateVerification(item, secretHint);
-    await updateDatabase((database) => database.items.push({ item, secretHint, contactInfo }));
+    const embedding = await embed({ description: itemEmbeddingText(item), image: item.imageUrl });
+    const record: StoredItem = { item, secretHint, contactInfo, embedding, hasReportedTime: Boolean(date) };
+    await updateDatabase(({ items }) => {
+      recordFoundMatches(record, items);
+      items.push(record);
+    });
     return json<ItemResponse>({ item }, 201);
   });
 }

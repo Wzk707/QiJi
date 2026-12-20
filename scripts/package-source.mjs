@@ -6,8 +6,8 @@ function git(...args) {
   return execFileSync("git", args, { encoding: "utf8" });
 }
 
-function zhipuKeys(text) {
-  const assignments = /^[ \t]*(?:export[ \t]+)?ZHIPU_API_KEY[ \t]*=[ \t]*(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^#\r\n]*))/gm;
+function aiKeys(text) {
+  const assignments = /^[ \t]*(?:export[ \t]+)?(?:ZHIPU_API_KEY|DASHSCOPE_API_KEY)[ \t]*=[ \t]*(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^#\r\n]*))/gm;
   return [...text.matchAll(assignments)].map((match) => (match[1] ?? match[2] ?? match[3]).trim()).filter(Boolean);
 }
 
@@ -22,21 +22,24 @@ function packageSource() {
   if (blocked) throw new Error("已提交的文件中有本地环境配置或运行数据。请处理后重新打包。");
 
   for (const file of files.filter((name) => basename(name).toLowerCase() === ".env.example")) {
-    if (zhipuKeys(git("show", `${commit}:${file}`)).length) {
-      throw new Error("请先将已提交的环境变量模板中的智谱 Key 留空。");
+    if (aiKeys(git("show", `${commit}:${file}`)).length) {
+      throw new Error("请先将已提交的环境变量模板中的 AI Key 留空。");
     }
   }
 
   const localEnvFiles = readdirSync(".", { withFileTypes: true })
     .filter((entry) => entry.isFile() && /^\.env(?:\.|$)/i.test(entry.name));
-  const keys = new Set(localEnvFiles.flatMap((entry) => zhipuKeys(readFileSync(entry.name, "utf8"))));
-  if (process.env.ZHIPU_API_KEY?.trim()) keys.add(process.env.ZHIPU_API_KEY.trim());
+  const keys = new Set(localEnvFiles.flatMap((entry) => aiKeys(readFileSync(entry.name, "utf8"))));
+  for (const name of ["ZHIPU_API_KEY", "DASHSCOPE_API_KEY"]) {
+    const value = process.env[name]?.trim();
+    if (value) keys.add(value);
+  }
   if (keys.size) {
     const scan = spawnSync("git", ["grep", "-q", "-F", "-f", "-", commit], {
       input: [...keys].join("\n") + "\n",
       stdio: ["pipe", "ignore", "ignore"],
     });
-    if (scan.status === 0) throw new Error("当前提交含有本地配置中的智谱 Key，已停止打包。");
+    if (scan.status === 0) throw new Error("当前提交含有本地配置中的 AI Key，已停止打包。");
     if (scan.status !== 1) throw new Error("密钥检查失败，已停止打包。");
   }
 

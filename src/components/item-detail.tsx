@@ -4,26 +4,21 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { campusApi, CampusApiError, getErrorMessage } from "@/lib/api-client";
-import { formatItemLocation, type ItemStatus, type PublicItem } from "@/types/api";
-import { postedClues, rankCandidates, type DiscoveryMatch } from "@/lib/discovery-match";
+import { formatItemLocation, type ItemStatus, type MatchResult, type PublicItem } from "@/types/api";
 import { MatchCards } from "./match-results";
 import { useDemoRole } from "./demo-shell";
 import { ClaimFlow, ClaimReview } from "./item-claim";
 import { formatCampusDate, ItemStatusBadge, itemTypeLabels } from "./item-card";
 
 function RelatedItems({ source }: { source: PublicItem }) {
-  const [result, setResult] = useState<{matches: DiscoveryMatch[]; usedMock: boolean}>();
+  const [result, setResult] = useState<MatchResult>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     campusApi.match(source.id, controller.signal)
-      .then(async ({matches, usedMock}) => {
-        const reasons = new Map(matches.map(m => [m.item.id, m.reason]));
-        const ranked = await rankCandidates(postedClues(source), matches.map(m => m.item), reasons);
-        if (!controller.signal.aborted) setResult({ matches: ranked, usedMock });
-      })
+      .then(value => { if (!controller.signal.aborted) setResult(value); })
       .catch((error: unknown) => { if (!controller.signal.aborted) setError(getErrorMessage(error)); });
     return () => controller.abort();
   }, [source, attempt]);
@@ -33,7 +28,7 @@ function RelatedItems({ source }: { source: PublicItem }) {
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
         <h2 id="item-related-heading" className="text-2xl font-semibold text-campus-ai">可能匹配的物品</h2>
         {result?.matches.length ? (
-          <span className="text-sm text-campus-ai">{result.usedMock ? "本地规则匹配" : "在线 AI 匹配"}</span>
+          <span className="text-sm text-campus-ai">{result.usedMock ? "标签匹配" : "跨模态向量匹配"}</span>
         ) : null}
       </div>
       {!result && !error && <p className="text-campus-muted" role="status">正在查找匹配记录…</p>}

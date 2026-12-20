@@ -1,7 +1,7 @@
-export const supportedPhotos = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+export const supportedPhotos = ["image/jpeg", "image/png", "image/bmp", "image/x-ms-bmp", "image/webp", "image/gif"];
 
 export async function preparePhoto(file: File): Promise<string> {
-  if (!supportedPhotos.includes(file.type)) throw new Error("请选择 JPG、PNG、WebP 或 GIF 图片。");
+  if (!supportedPhotos.includes(file.type)) throw new Error("请选择 JPG、PNG、BMP、WebP 或 GIF 图片。");
   if (file.size > 20 * 1024 * 1024) throw new Error("图片超过 20 MB，请换一张较小的照片。");
 
   const url = URL.createObjectURL(file);

@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { campusApi, getErrorMessage, itemHref } from "@/lib/api-client";
-import type { DiscoveryMatch } from "@/lib/discovery-match";
-import { eligible, fingerprint, matchEvent, postedMatches, rememberWatch } from "@/lib/posted-matches";
-import type { PublicItem } from "@/types/api";
+import { eligible, fingerprint, matchEvent, rememberWatch } from "@/lib/posted-matches";
+import type { DiscoveryMatch, PublicItem } from "@/types/api";
 import { MatchCards, MatchScan, scanDuration } from "./match-results";
 
 export function PublishedMatches({ id }: { id: string }) {
@@ -19,15 +18,19 @@ export function PublishedMatches({ id }: { id: string }) {
       const {item:source} = await campusApi.item(id,controller.signal);
       if (controller.signal.aborted) return;
       setItem(source);
-      const {items} = await campusApi.items({type:source.type === "lost" ? "found":"lost"},controller.signal);
+      const [{ items }, { matches: results }] = await Promise.all([
+        campusApi.items({ type: source.type === "lost" ? "found" : "lost" }, controller.signal),
+        campusApi.match(source.id, controller.signal),
+      ]);
       const pool = eligible(items,source.type);
-      const results = await postedMatches(source,pool,controller.signal);
       return {source,pool,results};
     }
     Promise.all([load(),scanDuration()]).then(([data])=>{
       if(controller.signal.aborted || !data) return;
       setMatches(data.results);
-      rememberWatch(id, !data.results.length && data.source.status !== "resolved" ? {id,type:data.source.type,seen:fingerprint(data.pool)} : undefined);
+      rememberWatch(id, data.source.status !== "resolved" ? {
+        id, type: data.source.type, seen: fingerprint(data.pool), matched: data.results.map(match => match.item.id),
+      } : undefined);
     }).catch(err=>{if(!controller.signal.aborted)setError(getErrorMessage(err));});
     function update(event: Event) {
       const data = (event as CustomEvent<{id:string;matches:DiscoveryMatch[]}>).detail;

@@ -1,9 +1,10 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { campusApi } from "@/lib/api-client";
 import { preparePhoto, supportedPhotos } from "@/lib/item-photo";
-import { rankCandidates, searchClues, type DiscoveryMatch } from "@/lib/discovery-match";
+import type { DiscoveryMatch } from "@/types/api";
 import { MatchCards, MatchScan, scanDuration } from "./match-results";
 
 const examples = ["昨天在图书馆丢了黑色折叠伞", "食堂的白色蓝牙耳机", "蓝色校园卡套，带挂绳"];
@@ -27,9 +28,7 @@ export function MatchSearch() {
     try {
       const match = async () => {
         const image = file ? await preparePhoto(file) : undefined;
-        const [analysis, list] = await Promise.all([campusApi.analyzeImage({description: text.trim(), imageBase64: image}), campusApi.items({type:"found"})]);
-        const clues = searchClues(text.trim(), analysis, image);
-        return { matches: await rankCandidates(clues, list.items.filter(item => item.status !== "resolved")), usedMock: analysis.usedMock };
+        return campusApi.searchMatches({ description: text.trim(), imageBase64: image });
       };
       const [result] = await Promise.all([match(), scanDuration()]);
       setResults(result.matches); setLocal(result.usedMock);
@@ -51,6 +50,11 @@ export function MatchSearch() {
     </fieldset></form>
     {busy && <MatchScan />}
     {error && <p role="alert" className="mt-3 text-red-800">{error}</p>}
-    {results && <div className="mt-5 space-y-3"><p role="status" className="text-sm text-campus-muted">{results.length ? "找到 " + results.length + " 件可能匹配的招领物品" : "暂无匹配，试试补充物品名称、颜色或地点。"} · {local ? "本地特征比对" : "AI 特征识别"}</p><MatchCards matches={results}/></div>}
+    {results && <div className="mt-5 space-y-3">
+      <p role="status" className="text-sm text-campus-muted">{results.length ? "找到 " + results.length + " 件可能匹配的招领物品" : "暂无匹配，试试补充物品名称、颜色或地点。"} · {local ? "标签匹配" : "跨模态向量匹配"}</p>
+      <MatchCards matches={results}/>
+      <Link className="campus-button campus-button--secondary"
+        href={{ pathname: "/publish", query: { task: "lost", description: text.trim() } }}>让小智创建寻物任务</Link>
+    </div>}
   </section>;
 }

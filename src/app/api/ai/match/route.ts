@@ -1,18 +1,25 @@
-import { matchItems } from "@/lib/ai/match";
+import { matchPostedItem, searchMatches } from "@/lib/ai/discovery";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
 import { json, respond } from "../../_http";
 import { findItem } from "../../_items";
-import { readObject, requiredString } from "../../_validation";
+import { IMAGE_JSON_LIMIT, imageDataUrl, invalid, optionalString, readObject, requiredString } from "../../_validation";
 
 export const runtime = "nodejs";
 
 export function POST(request: Request): Promise<Response> {
   return respond(async () => {
-    const body = await readObject(request);
+    const body = await readObject(request, IMAGE_JSON_LIMIT);
+    if (body.itemId === undefined) {
+      const description = optionalString(body.description, "物品描述", 1000) ?? "";
+      const image = optionalString(body.imageBase64, "图片", IMAGE_JSON_LIMIT);
+      if (!description && !image) invalid("请描述物品或上传照片。");
+      const photo = image ? imageDataUrl(image, true) : undefined;
+      return json(await searchMatches(description, photo, (await readDatabase()).items));
+    }
     const itemId = requiredString(body.itemId, "物品 ID", 80);
     const { items } = await readDatabase();
     const source = findItem(items, itemId);
-    const result = await matchItems(source.item, items.map(({ item }) => item));
+    const result = await matchPostedItem(source, items);
     const ids = new Set(result.matches.filter(({ score }) => score >= 55).map(({ item }) => item.id));
     if (!source.firstMatchedAt && ids.size) {
       await updateDatabase(({ items: current }) => {

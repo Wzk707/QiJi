@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { campusApi, itemHref } from "@/lib/api-client";
-import { eligible, fingerprint, matchEvent, postedMatches, readWatches, rememberWatch } from "@/lib/posted-matches";
+import { eligible, fingerprint, matchEvent, readWatches, rememberWatch } from "@/lib/posted-matches";
 
 export function MatchAlert() {
   const [notice, setNotice] = useState<{id:string; title:string}>();
@@ -25,11 +25,14 @@ export function MatchAlert() {
           const pool = eligible(items, item.type);
           const seen = fingerprint(pool);
           if (seen === watch.seen) continue;
-          const matches = await postedMatches(item, pool, controller.signal);
+          const { matches } = await campusApi.match(item.id, controller.signal);
           if (controller.signal.aborted) return;
-          if (!matches.length) { rememberWatch(item.id, {...watch, seen}); continue; }
+          const previous = Array.isArray(watch.matched) ? watch.matched : [];
+          const newMatches = matches.filter(match => match.score >= 60 && !previous.includes(match.item.id));
+          const matched = [...new Set([...previous, ...matches.map(match => match.item.id)])];
+          rememberWatch(item.id, { ...watch, seen, matched });
+          if (!newMatches.length) continue;
           setNotice({id:item.id,title:item.title});
-          rememberWatch(item.id);
           window.dispatchEvent(new CustomEvent(matchEvent, {detail:{id:item.id,matches}}));
         }
       } catch { /* A later check retries after a connection error. */ }

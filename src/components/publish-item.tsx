@@ -11,15 +11,15 @@ import {
 import { CampusLocationFields } from "./campus-location-fields";
 import { useDemoRole } from "./demo-shell";
 
-export function PublishItem() {
+export function PublishItem({ task = false, initialDescription = "" }: { task?: boolean; initialDescription?: string }) {
   const router = useRouter();
   const role = useDemoRole();
-  const [type, setType] = useState<PostType>(role === "finder" ? "found" : "lost");
+  const [type, setType] = useState<PostType>(!task && role === "finder" ? "found" : "lost");
   const [location, setLocation] = useState<CampusLocation | "">("");
   const [placeId, setPlaceId] = useState<CampusPlaceId>();
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<ItemCategory | "">("");
-  const [description, setDescription] = useState("");
+  const [description, setDescription] = useState(initialDescription);
   const [color, setColor] = useState("");
   const [tags, setTags] = useState("");
   const [photo, setPhoto] = useState<string>();
