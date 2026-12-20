@@ -1,4 +1,4 @@
-import { formatItemLocation, type PublicItem } from "@/types/api";
+import { formatItemLocation, type PublicItem, type StoredItem } from "@/types/api";
 import { normalizeText, textTokens } from "./item-text";
 
 const uncertainAnswer = /不是|没有|不在|并非|不确定|不知道|不记得|记不清|或者|还是|也可能|可能是|也许/u;
@@ -42,11 +42,33 @@ export function isPublicVerificationAnswer(item: PublicItem, answer: string): bo
 export function hasPrivateVerification(item: PublicItem, secretHint: string | undefined): boolean {
   if (item.type !== "found" || !secretHint) return false;
   const details = verificationDetails(secretHint);
-  return details.length > 0 && details.length <= 2 && details.every((aliases) => aliases.every((alias) => {
+  return details.length > 0 && details.length <= 3 && details.every((aliases) => aliases.every((alias) => {
     const value = simplifyAnswer(alias);
     return value.length >= 2 && !genericClue.test(value) && !plainColor.test(value) && !uncertainAnswer.test(normalizeText(alias))
       && !isPublicVerificationAnswer(item, alias);
   }));
+}
+
+export function privateVerification(record: StoredItem) {
+  const { item, secretHint, privatePlace, privateTime } = record;
+  const clues = item.type === "found" && secretHint ? verificationDetails(secretHint).filter(aliases =>
+    hasPrivateVerification(item, aliases.join("|"))) : [];
+  const fields = clues.map(answers => ({ kind: "feature" as const, answers }));
+  const seen = new Set<string>();
+  return [
+    ...fields,
+    ...([["place", privatePlace], ["time", privateTime]] as const).flatMap(([kind, value]) =>
+      value && !isPublicVerificationAnswer(item, value) ? [{ kind, answers: [value] }] : []),
+  ].filter(({ answers }) => {
+    const values = answers.map(simplifyAnswer);
+    if (values.some(value => seen.has(value))) return false;
+    values.forEach(value => seen.add(value));
+    return true;
+  });
+}
+
+export function clearVerificationAnswer(item: PublicItem, value: string) {
+  return !uncertainAnswer.test(normalizeText(value)) && !isPublicVerificationAnswer(item, value);
 }
 
 export function answersMatch(secretHint: string | undefined, answers: string[]): boolean {

@@ -1,418 +1,252 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { campusApi, CampusApiError, getErrorMessage } from "@/lib/api-client";
-import { MIN_CLAIM_EVIDENCE_LENGTH } from "@/types/api";
-import type { Claim, ClaimForReview, ClaimReviewerRole, ItemStatus, PublicItem, VerifyCheckResult } from "@/types/api";
-import { formatCampusDate } from "./item-card";
+import { campusApi, getErrorMessage } from "@/lib/api-client";
+import type { ItemStatus, PublicItem } from "@/types/api";
+import { MAX_CLAIM_FAILURES, type ClaimInput, type ClaimProgress } from "@/types/claim";
 
-const evidenceMaxLength = 600;
-
-function receiptStorageKey(itemId: string) {
-  return `zhixun-campus:claim:${itemId}`;
-}
-
-function storedReceiptId(itemId: string) {
-  try {
-    return window.sessionStorage.getItem(receiptStorageKey(itemId));
-  } catch {
-    return null;
-  }
-}
-
-function saveReceiptId(itemId: string, claimId?: string) {
-  try {
-    if (claimId) window.sessionStorage.setItem(receiptStorageKey(itemId), claimId);
-    else window.sessionStorage.removeItem(receiptStorageKey(itemId));
-  } catch {
-    // The current page still shows the receipt if browser storage is disabled.
-  }
-}
-
-async function readReceipt(itemId: string, claimId: string, signal?: AbortSignal) {
-  try {
-    const result = await campusApi.claimStatus(claimId, signal);
-    if (result.claim.itemId === itemId) return result;
-  } catch (error) {
-    if (!(error instanceof CampusApiError) || error.status !== 404) throw error;
-  }
-  if (!signal?.aborted && storedReceiptId(itemId) === claimId) saveReceiptId(itemId);
-}
+const statusText: Partial<Record<ClaimProgress["phase"], string>> = {
+  pending: "已把你的描述交给拾主复核，请稍后到「我的」查看审核结果。",
+  rejected: "这条认领申请未通过拾主复核。",
+  resolved: "双方均已确认交接，物品已顺利找回。",
+  unavailable: "这件物品已有认领结果，暂不可再申请。",
+};
 
 export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (status: ItemStatus) => void }) {
-  const [questions, setQuestions] = useState<string[]>([]);
-  const [answers, setAnswers] = useState<string[]>([]);
-  const [verification, setVerification] = useState<VerifyCheckResult>();
-  const [claimant, setClaimant] = useState(item.isDemo ? "演示失主" : "");
-  const [manual, setManual] = useState(false);
-  const [evidence, setEvidence] = useState("");
-  const [receipt, setReceipt] = useState<Claim>();
-  const [loadingReceipt, setLoadingReceipt] = useState(true);
-  const [receiptError, setReceiptError] = useState("");
-  const [receiptNotice, setReceiptNotice] = useState("");
-  const [busy, setBusy] = useState(false);
-  const requestInFlight = useRef(false);
+  const [progress, setProgress] = useState<ClaimProgress>();
   const [error, setError] = useState("");
-  const firstAnswer = useRef<HTMLInputElement>(null);
-  const claimantInput = useRef<HTMLInputElement>(null);
-  const evidenceInput = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => { if (questions.length && !manual && !busy) firstAnswer.current?.focus(); }, [questions, manual, busy]);
-  useEffect(() => { if (verification?.passed && !busy) claimantInput.current?.focus(); }, [verification, busy]);
-  useEffect(() => {
-    if (!manual) return;
-    if (claimantInput.current?.value.trim()) evidenceInput.current?.focus();
-    else claimantInput.current?.focus();
-  }, [manual]);
+  const [busy, setBusy] = useState(false);
+  const [text, setText] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const sending = useRef(false);
+  const answerInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    const claimId = storedReceiptId(item.id);
-    const request = claimId ? readReceipt(item.id, claimId, controller.signal) : Promise.resolve(undefined);
-    request
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        setReceipt(result?.claim);
-        if (result) onStatus(result.itemStatus);
-        else if (claimId) setReceiptNotice("原申请记录已失效，可以重新申请。");
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) setReceiptError(getErrorMessage(error));
-      })
-      .finally(() => { if (!controller.signal.aborted) setLoadingReceipt(false); });
+    campusApi.claimStatus(item.id, controller.signal).then(value => {
+      if (!controller.signal.aborted) { setProgress(value); onStatus(value.itemStatus); }
+    }).catch(error => { if (!controller.signal.aborted) setError(getErrorMessage(error)); });
     return () => controller.abort();
-  }, [item.id, onStatus]);
+  }, [item.id, onStatus, refresh]);
 
-  async function run(action: () => Promise<void>) {
-    if (requestInFlight.current) return;
-    requestInFlight.current = true;
+  const current = progress?.phase;
+  const question = progress?.question;
+  useEffect(() => { if (question && !busy) answerInput.current?.focus(); }, [question, busy]);
+
+  async function send(command: ClaimInput) {
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setError("");
     try {
-      await action();
+      const value = await campusApi.claim(command);
+      setProgress(value);
+      setText("");
+      onStatus(value.itemStatus);
     } catch (error) {
       setError(getErrorMessage(error));
     } finally {
-      requestInFlight.current = false;
+      sending.current = false;
       setBusy(false);
     }
-  }
-
-  function begin() {
-    void run(async () => {
-      const result = await campusApi.questions(item.id);
-      setAnswers(result.questions.map(() => ""));
-      setQuestions(result.questions);
-    });
-  }
-
-  function verify(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void run(async () => {
-      const result = await campusApi.verify(item.id, answers.map((answer) => answer.trim()));
-      setVerification(result);
-    });
-  }
-
-  function remember(claim: Claim) {
-    saveReceiptId(item.id, claim.id);
-    setReceipt(claim);
-    setReceiptNotice("");
-    if (claim.status === "pending") onStatus("verifying");
-  }
-
-  function openManual() {
-    setError("");
-    setManual(true);
-    const publicDescription = [item.title, item.description, item.color, ...item.tags].join(" ");
-    const extraDetails = answers.map((answer) => answer.trim()).filter((answer) => {
-      return answer.length >= 6 && !publicDescription.includes(answer);
-    }).join("；");
-    setEvidence((current) => current || extraDetails);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!claimant.trim()) {
-      setError("请填写申请人名称。");
-      return;
+    if (!text.trim()) return;
+    if (question) {
+      void send({ action: "answer", itemId: item.id, number: question.number, round: question.round, answer: text.trim() });
+    } else if (current === "approved") {
+      void send({ action: "note", itemId: item.id, note: text.trim() });
+    } else {
+      void send({ action: "manual", itemId: item.id, evidence: text.trim() });
     }
-    const details = evidence.trim();
-    const detailLength = details.normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, "").length;
-    if (manual && detailLength < MIN_CLAIM_EVIDENCE_LENGTH) {
-      setError(`请补充至少 ${MIN_CLAIM_EVIDENCE_LENGTH} 字的物品线索。`);
-      evidenceInput.current?.focus();
-      return;
-    }
-    void run(async () => {
-      const base = { itemId: item.id, claimantName: claimant.trim() };
-      const { claim, passed } = await campusApi.claim(manual
-        ? { ...base, method: "manual", evidence: details }
-        : { ...base, answers: answers.map((answer) => answer.trim()) });
-      if (manual || passed) {
-        remember(claim);
-      } else {
-        setVerification(undefined);
-        setError("申请未通过，请重新核验物品特征，或申请人工复核。");
-      }
-    });
   }
 
-  function refreshReceipt() {
-    void run(async () => {
-      const claimId = receipt?.id ?? storedReceiptId(item.id);
-      try {
-        const result = claimId ? await readReceipt(item.id, claimId) : undefined;
-        setReceipt(result?.claim);
-        setReceiptError("");
-        if (result) onStatus(result.itemStatus);
-        else setReceiptNotice("原申请记录已失效，可以重新申请。");
-      } catch (error) {
-        if (receipt) throw error;
-        setReceiptError(getErrorMessage(error));
-      }
-    });
-  }
-
-  function startAgain() {
-    saveReceiptId(item.id);
-    setReceipt(undefined);
-    setVerification(undefined);
-    setManual(receipt?.method === "manual" || !item.canVerify);
-    setError("");
-  }
-
-  const closed = item.status === "resolved";
-  const manualReceipt = receipt?.method === "manual";
-  const showManualLink = !manual && !verification?.passed && !receipt && !closed && !loadingReceipt && !receiptError;
-  return (
-    <section className="campus-panel claim-panel mt-4 space-y-4 p-5 sm:p-7" aria-labelledby="item-claim-heading">
-      <h2 id="item-claim-heading" className="text-xl font-semibold">物品认领</h2>
-      {receiptNotice && <p role="status" className="text-campus-muted">{receiptNotice}</p>}
-      {loadingReceipt ? (
-        <p role="status" className="text-campus-muted">正在查找认领申请…</p>
-      ) : receiptError ? (
-        <>
-          <p role="alert" className="text-sm text-red-800">暂时无法读取认领进度。{receiptError}</p>
-          <button type="button" className="campus-button campus-button--secondary" onClick={refreshReceipt} disabled={busy}>重试</button>
-        </>
-      ) : receipt ? (
-        <>
-          <div className="space-y-2 rounded-lg bg-campus-soft p-4 text-campus-deep" role="status">
-            {receipt.status === "approved" && <p className="font-semibold">物品已完成交接。</p>}
-            {receipt.status === "rejected" && <p className="font-semibold">这次申请未通过复核。</p>}
-            {receipt.status === "pending" && (
-              <p className="font-semibold">
-                {manualReceipt ? "人工复核申请已提交，等待拾主或管理员处理。" : "认领申请已提交，等待拾主确认交接。"}
-              </p>
-            )}
-            {manualReceipt && receipt.status === "pending" && (
-              <p>请到校园服务台当面核对物品，现场确认后完成交接。</p>
-            )}
-            {!manualReceipt && receipt.status === "pending" && verification?.contactInfo && (
-              <p className="wrap-break-word">{verification.contactInfo}</p>
-            )}
-          </div>
-          {receipt.status === "pending" && (
-            <button type="button" className="campus-button campus-button--secondary" onClick={refreshReceipt} disabled={busy}>
-              {busy ? "正在刷新…" : "刷新认领进度"}
-            </button>
-          )}
-          {receipt.status === "rejected" && !closed && (
-            <button type="button" className="campus-button" onClick={startAgain}>重新提交申请</button>
-          )}
-        </>
-      ) : closed ? (
-        <p className="text-campus-muted">这件物品已找回。</p>
-      ) : manual ? (
-        <form method="post" onSubmit={submit} aria-label="提交人工复核申请" className="max-w-xl space-y-4">
-          <label className="flex max-w-md flex-col gap-1.5 text-sm font-semibold">
-            申请人名称
-            <input name="claimantName" ref={claimantInput} className="campus-control" required maxLength={60} disabled={busy}
-              value={claimant} onChange={(event) => setClaimant(event.target.value)} />
-          </label>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="claim-evidence" className="text-sm font-semibold">补充说明</label>
-            <p id="claim-evidence-help" className="text-sm text-campus-muted">
-              用自己的话写出遗失地点、时间或独特外观，至少 {MIN_CLAIM_EVIDENCE_LENGTH} 字。内容仅限物品线索，请保护好证件号码和联系方式。
-            </p>
-            <textarea id="claim-evidence" name="evidence" ref={evidenceInput} className="campus-control"
-              rows={4} required maxLength={evidenceMaxLength} aria-describedby="claim-evidence-help" disabled={busy}
-              value={evidence} onChange={(event) => setEvidence(event.target.value)} />
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <button type="submit" className="campus-button" disabled={busy}>
-              {busy ? "提交中…" : "提交人工复核"}
-            </button>
-            <button type="button" className="campus-button campus-button--secondary" disabled={busy}
-              onClick={() => { setManual(false); setError(""); }}>返回认领</button>
-          </div>
-        </form>
-      ) : !item.canVerify ? (
-        <p className="text-campus-muted">这件物品还没有核验题。你可以提交物品线索，请拾主人工复核。</p>
-      ) : verification?.passed ? (
-        <>
-          <div role="status" className="space-y-1 rounded-lg bg-campus-soft p-4 text-campus-deep">
-            <p>{verification.feedback}</p>
-            {verification.contactInfo && <p className="wrap-break-word font-semibold">{verification.contactInfo}</p>}
-          </div>
-          <form method="post" onSubmit={submit} aria-label="提交认领申请" className="space-y-3">
-            <label className="flex max-w-md flex-col gap-1.5 text-sm font-semibold">
-              申请人名称
-              <input name="claimantName" ref={claimantInput} className="campus-control" required maxLength={60} disabled={busy}
-                value={claimant} onChange={(event) => setClaimant(event.target.value)} />
-            </label>
-            <button type="submit" className="campus-button" disabled={busy}>{busy ? "提交中…" : "提交认领申请"}</button>
-          </form>
-        </>
-      ) : questions.length ? (
-        <form method="post" onSubmit={verify} aria-label="回答核验问题" className="max-w-xl space-y-4">
-          <p id="claim-answer-help" className="text-sm text-campus-muted">
-            请用自己的话描述帖子里没有公开的细节，比如标记的位置或形状。记不清时可以申请人工复核。
-          </p>
-          {questions.map((question, index) => (
-            <label key={`${index}-${question}`} className="flex flex-col gap-1.5 text-sm font-semibold">
-              {question}
-              <input name={`answer-${index + 1}`} ref={index === 0 ? firstAnswer : undefined}
-                className="campus-control" maxLength={240} required value={answers[index] ?? ""} aria-describedby="claim-answer-help"
-                aria-invalid={verification?.passed === false ? true : undefined} disabled={busy}
-                onChange={(event) => {
-                  const answer = event.target.value;
-                  setAnswers((current) => current.map((value, n) => n === index ? answer : value));
-                  setVerification(undefined);
-                }} />
-            </label>
-          ))}
-          {verification && (
-            <p role="alert" className="text-sm text-red-800">
-              {verification.feedback}
-            </p>
-          )}
-          <button type="submit" className="campus-button" disabled={busy}>{busy ? "核验中…" : "核验答案"}</button>
-        </form>
-      ) : (
-        <>
-          <p className="text-campus-muted">回答拾主设置的核验问题，或补充物品线索申请人工复核。</p>
-          <button type="button" className="campus-button" onClick={begin} disabled={busy}>
-            {busy ? "正在生成核验题…" : "开始核验"}
-          </button>
-        </>
-      )}
-      {showManualLink && (
-        <button type="button" className="campus-button campus-button--secondary" onClick={openManual} disabled={busy}>
-          申请人工复核
-        </button>
-      )}
-      {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-    </section>
-  );
-}
-
-const claimStatusLabels: Record<Claim["status"], string> = {
-  pending: "待确认", approved: "已交接", rejected: "已退回",
-};
-
-export function ClaimReview({ item, role, onChange }: {
-  item: PublicItem;
-  role: ClaimReviewerRole;
-  onChange: (item: PublicItem) => void;
-}) {
-  const [claims, setClaims] = useState<ClaimForReview[]>();
-  const [error, setError] = useState("");
-  const [feedback, setFeedback] = useState("");
-  const [busy, setBusy] = useState(false);
-  const reviewInFlight = useRef(false);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    Promise.all([campusApi.claims(item.id, role, controller.signal), campusApi.item(item.id, controller.signal)])
-      .then(([{ claims }, { item }]) => {
-        if (controller.signal.aborted) return;
-        setClaims(claims);
-        onChange(item);
-      })
-      .catch((error: unknown) => { if (!controller.signal.aborted) setError(getErrorMessage(error)); });
-    return () => controller.abort();
-  }, [item.id, role, onChange, attempt]);
-
-  function refresh() {
-    setClaims(undefined);
-    setError("");
-    setAttempt((current) => current + 1);
-  }
-
-  async function review(claimId: string, action: "confirm" | "reject") {
-    if (reviewInFlight.current) return;
-    reviewInFlight.current = true;
-    setBusy(true);
-    setError("");
-    setFeedback("");
+  async function copyContact(value: string) {
     try {
-      const result = await campusApi.reviewClaim(claimId, action, role);
-      onChange(result.item);
-      setFeedback(action === "confirm" ? "已确认交接，物品状态更新为已找回。" : "已退回这条申请。");
-      refresh();
-    } catch (error) {
-      setError(getErrorMessage(error));
-    } finally {
-      reviewInFlight.current = false;
-      setBusy(false);
-    }
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch { /* Fallback: user can select text directly. */ }
   }
 
+  const showManualForm = current === "manual";
+  const canStartAuto = current === "ready";
+
   return (
-    <section className="campus-panel mt-4 space-y-4 p-5 sm:p-7" aria-labelledby="item-review-heading">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="item-review-heading" className="text-xl font-semibold">认领申请</h2>
-        <button type="button" className="campus-button campus-button--secondary" onClick={refresh}
-          disabled={busy || (!claims && !error)}>刷新申请</button>
+    <section className="campus-panel claim-panel claim-panel--ai mt-5 space-y-4 p-5 sm:p-7" aria-labelledby="item-claim-heading">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 id="item-claim-heading" className="text-xl font-bold">认领与防冒领验证</h2>
+          <span className="ai-chip">✦ {item.canVerify ? "AI 自动出题核验" : "拾主人工复核"}</span>
+        </div>
+        {progress && (current === "ready" || current === "answering") && item.canVerify && (
+          <span className="text-xs font-semibold text-campus-ai">
+            剩余验证机会 {progress.remaining ?? MAX_CLAIM_FAILURES} / {MAX_CLAIM_FAILURES}
+          </span>
+        )}
       </div>
-      {feedback && <p role="status" className="font-medium text-campus-brand">{feedback}</p>}
-      {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-      {!claims && !error && <p role="status" className="text-campus-muted">正在加载申请…</p>}
-      {claims && claims.length === 0 && <p className="text-campus-muted">这件物品还没有认领申请。</p>}
-      {claims && claims.length > 0 && (
-        <ul className="divide-y divide-campus-line" aria-label="申请列表">
-          {claims.map((claim) => (
-            <li key={claim.id} className="space-y-3 py-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
+
+      {!progress && !error && <p role="status" className="text-sm text-campus-muted">正在读取认领进度…</p>}
+      {error && <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-800">{error}</p>}
+
+      {progress && progress.score !== undefined && current === "ready" && (
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-950">
+          上轮答对 <strong>{progress.score}</strong> 题（需至少答对 2 题通过），还可换题重试 <strong>{progress.remaining}</strong> 次。
+        </div>
+      )}
+
+      {canStartAuto && (
+        <div className="space-y-3">
+          <p className="text-sm leading-relaxed text-campus-muted">
+            {item.canVerify
+              ? "AI 会根据拾主线索出 2–3 道题，答对至少 2 题即可解锁联系方式。"
+              : "请回答丢失场景问题，系统会把你的描述交给拾主复核。"}
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button type="button" className="campus-button ai-button" disabled={busy}
+              onClick={() => void send({ action: "start", itemId: item.id })}>
+              <span aria-hidden="true" className="mr-1.5">✦</span>
+              {busy ? "正在生成核验题…" : progress?.failures ? "换题重新验证" : "认领"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {question && (
+        <form onSubmit={submit} className="max-w-2xl space-y-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-semibold text-campus-ai">
+              <span>第 {question.number} / {question.total} 题</span>
+              <span>{Math.round((question.number / question.total) * 100)}%</span>
+            </div>
+            <div className="claim-progress" aria-hidden="true">
+              <i style={{ width: `${(question.number / question.total) * 100}%` }} />
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[#d9cfea] bg-campus-ai-soft/65 p-4">
+            <label className="grid gap-2.5 text-sm font-semibold text-campus-ink">
+              <span>{question.text}</span>
+              <input ref={answerInput} className="campus-control bg-white font-normal" name="answer" maxLength={240} required
+                disabled={busy} value={text} onChange={event => setText(event.target.value)}
+                placeholder="请尽量写出你记得的具体样式、位置或时间…" />
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="submit" className="campus-button ai-button" disabled={busy || !text.trim()}>
+              {busy ? "AI 评分中…" : question.number === question.total ? "提交验证并评分" : "提交并进入下一题 →"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {showManualForm && (
+        <form onSubmit={submit} className="max-w-2xl space-y-3">
+          <p className="text-sm text-campus-muted">
+            {!item.canVerify
+              ? "这件物品未设置足够的自动核验线索，请描述你能证明归属的细节，提交后由拾主人工复核。"
+              : "请尽量补充其他能证明物品归属的细节，拾主在「我的」中确认后会向你解锁联系方式。"}
+          </p>
+          <label className="grid gap-1.5 text-sm font-semibold">
+            补充归属说明
+            <textarea className="campus-control" required maxLength={600} rows={3} disabled={busy} value={text}
+              onChange={event => setText(event.target.value)}
+              placeholder="例如：遗失经过、物品内侧特征、购买凭证或其它只有失主知道的细节" />
+          </label>
+          <div className="flex flex-wrap gap-2.5">
+            <button type="submit" className="campus-button" disabled={busy || !text.trim()}>
+              {busy ? "提交中…" : "提交拾主人工复核"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {current === "pending" && progress?.failures === MAX_CLAIM_FAILURES && (
+        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          已连续三次未通过自动验证，当前物品已为你转入拾主人工复核通道，并已同步通知管理员。
+        </p>
+      )}
+      {current && statusText[current] && (
+        <p role="status" className="rounded-xl bg-campus-bg px-4 py-3 text-sm text-campus-muted">{statusText[current]}</p>
+      )}
+
+      {(current === "approved" || current === "resolved") && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-emerald-200 bg-campus-soft/75 p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p role="status" className="font-bold text-campus-deep">
+                ✓ {current === "approved" ? "认领验证已通过，联系方式已解锁" : "双方已确认交接完成"}
+              </p>
+              {progress?.score !== undefined && (
+                <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-campus-brand">
+                  核验答对 {progress.score} 题
+                </span>
+              )}
+            </div>
+            {progress?.contactInfo ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3 border border-campus-line">
                 <div className="min-w-0">
-                  <span className="font-medium wrap-break-word">{claim.claimantName}</span>
-                  <time dateTime={claim.createdAt} className="ml-3 text-sm text-campus-muted">
-                    {formatCampusDate(claim.createdAt)}
-                  </time>
+                  <p className="text-xs text-campus-muted">拾主私密联系方式</p>
+                  <p className="mt-0.5 font-semibold wrap-break-word text-campus-ink">{progress.contactInfo}</p>
                 </div>
-                <span className="text-sm text-campus-muted">
-                  {claim.method === "manual" && claim.status === "pending"
-                    ? "待人工复核"
-                    : claimStatusLabels[claim.status]}
+                <button type="button" className="campus-button campus-button--secondary shrink-0"
+                  onClick={() => void copyContact(progress.contactInfo!)}>
+                  {copied ? "已复制 ✓" : "复制联系方式"}
+                </button>
+              </div>
+            ) : (
+              <p className="text-sm text-campus-muted">拾主未留联系方式，请前往莆田学院校园服务中心办理交接。</p>
+            )}
+          </div>
+
+          {progress?.note && (
+            <div className="rounded-xl bg-campus-bg px-4 py-3 text-sm">
+              <span className="font-semibold text-campus-muted">你的交接留言：</span>
+              <span className="wrap-break-word">{progress.note}</span>
+            </div>
+          )}
+
+          {current === "approved" && !progress?.note && (
+            <form className="max-w-xl space-y-2" onSubmit={submit}>
+              <label className="grid gap-1.5 text-sm font-semibold">
+                给拾主留一条交接留言（选填，限留一条）
+                <input className="campus-control" required maxLength={200} disabled={busy} value={text}
+                  onChange={event => setText(event.target.value)} placeholder="例如：下午五点在李文正图书馆一楼大厅见" />
+              </label>
+              <button type="submit" className="campus-button campus-button--secondary" disabled={busy || !text.trim()}>
+                {busy ? "发送中…" : "发送交接留言"}
+              </button>
+            </form>
+          )}
+
+          {current === "approved" && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-campus-line pt-4">
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className={`handoff-pill ${progress?.claimantConfirmed ? "handoff-pill--done" : ""}`}>
+                  {progress?.claimantConfirmed ? "✓ 失主已确认收到" : "○ 等待你确认收到"}
+                </span>
+                <span className={`handoff-pill ${progress?.finderConfirmed ? "handoff-pill--done" : ""}`}>
+                  {progress?.finderConfirmed ? "✓ 拾主已确认交接" : "○ 等待拾主确认"}
                 </span>
               </div>
-              {claim.method === "manual" ? (
-                <>
-                  {claim.evidence && (
-                    <div className="rounded-lg bg-campus-bg p-3 text-sm">
-                      <p className="mb-1 font-semibold">申请人补充说明</p>
-                      <p className="whitespace-pre-wrap wrap-break-word">{claim.evidence}</p>
-                    </div>
-                  )}
-                  {claim.status === "pending" && <p className="text-sm text-campus-muted">请在校园服务台当面核对，交接后再确认。</p>}
-                </>
-              ) : claim.passed && (
-                <p className="text-sm text-campus-brand">已通过自动核验</p>
+              {!progress?.claimantConfirmed && (
+                <button type="button" className="campus-button" disabled={busy}
+                  onClick={() => void send({ action: "received", itemId: item.id })}>
+                  {busy ? "确认中…" : "确认已收到物品"}
+                </button>
               )}
-              {claim.status === "pending" && item.status === "verifying" && (
-                <div className="flex flex-wrap gap-3" role="group" aria-label={`${claim.claimantName}的认领申请`}>
-                  <button type="button" className="campus-button" disabled={busy}
-                    onClick={() => { void review(claim.id, "confirm"); }}>确认交接</button>
-                  <button type="button" className="campus-button campus-button--secondary" disabled={busy}
-                    onClick={() => { void review(claim.id, "reject"); }}>退回申请</button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
+            </div>
+          )}
+        </div>
+      )}
+
+      {(current === "approved" || current === "pending" || error) && (
+        <div className="pt-1">
+          <button type="button" className="campus-button campus-button--secondary" disabled={busy}
+            onClick={() => { setError(""); setRefresh(value => value + 1); }}>刷新认领进度</button>
+        </div>
       )}
     </section>
   );

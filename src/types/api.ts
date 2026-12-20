@@ -1,5 +1,5 @@
 export const POST_TYPES = ["lost", "found"] as const;
-export const ITEM_STATUSES = ["open", "verifying", "resolved"] as const;
+export const ITEM_STATUSES = ["open", "verifying", "claimed", "resolved"] as const;
 export const ITEM_CATEGORIES = ["电子数码", "证件卡包", "生活用品", "书籍文具", "衣物饰品", "其他"] as const;
 export const CAMPUS_LOCATIONS = ["图书馆", "教学楼", "食堂", "操场", "宿舍区", "其他"] as const;
 
@@ -79,10 +79,13 @@ export function formatItemLocation(item: Pick<PublicItem, "campusPlaceId" | "loc
 // Server storage only. Route handlers return the nested public item.
 export interface StoredItem {
   item: PublicItem;
+  ownerId?: string;
   embedding?: number[];
   hasReportedTime?: boolean;
   secretHint?: string;
   contactInfo?: string;
+  privatePlace?: string;
+  privateTime?: string;
   firstMatchedAt?: string;
 }
 
@@ -100,6 +103,8 @@ export interface CreateItemInput {
   imageUrl?: string;
   secretHint?: string;
   contactInfo?: string;
+  privatePlace?: string;
+  privateTime?: string;
 }
 
 export interface ItemsQuery {

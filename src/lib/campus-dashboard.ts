@@ -1,4 +1,6 @@
-import { campusPlace, type CampusPlaceId } from "@/types/api";
+import { campusPlace } from "@/types/api";
+import { itemKind } from "./ai/features";
+import { readDatabase } from "./db/store";
 
 export interface CampusDashboard {
   month: string;
@@ -10,15 +12,27 @@ export interface CampusDashboard {
   simulated: boolean;
 }
 
-export function demoDashboard(): CampusDashboard {
-  const locations: {place:CampusPlaceId; count:number}[] = [
-    {place:"library",count:18}, {place:"east-dining",count:14}, {place:"central-field",count:10},
-    {place:"hongwen",count:7}, {place:"east-lake",count:4},
-  ];
+export async function campusDashboard(): Promise<CampusDashboard> {
+  const { items } = await readDatabase();
+  const monthFormat = new Intl.DateTimeFormat("zh-CN", { timeZone:"Asia/Shanghai", year:"numeric", month:"long" });
+  const month = monthFormat.format(new Date());
+  const monthly = items.filter(({ item }) => monthFormat.format(new Date(item.createdAt)) === month);
+  const locations = new Map<string, number>();
+  const objects = new Map<string, number>();
+  function increment(counts: Map<string, number>, label: string) {
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  for (const { item } of items) {
+    if (item.type !== "lost") continue;
+    increment(locations, campusPlace(item.campusPlaceId)?.label ?? item.location);
+    increment(objects, itemKind(item.title)?.kind.name ?? item.title);
+  }
+  function ranking(counts: Map<string, number>) {
+    return [...counts].map(([label, count]) => ({ label, count })).sort((a,b) => b.count - a.count).slice(0,5);
+  }
   return {
-    month: new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",year:"numeric",month:"long"}).format(new Date()),
-    monthlyLost:64, monthlyRecovered:48, totalRecovered:182, simulated:true,
-    locations:locations.map(({place,count})=>({label:campusPlace(place)!.label,count})),
-    objects:[{label:"校园卡套",count:16},{label:"蓝牙耳机",count:12},{label:"折叠雨伞",count:10},{label:"保温杯",count:8},{label:"钥匙串",count:6}],
+    month, monthlyLost: monthly.length, monthlyRecovered: monthly.filter(({ item }) => item.status === "resolved").length,
+    totalRecovered: items.filter(({ item }) => item.status === "resolved").length, simulated: items.some(({ item }) => item.isDemo),
+    locations: ranking(locations), objects: ranking(objects),
   };
 }

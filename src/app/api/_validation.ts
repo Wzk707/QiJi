@@ -54,11 +54,6 @@ export function choice<T extends string>(value: unknown, choices: readonly T[], 
   return selected ?? invalid(`${label}不在可选范围内。`);
 }
 
-export function readAnswers(value: unknown): string[] {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 2) invalid("请按题目顺序提交 1–2 个回答。");
-  return value.map((answer) => requiredString(answer, "核验答案", 240));
-}
-
 export function imageDataUrl(value: string, allowBmp = false): string {
   const dataUrl = /^data:(image\/(?:jpeg|png|webp|gif|bmp));base64,(.+)$/i.exec(value);
   const base64 = dataUrl?.[2] ?? value;

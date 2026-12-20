@@ -1,10 +1,9 @@
 import type {
-  AnalyzeImageInput, AnalyzeImageResult, ApiErrorResponse, ClaimReviewerRole, ClaimReviewListResponse,
-  ClaimReviewAction, ClaimReviewResponse, ClaimStatusResponse, CreateClaimInput, CreateClaimResponse,
+  AnalyzeImageInput, AnalyzeImageResult, ApiErrorResponse, DemoRole,
   CreateItemInput, ItemResponse, ItemsQuery, ItemListResponse, MatchInput, MatchResult,
-  VerifyCheckResult, VerifyGenerateResult,
 } from "@/types/api";
 import type { AgentDraft, AgentTask, AgentTurnResult } from "@/types/agent";
+import type { ClaimInput, ClaimProgress, FinderAction, MyCampus } from "@/types/claim";
 
 export class CampusApiError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -44,6 +43,25 @@ export function itemsQueryString(query: ItemsQuery): string {
   return search ? `?${search}` : "";
 }
 
+let session: Promise<unknown> | undefined;
+
+async function personal<T>(path: string, role: DemoRole, options?: RequestInit, retried = false): Promise<T> {
+  session ??= request("/session", { method: "POST" }).catch(error => {
+    session = undefined;
+    throw error;
+  });
+  await session;
+  try {
+    return await request<T>(path, { ...options, headers: { "x-demo-role": role } });
+  } catch (error) {
+    if (!retried && error instanceof CampusApiError && error.status === 401) {
+      session = undefined;
+      return personal<T>(path, role, options, true);
+    }
+    throw error;
+  }
+}
+
 export const campusApi = {
   agentTurn(id: string, draft: AgentDraft, message: string) {
     return request<AgentTurnResult>("/agent", { method: "POST", body: JSON.stringify({ id, draft, message }) });
@@ -57,8 +75,8 @@ export const campusApi = {
   item(id: string, signal?: AbortSignal) {
     return request<ItemResponse>(itemHref(id), { signal });
   },
-  publish(input: CreateItemInput) {
-    return request<ItemResponse>("/items", { method: "POST", body: JSON.stringify(input) });
+  publish(input: CreateItemInput, role: DemoRole) {
+    return personal<ItemResponse>("/items", role, { method: "POST", body: JSON.stringify(input) });
   },
   analyzeImage(input: AnalyzeImageInput) {
     return request<AnalyzeImageResult>("/ai/analyze-image", { method: "POST", body: JSON.stringify(input) });
@@ -69,30 +87,18 @@ export const campusApi = {
   searchMatches(input: Exclude<MatchInput, { itemId: string }>) {
     return request<MatchResult>("/ai/match", { method: "POST", body: JSON.stringify(input) });
   },
-  questions(id: string) {
-    return request<VerifyGenerateResult>("/ai/verify", {
-      method: "POST", body: JSON.stringify({ action: "generate", itemId: id }),
+  claim(input: ClaimInput) {
+    return personal<ClaimProgress>("/claims", "loser", { method: "POST", body: JSON.stringify(input) });
+  },
+  claimStatus(itemId: string, signal?: AbortSignal) {
+    return personal<ClaimProgress>(`/claims?${new URLSearchParams({ itemId })}`, "loser", { signal });
+  },
+  reviewClaim(id: string, action: FinderAction) {
+    return personal<ItemResponse>(`/claims/${encodeURIComponent(id)}`, "finder", {
+      method: "PATCH", body: JSON.stringify({ action }),
     });
   },
-  verify(id: string, answers: string[]) {
-    return request<VerifyCheckResult>("/ai/verify", {
-      method: "POST", body: JSON.stringify({ action: "check", itemId: id, answers }),
-    });
-  },
-  claim(input: CreateClaimInput) {
-    return request<CreateClaimResponse>("/claims", { method: "POST", body: JSON.stringify(input) });
-  },
-  claimStatus(id: string, signal?: AbortSignal) {
-    return request<ClaimStatusResponse>(`/claims/${encodeURIComponent(id)}`, { signal });
-  },
-  claims(id: string, role: ClaimReviewerRole, signal?: AbortSignal) {
-    return request<ClaimReviewListResponse>(`/claims?${new URLSearchParams({ itemId: id })}`, {
-      headers: { "x-demo-role": role }, signal,
-    });
-  },
-  reviewClaim(id: string, action: ClaimReviewAction, role: ClaimReviewerRole) {
-    return request<ClaimReviewResponse>(`/claims/${encodeURIComponent(id)}`, {
-      method: "PATCH", body: JSON.stringify({ action }), headers: { "x-demo-role": role },
-    });
+  me(role: DemoRole, signal?: AbortSignal) {
+    return personal<MyCampus>("/me", role, { signal });
   },
 };

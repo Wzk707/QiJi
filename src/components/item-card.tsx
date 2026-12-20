@@ -5,7 +5,7 @@ import { formatItemLocation, type ItemStatus, type PostType, type PublicItem } f
 
 export const itemTypeLabels: Record<PostType, string> = { found: "失物招领", lost: "寻物启事" };
 export const itemStatusLabels: Record<ItemStatus, string> = {
-  open: "待认领", verifying: "核验中", resolved: "已找回",
+  open: "待认领", verifying: "核验中", claimed: "已认领", resolved: "已找回",
 };
 
 const campusDate = new Intl.DateTimeFormat("zh-CN", {
@@ -22,7 +22,8 @@ export function ItemStatusBadge({ status }: { status: ItemStatus }) {
 
 export function ItemCard({ item }: { item: PublicItem }) {
   return (
-    <article className="item-card campus-panel relative flex h-full min-w-0 flex-col gap-2.5 p-4 sm:p-5">
+    <article data-closed={item.status === "claimed" || item.status === "resolved"}
+      className="item-card campus-panel relative flex h-full min-w-0 flex-col gap-2.5 p-4 sm:p-5">
       {item.imageUrl && (
         <Image
           unoptimized

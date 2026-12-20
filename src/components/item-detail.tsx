@@ -7,7 +7,7 @@ import { campusApi, CampusApiError, getErrorMessage } from "@/lib/api-client";
 import { formatItemLocation, type ItemStatus, type MatchResult, type PublicItem } from "@/types/api";
 import { MatchCards } from "./match-results";
 import { useDemoRole } from "./demo-shell";
-import { ClaimFlow, ClaimReview } from "./item-claim";
+import { ClaimFlow } from "./item-claim";
 import { formatCampusDate, ItemStatusBadge, itemTypeLabels } from "./item-card";
 
 function RelatedItems({ source }: { source: PublicItem }) {
@@ -126,7 +126,7 @@ export function ItemDetail({ id }: { id: string }) {
           {item.type === "found" && (
             role === "loser"
               ? <ClaimFlow item={item} onStatus={updateStatus} />
-              : <ClaimReview item={item} role={role} onChange={setItem} />
+              : <Link className="campus-button campus-button--secondary mt-4" href="/me">在我的发布查看认领进度</Link>
           )}
           <RelatedItems source={item} key={`${item.id}-${item.status === "resolved"}`} />
         </>

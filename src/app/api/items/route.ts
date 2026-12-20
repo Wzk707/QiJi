@@ -4,13 +4,14 @@ import { recordFoundMatches } from "@/lib/ai/discovery";
 import { embed, itemEmbeddingText } from "@/lib/ai/embedding";
 import { campusDay, normalizeText, searchTerms } from "@/lib/db/item-text";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
-import { hasPrivateVerification, verificationDetails } from "@/lib/db/verification";
+import { isPublicVerificationAnswer, privateVerification, verificationDetails } from "@/lib/db/verification";
 import {
   CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, POST_TYPES, formatItemLocation, campusPlace,
   type Item, type ItemListResponse, type ItemResponse, type ItemsQuery, type StoredItem,
 } from "@/types/api";
 import { json, respond } from "../_http";
 import { IMAGE_JSON_LIMIT, choice, invalid, optionalString, publicImage, readObject, requiredString } from "../_validation";
+import { actor } from "../_session";
 
 export const runtime = "nodejs";
 
@@ -55,6 +56,7 @@ export function GET(request: Request): Promise<Response> {
 
 export function POST(request: Request): Promise<Response> {
   return respond(async () => {
+    const viewer = await actor(request);
     const body = await readObject(request, IMAGE_JSON_LIMIT);
     const type = choice(body.type, POST_TYPES, "发布类型");
     const title = requiredString(body.title, "标题", 90);
@@ -75,10 +77,15 @@ export function POST(request: Request): Promise<Response> {
     const timestamp = date ? Date.parse(date) : Date.parse(now);
     if (!Number.isFinite(timestamp)) invalid("物品发生时间格式无效。");
     const secretHint = type === "found" ? optionalString(body.secretHint, "隐藏线索", 400) : undefined;
-    const contactInfo = type === "found" ? optionalString(body.contactInfo, "联系方式", 160) : undefined;
+    const contactInfo = type === "found" ? requiredString(body.contactInfo, "联系方式", 25) : undefined;
+    if (contactInfo && !/^(?:1\d{10}|[A-Za-z][A-Za-z0-9_-]{5,19})$/.test(contactInfo)) {
+      invalid("请输入 11 位手机号或 6–20 位微信号。");
+    }
+    const privatePlace = type === "found" ? optionalString(body.privatePlace, "私有地点线索", 100) : undefined;
+    const privateTime = type === "found" ? optionalString(body.privateTime, "私有时间线索", 80) : undefined;
     if (secretHint) {
       const details = verificationDetails(secretHint);
-      if (details.length === 0 || details.length > 2) invalid("请填写一项或两项有效隐藏线索。");
+      if (details.length === 0 || details.length > 3) invalid("请填写至多三项有效隐藏线索。");
     }
     const item: Item = {
       id: randomUUID(), type, title, description, location, campusPlaceId: place?.id, locationDetail,
@@ -86,9 +93,17 @@ export function POST(request: Request): Promise<Response> {
       occurredAt: new Date(timestamp).toISOString(), createdAt: now, updatedAt: now,
       status: "open", isDemo: false, canVerify: false,
     };
-    item.canVerify = hasPrivateVerification(item, secretHint);
+    if (contactInfo && [title, description, color, locationDetail, ...tags].some(value =>
+      value && normalizeText(value).includes(normalizeText(contactInfo)))) {
+      invalid("请把联系方式只填在私密联系方式栏。");
+    }
+    if ([privatePlace, privateTime].some(value => value && isPublicVerificationAnswer(item, value))) {
+      invalid("私有地点或时间线索需补充公开帖子里没有的细节。");
+    }
     const embedding = await embed({ description: itemEmbeddingText(item), image: item.imageUrl });
-    const record: StoredItem = { item, secretHint, contactInfo, embedding, hasReportedTime: Boolean(date) };
+    const ownerId = viewer.session + (type === "found" ? ":finder" : ":loser");
+    const record: StoredItem = { item, ownerId, secretHint, contactInfo, privatePlace, privateTime, embedding, hasReportedTime: Boolean(date) };
+    item.canVerify = privateVerification(record).length >= 2;
     await updateDatabase(({ items, agentTasks }) => {
       recordFoundMatches(record, items);
       notifyAgentTasks(agentTasks, record);

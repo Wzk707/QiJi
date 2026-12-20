@@ -4,18 +4,30 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Claim, ResetDemoResult, StoredItem } from "@/types/api";
 import { seedItems } from "./seed";
-import { hasPrivateVerification } from "./verification";
+import { privateVerification } from "./verification";
 import type { StoredAgentTask } from "@/lib/ai/agent-tasks";
+import type { ClaimQuestion } from "@/lib/ai/claim-verification";
+import type { ClaimNotice } from "@/types/claim";
 
 export interface StoredClaim extends Claim {
   evidence?: string;
+  applicantId?: string;
+  finderId?: string;
+  failures?: number;
+  score?: number;
+  round?: { id: string; questions: ClaimQuestion[]; answers: string[] };
+  note?: string;
+  claimantConfirmed?: boolean;
+  finderConfirmed?: boolean;
+  resolvedAt?: string;
 }
 
-interface Database {
+export interface Database {
   version: 1;
   items: StoredItem[];
   claims: StoredClaim[];
   agentTasks?: StoredAgentTask[];
+  claimNotices?: Array<ClaimNotice & { recipient: string }>;
 }
 
 const dataFile = resolve(process.env.CAMPUS_DATA_FILE?.trim() || (
@@ -45,8 +57,9 @@ function initialDatabase(): Database {
 
 function restoreClaimState(database: Database): Database {
   const pendingItems = new Set(database.claims.filter(({ status }) => status === "pending").map(({ itemId }) => itemId));
-  for (const { item, secretHint } of database.items) {
-    item.canVerify = hasPrivateVerification(item, secretHint);
+  for (const record of database.items) {
+    const { item } = record;
+    item.canVerify = privateVerification(record).length >= 2;
     if (item.status === "verifying" && !pendingItems.has(item.id)) item.status = "open";
   }
   return database;

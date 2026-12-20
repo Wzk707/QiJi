@@ -1,0 +1,305 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { campusApi, getErrorMessage, itemHref } from "@/lib/api-client";
+import type { DemoRole } from "@/types/api";
+import type { ClaimReviewEntry, FinderAction, MyCampus } from "@/types/claim";
+import { useDemoRole } from "./demo-shell";
+import { formatCampusDate, ItemCard, ItemStatusBadge } from "./item-card";
+
+const roleLabels: Record<DemoRole, { title: string; subtitle: string }> = {
+  loser: { title: "我的寻物与认领", subtitle: "查看已发布的寻物启事、认领验证进度与站内通知" },
+  finder: { title: "我的招领与复核", subtitle: "处理失主提交的认领复核、查看交接留言并确认交接" },
+  admin: { title: "校园服务管理台", subtitle: "查看异常认领预警" },
+};
+
+const reviewPhaseLabel: Record<ClaimReviewEntry["phase"], string> = {
+  pending: "待人工复核",
+  approved: "待双方交接",
+  rejected: "未通过",
+  resolved: "已完成交接",
+};
+
+export function MyCampusPage() {
+  const role = useDemoRole();
+  return <MyCampusView key={role} role={role} />;
+}
+
+function readTasks(): Array<{ id: string; title: string }> {
+  try {
+    const threads: Array<{ id?: unknown; started?: boolean; draft?: { details?: { item?: unknown } } }> =
+      JSON.parse(localStorage.getItem("campus:agent-conversations") ?? "{}")?.conversations;
+    return Array.isArray(threads) ? threads.flatMap(thread => thread?.started && typeof thread.id === "string"
+      && typeof thread.draft?.details?.item === "string" ? [{ id: thread.id, title: thread.draft.details.item }] : []) : [];
+  } catch { return []; }
+}
+
+function MyCampusView({ role }: { role: DemoRole }) {
+  const [data, setData] = useState<MyCampus>();
+  const [tasks, setTasks] = useState<Array<{ id: string; title: string }>>([]);
+  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [busyId, setBusyId] = useState<string>();
+  const [refresh, setRefresh] = useState(0);
+
+  const load = useCallback(() => {
+    setError("");
+    setRefresh((value) => value + 1);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let loading = false;
+    async function update() {
+      if (loading || document.hidden) return;
+      loading = true;
+      try {
+        const value = await campusApi.me(role, controller.signal);
+        if (controller.signal.aborted) return;
+        setData(value);
+        setTasks(role === "loser" ? readTasks() : []);
+        setError("");
+      } catch (error) {
+        if (!controller.signal.aborted) setError(getErrorMessage(error));
+      } finally { loading = false; }
+    }
+    void update();
+    const timer = window.setInterval(update, 5000);
+    window.addEventListener("focus", update);
+    return () => { controller.abort(); clearInterval(timer); window.removeEventListener("focus", update); };
+  }, [role, refresh]);
+
+  async function handleReview(claimId: string, action: FinderAction) {
+    if (busyId || role !== "finder") return;
+    setBusyId(claimId);
+    setActionError("");
+    try {
+      await campusApi.reviewClaim(claimId, action);
+      setRefresh((value) => value + 1);
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+    } finally {
+      setBusyId(undefined);
+    }
+  }
+
+  const info = roleLabels[role];
+  const pendingCount = data?.reviews.filter((entry) => entry.phase === "pending" || (entry.phase === "approved" && !entry.finderConfirmed)).length ?? 0;
+
+  return (
+    <main id="campus-content" tabIndex={-1} className="campus-width space-y-6 py-5 sm:py-8">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-campus-soft px-3 py-1 text-xs font-semibold text-campus-deep">
+            当前演示身份 · {role === "loser" ? "失主" : role === "finder" ? "拾主" : "管理员"}
+          </span>
+          <h1 className="app-page-title mt-2">{info.title}</h1>
+          <p className="mt-1.5 text-sm text-campus-muted sm:text-base">{info.subtitle}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {role === "finder" && (
+            <div className="me-points-badge" aria-label="拾主荣誉积分">
+              <span className="text-xs text-campus-muted">拾主荣誉积分</span>
+              <strong>{data?.points ?? 0}</strong>
+            </div>
+          )}
+          <button type="button" className="campus-button campus-button--secondary" onClick={load}>
+            刷新动态
+          </button>
+        </div>
+      </header>
+
+      {error && (
+        <div className="campus-panel space-y-3 p-5" role="alert">
+          <p className="text-red-800">{error}</p>
+          <button type="button" className="campus-button" onClick={load}>重试加载</button>
+        </div>
+      )}
+
+      {!data && !error && (
+        <p className="campus-panel p-6 text-campus-muted" role="status">正在读取个人记录…</p>
+      )}
+
+      {data && (
+        <>
+          <section className="campus-panel p-5 sm:p-6" aria-labelledby="me-notices-heading">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="me-notices-heading" className="text-lg font-bold sm:text-xl">
+                站内通知
+                {data.notifications.length > 0 && (
+                  <span className="ml-2 rounded-full bg-campus-ai-soft px-2.5 py-0.5 text-xs font-semibold text-campus-ai">
+                    {data.notifications.length}
+                  </span>
+                )}
+              </h2>
+            </div>
+            {data.notifications.length > 0 ? (
+              <ul className="mt-4 divide-y divide-campus-line">
+                {data.notifications.map((notice) => (
+                  <li key={notice.id} className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-sm font-semibold">
+                        <Link href={itemHref(notice.itemId)} className="text-campus-brand hover:underline">
+                          「{notice.title}」
+                        </Link>
+                      </p>
+                      <p className="text-sm text-campus-muted">{notice.text}</p>
+                    </div>
+                    <time className="shrink-0 text-xs text-campus-muted" dateTime={notice.createdAt}>
+                      {formatCampusDate(notice.createdAt)}
+                    </time>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-sm text-campus-muted">暂无新通知。认领通过、人工复核或确认交接后，消息会第一时间出现在这里。</p>
+            )}
+          </section>
+
+          {role === "finder" && (
+            <section className="campus-panel p-5 sm:p-6" aria-labelledby="me-reviews-heading">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 id="me-reviews-heading" className="text-lg font-bold sm:text-xl">
+                  认领复核与交接
+                  {pendingCount > 0 && (
+                    <span className="ml-2 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                      {pendingCount} 条待处理
+                    </span>
+                  )}
+                </h2>
+              </div>
+              {actionError && <p role="alert" className="mt-3 text-sm text-red-800">{actionError}</p>}
+              {data.reviews.length > 0 ? (
+                <ul className="mt-4 space-y-3">
+                  {data.reviews.map((entry) => {
+                    const working = busyId === entry.id;
+                    return (
+                      <li key={entry.id} className="rounded-2xl border border-campus-line bg-campus-bg/60 p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link href={itemHref(entry.item.id)} className="font-bold hover:text-campus-brand hover:underline">
+                              {entry.item.title}
+                            </Link>
+                            <ItemStatusBadge status={entry.item.status} />
+                          </div>
+                          <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-campus-muted border border-campus-line">
+                            {reviewPhaseLabel[entry.phase]}
+                          </span>
+                        </div>
+                        {entry.evidence && (
+                          <div className="rounded-xl bg-white p-3 text-sm border border-campus-line/80">
+                            <p className="text-xs font-semibold text-campus-muted">失主补充线索</p>
+                            <p className="mt-1 wrap-break-word">{entry.evidence}</p>
+                          </div>
+                        )}
+                        {entry.note && (
+                          <div className="rounded-xl bg-campus-soft/70 p-3 text-sm">
+                            <p className="text-xs font-semibold text-campus-deep">失主交接留言</p>
+                            <p className="mt-1 wrap-break-word">{entry.note}</p>
+                          </div>
+                        )}
+                        {entry.phase === "pending" && (
+                          <div className="flex flex-wrap gap-2.5 pt-1">
+                            <button type="button" className="campus-button" disabled={working}
+                              onClick={() => void handleReview(entry.id, "approve")}>
+                              {working ? "处理中…" : "通过并解锁联系方式"}
+                            </button>
+                            <button type="button" className="campus-button campus-button--secondary" disabled={working}
+                              onClick={() => void handleReview(entry.id, "reject")}>
+                              特征不符，拒绝
+                            </button>
+                          </div>
+                        )}
+                        {entry.phase === "approved" && (
+                          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                            <div className="flex flex-wrap gap-2 text-xs">
+                              <span className={`handoff-pill ${entry.claimantConfirmed ? "handoff-pill--done" : ""}`}>
+                                {entry.claimantConfirmed ? "✓ 失主已确认收到" : "○ 等待失主确认"}
+                              </span>
+                              <span className={`handoff-pill ${entry.finderConfirmed ? "handoff-pill--done" : ""}`}>
+                                {entry.finderConfirmed ? "✓ 拾主已确认交接" : "○ 等待拾主确认"}
+                              </span>
+                            </div>
+                            {!entry.finderConfirmed && (
+                              <button type="button" className="campus-button" disabled={working}
+                                onClick={() => void handleReview(entry.id, "handed")}>
+                                {working ? "确认中…" : "确认已交接物品"}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="mt-3 text-sm text-campus-muted">当前暂无待处理的认领申请。当失主通过验证或提交人工复核后，会显示在这里。</p>
+              )}
+            </section>
+          )}
+
+          {role === "loser" && (
+            <section className="campus-panel p-5 sm:p-6" aria-labelledby="me-claims-heading">
+              <h2 id="me-claims-heading" className="text-lg font-bold sm:text-xl">我的认领进度</h2>
+              {data.myClaims.length > 0 ? (
+                <ul className="mt-4 space-y-3">
+                  {data.myClaims.map((entry) => (
+                    <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-campus-line bg-campus-bg/50 p-4">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link href={itemHref(entry.item.id)} className="font-bold hover:text-campus-brand hover:underline">
+                            {entry.item.title}
+                          </Link>
+                          <ItemStatusBadge status={entry.item.status} />
+                        </div>
+                        <p className="text-xs text-campus-muted">
+                          {reviewPhaseLabel[entry.phase]}
+                          {entry.phase === "approved" && " · 点击查看联系方式并确认收货"}
+                        </p>
+                      </div>
+                      <Link href={itemHref(entry.item.id)} className="campus-button campus-button--secondary">
+                        查看详情 →
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-3 text-sm text-campus-muted">
+                  你还没有发起过认领。可以去 <Link href="/agent" className="font-semibold text-campus-ai hover:underline">小智助手</Link> 或 <Link href="/" className="font-semibold text-campus-brand hover:underline">广场</Link> 寻找物品。
+                </p>
+              )}
+            </section>
+          )}
+
+          <section className="campus-panel space-y-3 p-5" aria-labelledby="me-tasks-heading">
+            <h2 id="me-tasks-heading" className="text-xl font-bold">我的寻物任务</h2>
+            {tasks.length ? <>
+              <ul className="divide-y divide-campus-line">{tasks.map(task =>
+                <li key={task.id} className="py-2">{task.title} <span className="text-sm text-campus-muted">· 寻物中</span></li>)}</ul>
+              <Link href="/agent" className="font-semibold text-campus-ai hover:underline">打开小智查看进度</Link>
+            </> : <p className="text-sm text-campus-muted">当前身份还没有小智寻物任务。</p>}
+          </section>
+          <section className="space-y-3" aria-labelledby="me-posts-heading">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="me-posts-heading" className="text-lg font-bold sm:text-xl">
+                我的发布
+                <span className="ml-2 text-sm font-normal text-campus-muted">（共 {data.posts.length} 件）</span>
+              </h2>
+              <Link href="/publish" className="campus-button">发布新物品</Link>
+            </div>
+            {data.posts.length > 0 ? (
+              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {data.posts.map((item) => <li key={item.id}><ItemCard item={item} /></li>)}
+              </ul>
+            ) : (
+              <div className="campus-panel p-6 text-sm text-campus-muted">
+                当前身份下还没有发布的记录，点击上方「发布新物品」即可体验一拍即发与自动匹配。
+              </div>
+            )}
+          </section>
+        </>
+      )}
+    </main>
+  );
+}

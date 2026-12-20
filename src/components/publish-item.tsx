@@ -27,6 +27,7 @@ export function PublishItem({ task = false, initialDescription = "" }: { task?: 
   const [hint, setHint] = useState("");
   const [photoError, setPhotoError] = useState("");
   const [error, setError] = useState("");
+  const [showContact, setShowContact] = useState(false);
   const [busy, setBusy] = useState<"photo" | "ai" | "publish">();
   const inFlight = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -108,9 +109,10 @@ export function PublishItem({ task = false, initialDescription = "" }: { task?: 
       locationDetail: text("locationDetail"), imageUrl: photo,
       occurredAt: occurredDate?.toISOString(),
       secretHint: text("secretHint"), contactInfo: text("contactInfo"),
+      privatePlace: text("privatePlace"), privateTime: text("privateTime"),
     };
     void run("publish", async () => {
-      const { item } = await campusApi.publish(input);
+      const { item } = await campusApi.publish(input, role);
       router.replace(`${itemHref(item.id)}/matches`);
     });
   }
@@ -162,7 +164,8 @@ export function PublishItem({ task = false, initialDescription = "" }: { task?: 
               </label>
               <div className="flex flex-wrap items-center gap-3 border-b border-campus-line pb-4">
                 <button type="button" className="campus-button ai-button" onClick={analyze}>
-                  {busy === "ai" ? "生成中…" : "AI 帮我填"}
+                  <span aria-hidden="true" className="mr-1.5">✦</span>
+                  {busy === "ai" ? "AI 识别中…" : "AI 帮我填"}
                 </button>
                 <p role="status" className="min-w-0 flex-1 basis-48 text-sm text-campus-muted empty:hidden">{busy === "photo" ? "正在处理照片…" : notice}</p>
                 {photoError && <p role="alert" className="text-sm text-red-800">{photoError}</p>}
@@ -200,18 +203,41 @@ export function PublishItem({ task = false, initialDescription = "" }: { task?: 
               }} />
               {type === "found" && (
                 <section className="campus-panel space-y-3 p-4 sm:p-6" aria-labelledby="publish-handoff-title">
-                  <h2 id="publish-handoff-title" className="text-xl font-semibold">认领设置</h2>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 id="publish-handoff-title" className="text-xl font-semibold">认领设置</h2>
+                    <span className="ai-chip">✦ 支持 AI 防冒领出题</span>
+                  </div>
+                  <p className="rounded-xl bg-campus-ai-soft/75 px-3 py-2 text-xs leading-relaxed text-campus-ai">
+                    至少填写 2 项未公开线索（例如「核验线索 + 私有地点/时间」），失主认领时将自动开启 AI 评分验证；不足 2 项时则走拾主人工复核。
+                  </p>
                   <label className="grid gap-1.5 text-sm font-semibold">
                     未公开的核验线索
                     <textarea name="secretHint" className="campus-control" maxLength={400} rows={2}
-                      placeholder="例如：内侧的标记和所在部位" />
+                      placeholder="例如：内侧贴有红色五角星贴纸；拉链头轻微掉漆" />
                   </label>
-                  {hint && <p className="text-sm text-campus-muted">{hint}</p>}
+                  {hint && <p className="text-sm text-campus-ai">✦ AI 建议：{hint}</p>}
+                  <p className="text-sm text-campus-muted">最多三条，用分号隔开。只填照片或帖子里看不到的细节。</p>
                   <label className="grid gap-1.5 text-sm font-semibold">
-                    交接地点
-                    <input className="campus-control" name="contactInfo" maxLength={160}
-                      placeholder="例如：双方约定的校内公共地点" />
+                    私有地点线索
+                    <input className="campus-control" name="privatePlace" maxLength={100} placeholder="例如：三楼靠窗第 4 个座位" />
                   </label>
+                  <label className="grid gap-1.5 text-sm font-semibold">
+                    私有时间线索
+                    <input className="campus-control" name="privateTime" maxLength={80} placeholder="例如：周三晚自习结束前" />
+                  </label>
+                  <div className="grid gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="publish-contact" className="text-sm font-semibold">私密联系方式</label>
+                      <button type="button" className="text-xs font-semibold text-campus-brand hover:underline"
+                        onClick={() => setShowContact((visible) => !visible)}>
+                        {showContact ? "隐藏内容" : "显示核对"}
+                      </button>
+                    </div>
+                    <input id="publish-contact" className="campus-control" name="contactInfo"
+                      type={showContact ? "text" : "password"} autoComplete="off" required maxLength={25}
+                      pattern="(?:1[0-9]{10}|[A-Za-z][A-Za-z0-9_\x2D]{5,19})" placeholder="11 位手机号或 6–20 位微信号" />
+                  </div>
+                  <p className="text-sm text-campus-muted">仅向通过认领验证或人工复核的失主解锁，绝不公开展示。</p>
                 </section>
               )}
               <p role="alert" className="text-sm text-red-800 empty:hidden">{error}</p>

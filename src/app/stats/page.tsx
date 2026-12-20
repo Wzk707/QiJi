@@ -1,4 +1,4 @@
-import { demoDashboard, type CampusDashboard } from "@/lib/campus-dashboard";
+import { campusDashboard, type CampusDashboard } from "@/lib/campus-dashboard";
 export const metadata = { title: "数据看板 · 智寻校园" };
 export const dynamic = "force-dynamic";
 
@@ -12,13 +12,13 @@ function Ranking({title,entries,bars}:{title:string;entries:CampusDashboard["loc
     </li>)}</ol></section>;
 }
 
-export default function StatsPage() {
-  const data = demoDashboard();
+export default async function StatsPage() {
+  const data = await campusDashboard();
   const rate = data.monthlyLost ? Math.round(100*data.monthlyRecovered/data.monthlyLost)+"%" : "—";
   return <main id="campus-content" tabIndex={-1} className="campus-width space-y-5 py-6 sm:py-10">
-    <header><h1 className="app-page-title">数据看板</h1><p className="mt-2 text-campus-muted">{data.month}{data.simulated && " · 校园模拟数据"}</p></header>
+    <header><h1 className="app-page-title">数据看板</h1><p className="mt-2 text-campus-muted">{data.month}{data.simulated && " · 含演示记录"}</p></header>
     <div className="grid gap-4 sm:grid-cols-2">
-      <section className="dashboard-stat"><h2>本月寻回率</h2><strong>{rate}</strong><p>本月登记遗失 {data.monthlyLost} 件，已寻回 {data.monthlyRecovered} 件</p></section>
+      <section className="dashboard-stat"><h2>本月寻回率</h2><strong>{rate}</strong><p>本月登记 {data.monthlyLost} 件，已寻回 {data.monthlyRecovered} 件</p></section>
       <section className="dashboard-stat"><h2>累计寻回件数</h2><strong>{data.totalRecovered} <small>件</small></strong><p>自平台启用以来</p></section>
     </div>
     <div className="grid gap-4 md:grid-cols-2"><Ranking title="丢失高发地点排行" entries={data.locations} bars/><Ranking title="高频丢失物品排行" entries={data.objects}/></div>
