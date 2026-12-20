@@ -110,6 +110,7 @@ export interface CreateItemInput {
 export interface ItemsQuery {
   type?: PostType;
   location?: CampusLocation;
+  campusPlaceId?: CampusPlaceId;
   category?: ItemCategory;
   status?: ItemStatus;
   q?: string;

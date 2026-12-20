@@ -36,10 +36,20 @@ function Ranking({
   );
 }
 
+function formatMatchDuration(ms: number | null): { value: string; unit: string } {
+  if (ms === null) return { value: "—", unit: "" };
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 1) return { value: "<1", unit: "分钟" };
+  if (minutes < 60) return { value: String(minutes), unit: "分钟" };
+  const hours = Math.round((ms / 3_600_000) * 10) / 10;
+  return { value: String(hours), unit: "小时" };
+}
+
 export default async function StatsPage() {
   const data = await campusDashboard();
   const rateNum = data.monthlyLost ? Math.round((100 * data.monthlyRecovered) / data.monthlyLost) : 0;
   const rate = data.monthlyLost ? `${rateNum}%` : "—";
+  const matchSpeed = formatMatchDuration(data.averageMatchDurationMs);
 
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width space-y-5 py-6 sm:py-9">
@@ -57,7 +67,7 @@ export default async function StatsPage() {
         </div>
       </header>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <section className="dashboard-stat">
           <h2>本月寻回率</h2>
           <strong>{rate}</strong>
@@ -66,12 +76,19 @@ export default async function StatsPage() {
           </div>
           <p>本月登记 {data.monthlyLost} 件，已寻回 {data.monthlyRecovered} 件</p>
         </section>
-        <section className="dashboard-stat dashboard-stat--ai">
+        <section className="dashboard-stat">
           <h2>累计寻回件数</h2>
           <strong>
             {data.totalRecovered} <small>件</small>
           </strong>
           <p>平台累计归还</p>
+        </section>
+        <section className="dashboard-stat dashboard-stat--ai">
+          <h2>✦ AI 平均首次匹配耗时</h2>
+          <strong>
+            {matchSpeed.value} {matchSpeed.unit && <small>{matchSpeed.unit}</small>}
+          </strong>
+          <p>发布至 AI 首次命中候选</p>
         </section>
       </div>
 

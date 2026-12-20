@@ -18,11 +18,15 @@ export const runtime = "nodejs";
 function filters(params: URLSearchParams): ItemsQuery {
   const type = params.get("type")?.trim();
   const location = params.get("location")?.trim();
+  const placeParam = params.get("campusPlaceId")?.trim();
   const category = params.get("category")?.trim();
   const status = params.get("status")?.trim();
+  const place = placeParam ? campusPlace(placeParam) : undefined;
+  if (placeParam && !place) invalid("校园地标不存在。");
   return {
     type: type ? choice(type, POST_TYPES, "发布类型") : undefined,
     location: location ? choice(location, CAMPUS_LOCATIONS, "地点") : undefined,
+    campusPlaceId: place?.id,
     category: category ? choice(category, ITEM_CATEGORIES, "类别") : undefined,
     status: status ? choice(status, ITEM_STATUSES, "状态") : undefined,
     q: optionalString(params.get("q") ?? undefined, "搜索内容", 160),
@@ -37,6 +41,7 @@ function listItems(records: StoredItem[], query: ItemsQuery): Item[] {
   return records.map(({ item }) => item).filter((item) => {
     if (query.type && item.type !== query.type) return false;
     if (query.location && item.location !== query.location) return false;
+    if (query.campusPlaceId && item.campusPlaceId !== query.campusPlaceId) return false;
     if (query.category && item.category !== query.category) return false;
     if (query.status && item.status !== query.status) return false;
     if (date && campusDay(item.occurredAt) !== date) return false;

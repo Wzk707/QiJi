@@ -1,6 +1,6 @@
 import { CampusBoard } from "@/components/campus-board";
 import {
-  CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, POST_TYPES, type ItemsQuery,
+  CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, POST_TYPES, campusPlace, type ItemsQuery,
 } from "@/types/api";
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -10,6 +10,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
   const initialQuery: ItemsQuery = {
     type: POST_TYPES.find((value) => value === params.type),
     location: CAMPUS_LOCATIONS.find((value) => value === params.location),
+    campusPlaceId: campusPlace(params.campusPlaceId)?.id,
     category: ITEM_CATEGORIES.find((value) => value === params.category),
     status: ITEM_STATUSES.find((value) => value === params.status),
     q: typeof params.q === "string" ? params.q.trim().slice(0, 160) : undefined,

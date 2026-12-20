@@ -410,6 +410,100 @@ body {
   box-shadow: 0 2px 6px rgb(15 41 36 / 10%);
 }
 
+.landmark-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+  scrollbar-width: none;
+}
+.landmark-strip::-webkit-scrollbar { display: none; }
+
+.landmark-chip {
+  flex: none;
+  min-height: 2.2rem;
+  padding: 0.3rem 0.82rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-campus-line);
+  background: white;
+  color: var(--color-campus-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+.landmark-chip:hover {
+  border-color: var(--color-campus-brand);
+  color: var(--color-campus-brand);
+}
+.landmark-chip[aria-pressed="true"] {
+  border-color: var(--color-campus-brand);
+  background: var(--color-campus-brand);
+  color: white;
+}
+
+/* Native Modal Dialog for Share Poster (Modern Web Guidance) */
+dialog.poster-dialog {
+  margin: auto;
+  width: min(30rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 1px solid var(--color-campus-line);
+  border-radius: 1.35rem;
+  background: white;
+  color: var(--color-campus-ink);
+  box-shadow: 0 24px 60px -12px rgb(15 41 36 / 32%);
+}
+dialog.poster-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+dialog.poster-dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog.poster-dialog::backdrop {
+  background: rgb(11 35 31 / 52%);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.poster-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.95rem 1.2rem;
+  border-bottom: 1px solid var(--color-campus-line);
+}
+.poster-close-btn {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 999px;
+  background: var(--color-campus-bg);
+  color: var(--color-campus-muted);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.poster-close-btn:hover { background: var(--color-campus-line); color: var(--color-campus-ink); }
+.poster-preview {
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 1rem;
+  background: var(--color-campus-bg);
+}
+.poster-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding: 0.9rem 1.2rem;
+  border-top: 1px solid var(--color-campus-line);
+}
+.poster-dialog-actions > button { flex: 1; min-width: 8.5rem; }
+
 @media (max-width: 899px) {
   html { scroll-padding-block-end: calc(5.5rem + env(safe-area-inset-bottom)); }
   body { padding-block-end: calc(5.5rem + env(safe-area-inset-bottom)); }

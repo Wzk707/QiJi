@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { campusApi, getErrorMessage, itemsQueryString } from "@/lib/api-client";
 import {
-  CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, type ItemListResponse, type ItemsQuery,
+  CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, type CampusPlaceId, type ItemListResponse, type ItemsQuery,
 } from "@/types/api";
 import { MatchSearch } from "./match-search";
 import { ItemCard, itemStatusLabels, itemTypeLabels } from "./item-card";
@@ -16,6 +16,18 @@ const boardTypes: Array<{ type: ItemsQuery["type"]; label: string }> = [
   { type: "lost", label: itemTypeLabels.lost },
 ];
 
+const hotLandmarks: Array<{ id?: CampusPlaceId; label: string }> = [
+  { id: undefined, label: "全部地标" },
+  { id: "library", label: "李文正图书馆" },
+  { id: "weizhuang-dining", label: "渭庄食堂" },
+  { id: "hongwen", label: "弘文楼（中六）" },
+  { id: "central-field", label: "渭庄大操场" },
+  { id: "linlu-dorm", label: "林庐宿舍区" },
+  { id: "east-dining", label: "东区食堂" },
+  { id: "engineering", label: "机电楼" },
+  { id: "service-center", label: "校园服务中心" },
+];
+
 type BoardResult = { query: ItemsQuery; data: ItemListResponse } | { query: ItemsQuery; error: string };
 
 export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
@@ -24,7 +36,7 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
   const [result, setResult] = useState<BoardResult>();
   const [showFilters, setShowFilters] = useState(false);
   const filterButton = useRef<HTMLButtonElement>(null);
-  const filterCount = [query.location, query.category, query.status].filter(Boolean).length;
+  const filterCount = [query.location, query.campusPlaceId, query.category, query.status].filter(Boolean).length;
   const current = result?.query === query ? result : undefined;
   const data = current && "data" in current ? current.data : undefined;
   const error = current && "error" in current ? current.error : undefined;
@@ -115,7 +127,7 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
                   <label htmlFor="board-location" className="text-sm font-medium">地点</label>
                   <select id="board-location" name="location" className="campus-control w-full" value={draft.location ?? ""}
                     onChange={(event) => setDraft({
-                      ...draft, location: CAMPUS_LOCATIONS.find((location) => location === event.target.value),
+                      ...draft, campusPlaceId: undefined, location: CAMPUS_LOCATIONS.find((location) => location === event.target.value),
                     })}>
                     <option value="">全部地点</option>
                     {CAMPUS_LOCATIONS.map((location) => <option key={location}>{location}</option>)}
@@ -162,17 +174,39 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
             {data ? `共 ${data.total} 条记录` : current ? "" : "正在加载物品…"}
           </p>
         </div>
-        <div className="board-segments mb-3 sm:mb-5 sm:max-w-sm" role="group" aria-label="发布类型">
-          {boardTypes.map(({ type, label }) => (
-            <button
-              type="button"
-              key={label}
-              aria-pressed={query.type === type}
-              onClick={() => { if (query.type !== type) runSearch({ ...query, type }); }}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <div className="board-segments w-full sm:max-w-sm" role="group" aria-label="发布类型">
+            {boardTypes.map(({ type, label }) => (
+              <button
+                type="button"
+                key={label}
+                aria-pressed={query.type === type}
+                onClick={() => { if (query.type !== type) runSearch({ ...query, type }); }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="landmark-strip mb-4" role="group" aria-label="莆田学院热门地标快筛">
+          {hotLandmarks.map(({ id, label }) => {
+            const active = query.campusPlaceId === id && (id !== undefined || !query.location);
+            return (
+              <button
+                key={label}
+                type="button"
+                className="landmark-chip"
+                aria-pressed={active}
+                onClick={() => {
+                  const next: ItemsQuery = { ...query, campusPlaceId: id, location: undefined };
+                  setDraft({ ...draft, campusPlaceId: id, location: undefined });
+                  runSearch(next);
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
         <div aria-busy={!current}>
           {error && (

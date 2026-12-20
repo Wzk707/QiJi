@@ -10,6 +10,7 @@ interface SeedPost {
   color: string;
   tags: string[];
   description: string;
+  imageUrl?: string;
   hoursAgo: number;
   status?: ItemStatus;
   matchedAfterHours?: number;
@@ -23,13 +24,13 @@ const posts: SeedPost[] = [
   { id: "lost-umbrella", type: "lost", title: "遗失黑色自动折叠伞", category: "生活用品", location: "图书馆", campusPlaceId: "library", color: "黑色", tags: ["折叠伞", "自动开合"], description: "昨天在一楼阅览区自习，离开时忘记拿伞。", hoursAgo: 21, matchedAfterHours: 6 },
   { id: "found-earbuds", type: "found", title: "白色无线蓝牙耳机", category: "电子数码", location: "食堂", campusPlaceId: "weizhuang-dining", color: "白色", tags: ["无线耳机", "充电盒"], description: "二号食堂靠窗桌上拾到一只耳机盒，盒里有耳机。", hoursAgo: 8, matchedAfterHours: 1, secretHint: "充电盒底部有蓝色圆点", privatePlace: "二楼靠窗第三张餐桌", privateTime: "午饭高峰后1点左右" },
   { id: "lost-earbuds", type: "lost", title: "寻找白色蓝牙耳机", category: "电子数码", location: "食堂", campusPlaceId: "weizhuang-dining", color: "白色", tags: ["无线耳机", "充电盒"], description: "午饭后发现一起带出来的耳机和充电盒都不见了。", hoursAgo: 9, matchedAfterHours: 2 },
-  { id: "found-card", type: "found", title: "深蓝色校园卡套", category: "证件卡包", location: "教学楼", campusPlaceId: "hongwen", color: "蓝色", tags: ["校园卡套", "挂绳"], description: "教学楼二楼走廊拾到，卡套带挂绳。", hoursAgo: 27, secretHint: "夹层里有猫咪贴纸", privatePlace: "204教室门口饮水机旁", privateTime: "上午第二节下课后" },
+  { id: "found-card", type: "found", title: "深蓝色校园卡套", category: "证件卡包", location: "教学楼", campusPlaceId: "hongwen", color: "蓝色", tags: ["校园卡套", "挂绳"], description: "教学楼二楼走廊拾到，卡套带挂绳。", imageUrl: "/images/demo/found-card.webp", hoursAgo: 27, secretHint: "夹层里有猫咪贴纸", privatePlace: "204教室门口饮水机旁", privateTime: "上午第二节下课后" },
   { id: "lost-card", type: "lost", title: "遗失蓝色校园卡套", category: "证件卡包", location: "教学楼", campusPlaceId: "hongwen", color: "蓝色", tags: ["校园卡套", "挂绳"], description: "下课离开教室时漏拿卡套，可能落在二楼。", hoursAgo: 30 },
-  { id: "found-bottle", type: "found", title: "绿色保温杯", category: "生活用品", location: "操场", campusPlaceId: "central-field", color: "绿色", tags: ["保温杯", "杯套"], description: "跑道入口附近的台阶上放着一个绿色杯子。", hoursAgo: 40, status: "resolved", matchedAfterHours: 5, secretHint: "杯套里面缝了白色小花", privatePlace: "主席台西侧看台台阶", privateTime: "傍晚体测结束后" },
+  { id: "found-bottle", type: "found", title: "绿色保温杯", category: "生活用品", location: "操场", campusPlaceId: "central-field", color: "绿色", tags: ["保温杯", "杯套"], description: "跑道入口附近的台阶上放着一个绿色杯子。", imageUrl: "/images/demo/found-bottle.webp", hoursAgo: 40, status: "resolved", matchedAfterHours: 5, secretHint: "杯套里面缝了白色小花", privatePlace: "主席台西侧看台台阶", privateTime: "傍晚体测结束后" },
   { id: "lost-bottle", type: "lost", title: "寻找绿色保温杯", category: "生活用品", location: "操场", campusPlaceId: "central-field", color: "绿色", tags: ["保温杯", "杯套"], description: "跑步前把水杯放在了入口台阶，已经取回。", hoursAgo: 41, status: "resolved", matchedAfterHours: 6 },
   { id: "found-notebook", type: "found", title: "紫色活页笔记本", category: "书籍文具", location: "图书馆", campusPlaceId: "library", color: "紫色", tags: ["笔记本", "活页"], description: "在三楼靠窗座位找到一本空白活页本。", hoursAgo: 14, secretHint: "封底内侧印着一只小鲸鱼", privatePlace: "三楼东区第6排插座旁", privateTime: "下午4点半自习换座时" },
   { id: "lost-notebook", type: "lost", title: "遗失紫色活页笔记本", category: "书籍文具", location: "图书馆", campusPlaceId: "library", color: "紫色", tags: ["笔记本", "活页"], description: "自习结束前把活页本留在三楼窗边。", hoursAgo: 20 },
-  { id: "found-cap", type: "found", title: "米白色棒球帽", category: "衣物饰品", location: "操场", campusPlaceId: "central-field", color: "白色", tags: ["棒球帽", "遮阳"], description: "操场外看台发现一顶米白色帽子。", hoursAgo: 11, secretHint: "帽檐内侧有黄色月亮刺绣", privatePlace: "篮球场南侧第三排长凳", privateTime: "傍晚打完球后6点左右" },
+  { id: "found-cap", type: "found", title: "米白色棒球帽", category: "衣物饰品", location: "操场", campusPlaceId: "central-field", color: "白色", tags: ["棒球帽", "遮阳"], description: "操场外看台发现一顶米白色帽子。", imageUrl: "/images/demo/found-cap.webp", hoursAgo: 11, secretHint: "帽檐内侧有黄色月亮刺绣", privatePlace: "篮球场南侧第三排长凳", privateTime: "傍晚打完球后6点左右" },
   { id: "lost-cap", type: "lost", title: "寻找米白色棒球帽", category: "衣物饰品", location: "操场", campusPlaceId: "central-field", color: "白色", tags: ["棒球帽", "遮阳"], description: "结束球类活动后找不到带来的帽子，可能遗漏在看台。", hoursAgo: 13 },
   { id: "found-keys", type: "found", title: "银色钥匙串", category: "其他", location: "宿舍区", campusPlaceId: "linlu-dorm", color: "银色", tags: ["钥匙", "挂件"], description: "宿舍区快递架附近捡到一串钥匙。", hoursAgo: 52, secretHint: "钥匙圈上挂着紫色小恐龙", privatePlace: "菜鸟驿站3号货架下方", privateTime: "中午取完快递12点半" },
   { id: "lost-keys", type: "lost", title: "遗失一串银色钥匙", category: "其他", location: "宿舍区", campusPlaceId: "linlu-dorm", color: "银色", tags: ["钥匙", "挂件"], description: "取快递回宿舍才发现钥匙串不见了。", hoursAgo: 53 },
@@ -59,6 +60,7 @@ export function seedItems(now = Date.now()): StoredItem[] {
         color: post.color,
         tags: [...post.tags],
         description: post.description,
+        imageUrl: post.imageUrl,
         status: post.status ?? "open",
         isDemo: true,
         canVerify: post.type === "found" && Boolean(post.secretHint && (post.privatePlace || post.privateTime)),
