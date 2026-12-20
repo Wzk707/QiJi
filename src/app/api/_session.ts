@@ -4,6 +4,11 @@ import { ApiError } from "./_http";
 
 export const DEMO_SESSION = "campus_demo";
 
+export function hasAdminCredential(request: Request) {
+  const token = process.env.CAMPUS_RESET_TOKEN;
+  return Boolean(token && request.headers.get("x-campus-reset-token") === token);
+}
+
 export async function demoSession() {
   const cookie = (await cookies()).get(DEMO_SESSION)?.value;
   return cookie && /^[0-9a-f]{64}$/.test(cookie) ? cookie : undefined;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, rmdir } from "node:fs/promises";
+import { mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -271,6 +271,60 @@ try {
     id: fastId, message: "就这些，开始找", draft: partial.draft,
   })).task.id, fastId);
   assert.equal(JSON.parse(await readFile(dataFile, "utf8")).agentTasks.length, 2);
+
+  const photoTaskId = "1234567890abcdef0000000000000000";
+  const emptyDraft = { details: {}, asked: [] };
+  const imageBase64 = `data:image/png;base64,${png}`;
+  const photoOnly = await post("/api/agent", { id: photoTaskId, draft: emptyDraft, imageBase64 });
+  assert.equal(photoOnly.draft.pending, "item");
+  assert.equal(photoOnly.task, undefined);
+  assert.doesNotMatch(JSON.stringify(photoOnly), /base64/);
+  const photoAndText = await post("/api/agent", {
+    id: photoTaskId, draft: photoOnly.draft, message: "我昨天在图书馆丢了黑伞", imageBase64,
+  });
+  assert.equal(photoAndText.draft.details.item, "伞");
+  assert.equal(photoAndText.draft.details.place, "图书馆");
+  await api("/api/agent", { method: "POST", body: { id: photoTaskId, draft: emptyDraft }, status: 400 });
+  await api("/api/agent", { method: "POST", body: { id: photoTaskId, draft: emptyDraft, imageBase64: "https://example.com/cup.jpg" }, status: 400 });
+
+  const removeItem = (id, headers, status = 200) => api("/api/items/" + id, { method: "DELETE", headers, status });
+  await removeItem(recheck.id, { Cookie: "" }, 401);
+  await removeItem(recheck.id, {}, 403);
+  await removeItem(recheck.id, { ...finder, Cookie: otherCookie }, 403);
+  await removeItem(recheck.id, { "x-demo-role": "admin" }, 403);
+  assert.deepEqual(await removeItem(recheck.id, finder), { deleted: true, itemId: recheck.id });
+  await api("/api/items/" + recheck.id, { status: 404 });
+  await api("/api/claims?itemId=" + recheck.id, { status: 404 });
+  const afterDelete = JSON.parse(await readFile(dataFile, "utf8"));
+  assert.ok(afterDelete.claims.every(claim => claim.itemId !== recheck.id));
+  assert.ok(afterDelete.claimNotices.every(notice => notice.itemId !== recheck.id));
+  assert.equal((await api("/api/me", { headers: finder })).points, 10);
+  await removeItem(item.id, finder, 409);
+  await removeItem(item.id, admin.headers, 409);
+  await removeItem(newFound.id, { ...admin.headers, Cookie: otherCookie });
+  assert.equal((await api(taskPath)).updates.length, 0);
+
+  // Higher cosine on the first candidate must still yield to the higher combined display score.
+  const sortSource = "sort-source";
+  const sortVector = "sort-vector";
+  const sortTotal = "sort-total";
+  const sortData = JSON.parse(await readFile(dataFile, "utf8"));
+  const embedding = value => [value, Math.sqrt(1 - value ** 2), ...Array(766).fill(0)];
+  for (const [id, type, category, location, raw] of [
+    [sortSource, "lost", "其他", "宿舍区", 1],
+    [sortVector, "found", "证件卡包", "食堂", 0.30],
+    [sortTotal, "found", "其他", "宿舍区", 0.15],
+  ]) {
+    sortData.items.push({
+      item: { ...item, id, title: "Qxz Fixture", description: "", tags: [], color: "", type, category, location, status: "open" },
+      hasReportedTime: false,
+      embedding: embedding(raw),
+    });
+  }
+  await writeFile(dataFile, JSON.stringify(sortData), "utf8");
+  const sorted = await post(matchPath, { itemId: sortSource });
+  assert.deepEqual(sorted.matches.map(({ item, score }) => [item.id, score]), [[sortTotal, 85], [sortVector, 63]]);
+  assert.ok(sorted.matches[0].vector < sorted.matches[1].vector);
 
   await api("/api/admin/reset", admin);
   await api(taskPath, { status: 404 });

@@ -16,6 +16,27 @@ export interface StoredAgentTask {
   updates: StoredMatch[];
 }
 
+export interface AgentPhotoDraft {
+  id: string;
+  embedding: number[];
+  expiresAt: number;
+}
+
+function recentPhotoDrafts(photos: AgentPhotoDraft[] | undefined, exceptId?: string) {
+  const now = Date.now();
+  return (photos ?? []).filter(photo => photo.id !== exceptId && photo.expiresAt > now);
+}
+
+export async function saveAgentPhoto(id: string, image: string) {
+  const embedding = await embed({ image });
+  await updateDatabase(database => {
+    if (database.agentTasks?.some(task => task.id === id)) return;
+    const photos = recentPhotoDrafts(database.agentPhotoDrafts, id);
+    if (embedding) photos.push({ id, embedding, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+    database.agentPhotoDrafts = photos;
+  });
+}
+
 function compact({ item, ...match }: DiscoveryMatch): StoredMatch {
   return { itemId: item.id, ...match };
 }
@@ -39,19 +60,24 @@ export async function getAgentTask(id: string) {
 }
 
 export async function createAgentTask(id: string, details: AgentDetails) {
-  const existing = await getAgentTask(id);
-  if (existing) return existing;
+  const snapshot = await readDatabase();
+  const existing = snapshot.agentTasks?.find(task => task.id === id);
+  if (existing) return taskView(existing, snapshot.items);
   const clues = agentClues(details);
-  const embedding = await embed({ description: clues.text });
+  const photo = recentPhotoDrafts(snapshot.agentPhotoDrafts).find(draft => draft.id === id);
+  const textEmbedding = photo ? undefined : await embed({ description: clues.text });
   return updateDatabase(database => {
     const tasks = (database.agentTasks ??= []);
     const previous = tasks.find(task => task.id === id);
     if (previous) return taskView(previous, database.items);
+    const savedPhoto = recentPhotoDrafts(database.agentPhotoDrafts).find(draft => draft.id === id);
+    const embedding = savedPhoto?.embedding ?? textEmbedding;
     const { matches } = matchFoundRecords(clues, database.items, embedding);
     const task: StoredAgentTask = {
       id, details, clues, embedding, initial: matches.filter(match => match.score >= 55).map(compact), updates: [],
     };
     tasks.push(task);
+    if (database.agentPhotoDrafts) database.agentPhotoDrafts = recentPhotoDrafts(database.agentPhotoDrafts, id);
     return taskView(task, database.items);
   });
 }

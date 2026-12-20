@@ -98,7 +98,8 @@ function rank(clues: Clues, candidates: StoredItem[], query?: number[]): MatchRe
     const tag = tagCandidates[0];
     matches.push((!tag || (vector && vector.score >= tag.score) ? byVector.shift() : tagCandidates.shift())!);
   }
-  return { matches, usedMock: !matches.some(match => match.method === "embedding") };
+  // Keep recall and Top 5 selection unchanged, then order the displayed cards by their combined score.
+  return { matches: matches.sort((a, b) => b.score - a.score), usedMock: !matches.some(match => match.method === "embedding") };
 }
 
 export function matchFoundRecords(clues: Clues, records: StoredItem[], embedding?: number[]) {

@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import type { Claim, ResetDemoResult, StoredItem } from "@/types/api";
 import { seedItems } from "./seed";
 import { privateVerification } from "./verification";
-import type { StoredAgentTask } from "@/lib/ai/agent-tasks";
+import type { AgentPhotoDraft, StoredAgentTask } from "@/lib/ai/agent-tasks";
 import type { ClaimQuestion } from "@/lib/ai/claim-verification";
 import type { ClaimNotice } from "@/types/claim";
 
@@ -27,6 +27,7 @@ export interface Database {
   items: StoredItem[];
   claims: StoredClaim[];
   agentTasks?: StoredAgentTask[];
+  agentPhotoDrafts?: AgentPhotoDraft[];
   claimNotices?: Array<ClaimNotice & { recipient: string }>;
 }
 

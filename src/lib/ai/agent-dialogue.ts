@@ -39,16 +39,18 @@ function localDetails(message: string): AgentDetails {
   };
 }
 
-async function modelDetails(message: string, draft: AgentDraft, local: AgentDetails): Promise<AgentDetails> {
+async function modelDetails(message: string, draft: AgentDraft, local: AgentDetails, image?: string): Promise<AgentDetails> {
   let failure = false;
   const result = aiObject(await requestAiJson({
     instruction: [
       "你是莆田学院失物助手。从最新一句提取用户实际提供的信息，结合当前追问理解短回答。",
       "返回字段 item（物品名，如伞）、features（颜色和特征）、place（用户原话中的地点）、time（保留昨天等原话）、category。",
       "没有新增信息的字段省略。不要猜测地点、时间、特征或联系方式。用户只说开始找时返回空对象。",
+      ...(image ? ["从照片中识别主要物品，另外返回 color（如黑色）和可辨认的 features。地点和时间只从用户文字提取，不从照片推断。看不清或有多个主体时省略物品名。"] : []),
       "category 必须从此列表选一项：" + ITEM_CATEGORIES.join("、"),
     ].join("\n"),
     text: JSON.stringify({ message, previous: draft.details, pending: draft.pending }),
+    image,
     onFailure(reason) {
       failure = true;
       console.warn("[agent] 智谱抽取失败，使用固定追问", reason);
@@ -57,6 +59,7 @@ async function modelDetails(message: string, draft: AgentDraft, local: AgentDeta
   const extracted: AgentDetails = {
     item: aiText(result?.item, 90) || undefined,
     features: aiText(result?.features, 180) || undefined,
+    color: image ? aiText(result?.color, 30) || undefined : undefined,
     place: aiText(result?.place, 120) || undefined,
     time: aiText(result?.time, 80) || undefined,
     category: ITEM_CATEGORIES.find(category => category === result?.category),
@@ -65,28 +68,36 @@ async function modelDetails(message: string, draft: AgentDraft, local: AgentDeta
     console.warn("[agent] 智谱未抽取到有效字段，使用固定追问");
   }
   // Campus labels and relative time come from the user's words whenever recognized.
+  const feature = extracted.features && /^[黑白红蓝绿灰黄紫粉橙银]$/u.test(extracted.features)
+    ? extracted.features + "色" : extracted.features ?? local.features;
+  const color = extracted.color && /^[黑白红蓝绿灰黄紫粉橙银]$/u.test(extracted.color)
+    ? extracted.color + "色" : extracted.color;
   return {
     item: local.item === "伞" ? local.item : extracted.item ?? local.item,
-    features: extracted.features && /^[黑白红蓝绿灰黄紫粉橙银]$/u.test(extracted.features)
-      ? extracted.features + "色" : extracted.features ?? local.features,
-    place: local.place ?? extracted.place,
-    time: local.time ?? extracted.time,
+    features: color && !feature?.includes(color) ? [color, feature].filter(Boolean).join("、") : feature,
+    color,
+    place: local.place ?? (message ? extracted.place : undefined),
+    time: local.time ?? (message ? extracted.time : undefined),
     category: local.category ?? extracted.category,
   };
 }
 
-export async function advanceDialogue(draft: AgentDraft, message: string) {
+export async function advanceDialogue(draft: AgentDraft, message: string, image?: string) {
   const startNow = start.test(message);
   const isOnlyCommand = startNow && !message.replace(/就这些|只有这些|开始找|先帮我找|直接找|确认创建|先找吧|开始匹配|[吧了请就，。！？、\s]/gu, "");
   const skipped = skip.test(message);
   const details = { ...draft.details };
-  if (!isOnlyCommand && !skipped) {
-    const local = localDetails(message);
-    const extracted = await modelDetails(message, draft, local);
-    if (draft.pending === "features" && !startNow) extracted.features = message.slice(0, 150);
-    if (draft.pending === "item" && !extracted.item) extracted.item = message.slice(0, 90);
-    if (draft.pending === "place" && !extracted.place) extracted.place = message.slice(0, 120);
-    if (draft.pending === "time" && !extracted.time) extracted.time = message.slice(0, 80);
+  if (image || (!isOnlyCommand && !skipped)) {
+    const description = isOnlyCommand || skipped ? "" : message;
+    const local = localDetails(description);
+    const extracted = await modelDetails(description, draft, local, image);
+    if (draft.pending === "features" && description && !startNow) {
+      extracted.features = image && extracted.features
+        ? (description + "、" + extracted.features).slice(0, 220) : description.slice(0, 150);
+    }
+    if (draft.pending === "item" && !extracted.item) extracted.item = description.slice(0, 90);
+    if (!image && draft.pending === "place" && !extracted.place) extracted.place = description.slice(0, 120);
+    if (!image && draft.pending === "time" && !extracted.time) extracted.time = description.slice(0, 80);
     for (const field of AGENT_FIELDS) {
       const value = extracted[field];
       if (!value) continue;
@@ -97,6 +108,7 @@ export async function advanceDialogue(draft: AgentDraft, message: string) {
         ? (previous + "、" + value).slice(0, 220) : value;
     }
     details.category = itemKind(details.item ?? "")?.kind.category ?? draft.details.category ?? extracted.category;
+    if (extracted.color) details.color = extracted.color;
   }
 
   const nextField = AGENT_FIELDS.find(field =>
