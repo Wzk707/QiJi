@@ -167,6 +167,10 @@ try {
     assert.equal(result.usedMock, true);
     assert.equal(result.matches[0].item.id, `demo-${expectedOrder}-umbrella`);
     assert.ok(result.matches.length <= 5);
+    for (let i = 1; i < result.matches.length; i++) {
+      assert.ok(result.matches[i - 1].score >= result.matches[i].score,
+        `match scores must be descending: ${result.matches.map(m => m.score).join(",")}`);
+    }
     for (const { item: matchedItem, score, reason } of result.matches) {
       assertPublic(matchedItem);
       assert.equal(matchedItem.type, expectedOrder);
@@ -236,6 +240,17 @@ try {
   assert.deepEqual((await api("/api/items?" + campusSearch)).items.map(({ id }) => id), [mappedItem.id]);
   await api("/api/items", { method: "POST", body: { ...mapped, location: "操场" }, status: 400 });
   await api("/api/items", { method: "POST", body: { ...mapped, campusPlaceId: "unknown" }, status: 400 });
+  // Landmark quick filter: exact hit, all results carry the place, illegal id is a 400.
+  const { item: hongwenItem } = await api("/api/items", { method: "POST", status: 201, body: {
+    ...fixture, title: "弘文楼地标自测笔袋", location: "教学楼", campusPlaceId: "hongwen",
+  } });
+  const hongwenHits = await api("/api/items?campusPlaceId=hongwen&q=" + encodeURIComponent("弘文楼地标自测"));
+  assert.deepEqual(hongwenHits.items.map(({ id }) => id), [hongwenItem.id]);
+  const eastHits = await api("/api/items?campusPlaceId=east-dining");
+  assert.ok(eastHits.items.some(({ id }) => id === mappedItem.id));
+  assert.ok(eastHits.items.every(({ campusPlaceId }) => campusPlaceId === "east-dining"));
+  await api("/api/items?campusPlaceId=unknown-place", { status: 400 });
+  await api("/api/items?campusPlaceId=", { status: 200 });
 
   const taskId = "1234567890abcdef1234567890abcdef";
   const agentTurn = (message, draft) => post("/api/agent", { id: taskId, message, draft });
@@ -286,6 +301,15 @@ try {
   assert.equal(photoAndText.draft.details.place, "图书馆");
   await api("/api/agent", { method: "POST", body: { id: photoTaskId, draft: emptyDraft }, status: 400 });
   await api("/api/agent", { method: "POST", body: { id: photoTaskId, draft: emptyDraft, imageBase64: "https://example.com/cup.jpg" }, status: 400 });
+  // Invalid image payloads must be rejected with 400, never silently accepted.
+  for (const badImage of [
+    "data:image/png;base64,!!!not-base64!!!",
+    "data:image/png;base64,aGVsbG8=",
+    `data:image/jpeg;base64,${png}`,
+    "data:text/plain;base64,aGVsbG8=",
+  ]) {
+    await api("/api/agent", { method: "POST", body: { id: photoTaskId, draft: emptyDraft, imageBase64: badImage }, status: 400 });
+  }
 
   const removeItem = (id, headers, status = 200) => api("/api/items/" + id, { method: "DELETE", headers, status });
   await removeItem(recheck.id, { Cookie: "" }, 401);
@@ -303,6 +327,14 @@ try {
   await removeItem(item.id, admin.headers, 409);
   await removeItem(newFound.id, { ...admin.headers, Cookie: otherCookie });
   assert.equal((await api(taskPath)).updates.length, 0);
+  const afterAgentCleanup = JSON.parse(await readFile(dataFile, "utf8"));
+  assert.ok(afterAgentCleanup.agentTasks.every(task =>
+    [...(task.initial ?? []), ...(task.updates ?? [])]
+      .every(match => match.itemId !== newFound.id && match.item?.id !== newFound.id)));
+  assert.ok(afterAgentCleanup.claims.every(claim => claim.itemId !== newFound.id));
+  assert.ok(afterAgentCleanup.claimNotices.every(notice => notice.itemId !== newFound.id));
+  await removeItem(newFound.id, { ...admin.headers, Cookie: otherCookie }, 404);
+  await removeItem("missing-item-id", finder, 404);
 
   // Higher cosine on the first candidate must still yield to the higher combined display score.
   const sortSource = "sort-source";
