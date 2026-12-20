@@ -241,8 +241,14 @@ async function modelTurn(
     time: safeAgentField(aiText(result?.time, 80)),
     category: ITEM_CATEGORIES.find(category => category === result?.category),
   };
-  const feature = extracted.features && /^[黑白红蓝绿灰黄紫粉橙银]$/u.test(extracted.features)
-    ? extracted.features + "色" : extracted.features ?? local.features;
+  const rawFeature = extracted.features && /^[黑白红蓝绿灰黄紫粉橙银]$/u.test(extracted.features)
+    ? extracted.features + "色" : extracted.features;
+  const feature = rawFeature && local.features
+    ? [
+        rawFeature,
+        ...local.features.split("、").filter(part => part && !rawFeature.includes(part)),
+      ].join("、")
+    : rawFeature ?? local.features;
   const color = extracted.color && /^[黑白红蓝绿灰黄紫粉橙银]$/u.test(extracted.color)
     ? extracted.color + "色" : extracted.color;
   return {
