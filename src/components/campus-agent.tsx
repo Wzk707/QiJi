@@ -40,6 +40,11 @@ const startersByIntent: Record<PostType, readonly string[]> = {
     "在渭庄食堂捡到白色蓝牙耳机，查一下有没有人丢失",
   ],
 };
+const quickRepliesByField: Partial<Record<(typeof AGENT_FIELDS)[number], readonly string[]>> = {
+  place: ["李文正图书馆", "渭庄食堂", "弘文楼", "渭庄大操场", "东区食堂", "记不清地点"],
+  time: ["今天", "昨天", "前天", "记不清时间"],
+  features: ["没有明显特征，直接找"],
+};
 let memoryHistory: string | undefined;
 
 function subscribe(update: () => void) {
@@ -256,6 +261,9 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
 
   const publishHref = details.item ? buildPublishHref(details, intent) : undefined;
   const hasHistory = history.conversations.some(item => item.started) || Boolean(conversation?.turns.length);
+  const quickReplies = !conversation?.started && !waiting && conversation?.draft.pending
+    ? quickRepliesByField[conversation.draft.pending]
+    : undefined;
 
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width agent-page">
@@ -487,6 +495,20 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
                 <span className="min-w-0 flex-1 truncate text-xs font-medium text-campus-ink">{photo.name}</span>
                 <button type="button" className="text-xs font-semibold text-campus-muted hover:text-red-700"
                   onClick={() => { setPhoto(undefined); if (fileInput.current) fileInput.current.value = ""; }}>移除</button>
+              </div>
+            )}
+            {quickReplies && (
+              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto" aria-label="快捷回复">
+                {quickReplies.map(option => (
+                  <button
+                    key={option}
+                    type="button"
+                    className="agent-mini-btn shrink-0"
+                    onClick={() => void send(option)}
+                  >
+                    {option}
+                  </button>
+                ))}
               </div>
             )}
             <div className="agent-input-row">

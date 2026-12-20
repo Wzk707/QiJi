@@ -1,5 +1,6 @@
-import { advanceDialogue } from "@/lib/ai/agent-dialogue";
+import { advanceDialogue, buildPublicCampusContext } from "@/lib/ai/agent-dialogue";
 import { createAgentTask, getAgentTask, saveAgentPhoto, updateAgentTask } from "@/lib/ai/agent-tasks";
+import { readDatabase } from "@/lib/db/store";
 import { AGENT_FIELDS, type AgentDraft, type AgentHistoryEntry, type AgentTurnResult } from "@/types/agent";
 import { ITEM_CATEGORIES, POST_TYPES } from "@/types/api";
 import { ApiError, json } from "../_http";
@@ -62,9 +63,10 @@ export function POST(request: Request) {
     const image = photo ? imageDataUrl(photo) : undefined;
     const draft = readDraft(input.draft);
     const history = readHistory(input.history);
-    const existingTask = await getAgentTask(id);
+    const [existingTask, database] = await Promise.all([getAgentTask(id), readDatabase()]);
+    const campus = buildPublicCampusContext(database.items.map(entry => entry.item));
     const [turn, photoEmbedding] = await Promise.all([
-      advanceDialogue(draft, message, image, history, Boolean(existingTask)),
+      advanceDialogue(draft, message, image, history, Boolean(existingTask), campus),
       image ? saveAgentPhoto(id, image) : Promise.resolve(undefined),
     ]);
     if (!turn.ready) {
