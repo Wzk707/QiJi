@@ -32,12 +32,12 @@ const posts: SeedPost[] = [
   { id: "lost-notebook", type: "lost", title: "遗失紫色活页笔记本", category: "书籍文具", location: "图书馆", campusPlaceId: "library", color: "紫色", tags: ["笔记本", "活页"], description: "自习结束前把活页本留在三楼窗边。", hoursAgo: 20 },
   { id: "found-cap", type: "found", title: "米白色棒球帽", category: "衣物饰品", location: "操场", campusPlaceId: "central-field", color: "白色", tags: ["棒球帽", "遮阳"], description: "操场外看台发现一顶米白色帽子。", imageUrl: "/images/demo/found-cap.webp", hoursAgo: 11, secretHint: "帽檐内侧有黄色月亮刺绣", privatePlace: "篮球场南侧第三排长凳", privateTime: "傍晚打完球后6点左右" },
   { id: "lost-cap", type: "lost", title: "寻找米白色棒球帽", category: "衣物饰品", location: "操场", campusPlaceId: "central-field", color: "白色", tags: ["棒球帽", "遮阳"], description: "结束球类活动后找不到带来的帽子，可能遗漏在看台。", hoursAgo: 13 },
-  { id: "found-keys", type: "found", title: "银色钥匙串", category: "其他", location: "宿舍区", campusPlaceId: "linlu-dorm", color: "银色", tags: ["钥匙", "挂件"], description: "宿舍区快递架附近捡到一串钥匙。", hoursAgo: 52, secretHint: "钥匙圈上挂着紫色小恐龙", privatePlace: "菜鸟驿站3号货架下方", privateTime: "中午取完快递12点半" },
-  { id: "lost-keys", type: "lost", title: "遗失一串银色钥匙", category: "其他", location: "宿舍区", campusPlaceId: "linlu-dorm", color: "银色", tags: ["钥匙", "挂件"], description: "取快递回宿舍才发现钥匙串不见了。", hoursAgo: 53 },
+  { id: "found-keys", type: "found", title: "银色钥匙串", category: "其他", location: "宿舍区", campusPlaceId: "east-dorm-west", color: "银色", tags: ["钥匙", "挂件"], description: "宿舍区快递架附近捡到一串钥匙。", hoursAgo: 52, secretHint: "钥匙圈上挂着紫色小恐龙", privatePlace: "菜鸟驿站3号货架下方", privateTime: "中午取完快递12点半" },
+  { id: "lost-keys", type: "lost", title: "遗失一串银色钥匙", category: "其他", location: "宿舍区", campusPlaceId: "east-dorm-west", color: "银色", tags: ["钥匙", "挂件"], description: "取快递回宿舍才发现钥匙串不见了。", hoursAgo: 53 },
   { id: "found-drive", type: "found", title: "黑色金属 U 盘", category: "电子数码", location: "教学楼", campusPlaceId: "engineering", color: "黑色", tags: ["U盘", "金属外壳"], description: "公共机房靠门一侧发现一个 U 盘，未查看文件。", hoursAgo: 106, status: "resolved", matchedAfterHours: 12, secretHint: "金属壳内侧有白色字母K", privatePlace: "302机房前排第2台主机旁", privateTime: "实验课下课前" },
-  { id: "lost-scarf", type: "lost", title: "寻找灰色围巾", category: "衣物饰品", location: "宿舍区", campusPlaceId: "weizhuang-dorm", color: "灰色", tags: ["围巾", "针织"], description: "从宿舍区外的长椅经过后发现围巾不见了。", hoursAgo: 32 },
+  { id: "lost-scarf", type: "lost", title: "寻找灰色围巾", category: "衣物饰品", location: "宿舍区", campusPlaceId: "east-dorm-middle", color: "灰色", tags: ["围巾", "针织"], description: "从宿舍区外的长椅经过后发现围巾不见了。", hoursAgo: 32 },
   { id: "found-glasses", type: "found", title: "透明框眼镜", category: "衣物饰品", location: "其他", campusPlaceId: "service-center", color: "透明", tags: ["眼镜", "透明框"], description: "校园服务中心外的长椅上捡到一副眼镜。", hoursAgo: 6, secretHint: "左侧镜腿内侧有橙色横线", privatePlace: "服务台西侧宣传栏下长椅", privateTime: "上午10点办事大厅外" },
-  { id: "lost-pencilcase", type: "lost", title: "寻找橙色笔袋", category: "书籍文具", location: "教学楼", campusPlaceId: "hongwen", color: "橙色", tags: ["笔袋", "拉链"], description: "在阶梯教室听讲结束后找不到橙色笔袋。", hoursAgo: 15 },
+  { id: "lost-pencilcase", type: "lost", title: "寻找橙色笔袋", category: "书籍文具", location: "教学楼", campusPlaceId: "east-environment", color: "橙色", tags: ["笔袋", "拉链"], description: "在阶梯教室听讲结束后找不到橙色笔袋。", hoursAgo: 15 },
 ];
 
 export function seedItems(now = Date.now()): StoredItem[] {
