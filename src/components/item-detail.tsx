@@ -211,6 +211,27 @@ export function ItemDetail({ id }: { id: string }) {
               ? <ClaimFlow item={item} onStatus={updateStatus} />
               : <Link className="campus-button campus-button--secondary mt-4" href="/me">在我的发布查看认领进度</Link>
           )}
+          {item.type === "lost" && item.status !== "resolved" && (
+            <section className="campus-panel mt-5 flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+              <div>
+                <h2 className="text-lg font-bold">我捡到了类似物品？</h2>
+                <p className="mt-0.5 text-sm text-campus-muted">一键带入该物品地点与类别发布招领，系统将立即匹配通知失主。</p>
+              </div>
+              <Link
+                className="campus-button"
+                href={{
+                  pathname: "/publish",
+                  query: {
+                    type: "found",
+                    ...(item.campusPlaceId ? { place: item.campusPlaceId } : {}),
+                    category: item.category,
+                  },
+                }}
+              >
+                发布招领并匹配 →
+              </Link>
+            </section>
+          )}
           <RelatedItems source={item} key={`${item.id}-${item.status === "resolved"}`} />
         </>
       )}

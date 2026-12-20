@@ -1,3 +1,4 @@
+import { CampusZoneMap } from "@/components/campus-zone-map";
 import { campusDashboard, type CampusDashboard } from "@/lib/campus-dashboard";
 
 export const metadata = { title: "数据看板 · 智寻校园" };
@@ -96,6 +97,8 @@ export default async function StatsPage() {
         <Ranking title="丢失高发地点排行" entries={data.locations} accent="brand" />
         <Ranking title="高频丢失物品排行" entries={data.objects} accent="ai" />
       </div>
+
+      <CampusZoneMap places={data.zonePlaces} />
     </main>
   );
 }

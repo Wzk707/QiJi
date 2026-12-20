@@ -11,14 +11,30 @@ import {
 import { CampusLocationFields } from "./campus-location-fields";
 import { useDemoRole } from "./demo-shell";
 
-export function PublishItem({ task = false, initialDescription = "" }: { task?: boolean; initialDescription?: string }) {
+interface PublishItemProps {
+  task?: boolean;
+  initialType?: PostType;
+  initialDescription?: string;
+  initialPlaceId?: CampusPlaceId;
+  initialLocation?: CampusLocation;
+  initialCategory?: ItemCategory;
+}
+
+export function PublishItem({
+  task = false,
+  initialType,
+  initialDescription = "",
+  initialPlaceId,
+  initialLocation,
+  initialCategory,
+}: PublishItemProps) {
   const router = useRouter();
   const role = useDemoRole();
-  const [type, setType] = useState<PostType>(!task && role === "finder" ? "found" : "lost");
-  const [location, setLocation] = useState<CampusLocation | "">("");
-  const [placeId, setPlaceId] = useState<CampusPlaceId>();
+  const [type, setType] = useState<PostType>(initialType ?? (!task && role === "finder" ? "found" : "lost"));
+  const [location, setLocation] = useState<CampusLocation | "">(initialLocation ?? "");
+  const [placeId, setPlaceId] = useState<CampusPlaceId | undefined>(initialPlaceId);
   const [title, setTitle] = useState("");
-  const [category, setCategory] = useState<ItemCategory | "">("");
+  const [category, setCategory] = useState<ItemCategory | "">(initialCategory ?? "");
   const [description, setDescription] = useState(initialDescription);
   const [color, setColor] = useState("");
   const [tags, setTags] = useState("");

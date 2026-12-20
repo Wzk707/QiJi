@@ -1,0 +1,69 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import type { ZonePlaceStat } from "@/lib/campus-dashboard";
+
+const zones = [
+  { id: "central" as const, label: "林庐 / 渭庄（中区）" },
+  { id: "east" as const, label: "东区校区" },
+];
+
+export function CampusZoneMap({ places }: { places: ZonePlaceStat[] }) {
+  const [zone, setZone] = useState<"central" | "east">("central");
+  const current = places
+    .filter((place) => place.zone === zone)
+    .sort((a, b) => b.count - a.count);
+  const max = Math.max(1, ...current.map((place) => place.count));
+  const zoneTotal = (id: "central" | "east") =>
+    places.filter((place) => place.zone === id).reduce((sum, place) => sum + place.count, 0);
+
+  return (
+    <section className="campus-panel p-5 sm:p-7" aria-labelledby="zone-map-heading">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="zone-map-heading" className="text-lg font-bold sm:text-xl">莆田学院双校区地标分布</h2>
+          <p className="mt-0.5 text-xs text-campus-muted">点击任意地标直达广场查看该区域物品</p>
+        </div>
+        <div className="zone-tabs" role="group" aria-label="切换校区">
+          {zones.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={zone === item.id}
+              onClick={() => setZone(item.id)}
+            >
+              {item.label}
+              <span className="ml-1.5 text-xs opacity-75">{zoneTotal(item.id)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <ul className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+        {current.map((place) => {
+          const heat = place.count === 0 ? "none" : place.count >= max * 0.7 ? "hot" : "warm";
+          return (
+            <li key={place.id}>
+              <Link
+                href={`/?campusPlaceId=${encodeURIComponent(place.id)}`}
+                className="zone-card"
+                data-heat={heat}
+              >
+                <span className="zone-card-label">{place.label}</span>
+                <div className="mt-2 flex items-baseline justify-between gap-2">
+                  <strong className="text-base font-extrabold tabular-nums">
+                    {place.count} <small className="text-xs font-semibold">条</small>
+                  </strong>
+                  {place.openCount > 0 && (
+                    <span className="text-[11px] font-semibold text-campus-brand">{place.openCount} 待处理</span>
+                  )}
+                </div>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
