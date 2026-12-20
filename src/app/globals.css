@@ -1141,7 +1141,7 @@ dialog.poster-dialog::backdrop {
 }
 
 .agent-log > li + li,
-.agent-exchange > p + .agent-row { margin-top: 0.8rem; }
+.agent-exchange > .agent-user + .agent-row { margin-top: 0.8rem; }
 
 .agent-row {
   display: flex;
@@ -1244,7 +1244,43 @@ dialog.poster-dialog::backdrop {
   background: #faf8fe;
 }
 .agent-composer > button { justify-self: start; }
-.agent-input-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
+.agent-input-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.45rem; align-items: stretch; }
+
+.agent-photo-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 2.95rem;
+  min-height: 2.95rem;
+  border-radius: 0.875rem;
+  border: 1px solid #d5c7f2;
+  background: white;
+  color: var(--color-campus-ai);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.agent-photo-btn:hover,
+.agent-photo-btn:focus-within {
+  border-color: var(--color-campus-ai);
+  background: var(--color-campus-ai-soft);
+}
+
+.agent-photo-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 0.85rem;
+  border: 1px solid #dcd1f6;
+  background: white;
+}
+
+.me-delete-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.6rem;
+}
 
 .agent-start {
   min-height: 2.5rem;

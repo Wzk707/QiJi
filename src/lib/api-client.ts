@@ -63,8 +63,11 @@ async function personal<T>(path: string, role: DemoRole, options?: RequestInit, 
 }
 
 export const campusApi = {
-  agentTurn(id: string, draft: AgentDraft, message: string) {
-    return request<AgentTurnResult>("/agent", { method: "POST", body: JSON.stringify({ id, draft, message }) });
+  agentTurn(id: string, draft: AgentDraft, message?: string, imageBase64?: string) {
+    return request<AgentTurnResult>("/agent", {
+      method: "POST",
+      body: JSON.stringify({ id, draft, message: message || undefined, imageBase64 }),
+    });
   },
   agentTask(id: string, signal?: AbortSignal) {
     return request<AgentTask>("/agent?task=" + encodeURIComponent(id), { signal });
@@ -77,6 +80,9 @@ export const campusApi = {
   },
   publish(input: CreateItemInput, role: DemoRole) {
     return personal<ItemResponse>("/items", role, { method: "POST", body: JSON.stringify(input) });
+  },
+  deleteItem(id: string, role: DemoRole) {
+    return personal<{ deleted: true; itemId: string }>(itemHref(id), role, { method: "DELETE" });
   },
   analyzeImage(input: AnalyzeImageInput) {
     return request<AnalyzeImageResult>("/ai/analyze-image", { method: "POST", body: JSON.stringify(input) });

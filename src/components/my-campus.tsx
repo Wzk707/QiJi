@@ -41,6 +41,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [busyId, setBusyId] = useState<string>();
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string>();
   const [refresh, setRefresh] = useState(0);
 
   const load = useCallback(() => {
@@ -76,6 +77,21 @@ function MyCampusView({ role }: { role: DemoRole }) {
     setActionError("");
     try {
       await campusApi.reviewClaim(claimId, action);
+      setRefresh((value) => value + 1);
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+    } finally {
+      setBusyId(undefined);
+    }
+  }
+
+  async function handleDelete(itemId: string) {
+    if (busyId) return;
+    setBusyId(itemId);
+    setActionError("");
+    try {
+      await campusApi.deleteItem(itemId, role);
+      setConfirmDeleteId(undefined);
       setRefresh((value) => value + 1);
     } catch (err) {
       setActionError(getErrorMessage(err));
@@ -324,9 +340,43 @@ function MyCampusView({ role }: { role: DemoRole }) {
               </h2>
               <Link href="/publish" className="campus-button">发布新物品</Link>
             </div>
+            {actionError && role === "loser" && <p role="alert" className="text-sm text-red-800">{actionError}</p>}
             {data.posts.length > 0 ? (
               <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {data.posts.map((item) => <li key={item.id}><ItemCard item={item} /></li>)}
+                {data.posts.map((item) => {
+                  const canDelete = !item.isDemo && item.status !== "resolved";
+                  const deleting = busyId === item.id;
+                  const confirming = confirmDeleteId === item.id;
+                  return (
+                    <li key={item.id} className="flex flex-col gap-1.5">
+                      <ItemCard item={item} />
+                      {canDelete && (
+                        <div className="me-delete-bar">
+                          {confirming ? (
+                            <>
+                              <span className="text-xs font-medium text-red-800">确认下架此帖？</span>
+                              <div className="flex items-center gap-2">
+                                <button type="button" className="text-xs font-bold text-red-700 hover:underline" disabled={deleting}
+                                  onClick={() => void handleDelete(item.id)}>
+                                  {deleting ? "下架中…" : "确认下架"}
+                                </button>
+                                <button type="button" className="text-xs font-medium text-campus-muted hover:underline" disabled={deleting}
+                                  onClick={() => setConfirmDeleteId(undefined)}>
+                                  取消
+                                </button>
+                              </div>
+                            </>
+                          ) : (
+                            <button type="button" className="ml-auto text-xs font-semibold text-campus-muted hover:text-red-700"
+                              onClick={() => setConfirmDeleteId(item.id)}>
+                              下架删除
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <div className="campus-panel p-6 text-sm text-campus-muted">

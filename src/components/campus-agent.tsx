@@ -1,11 +1,13 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { campusApi, CampusApiError, getErrorMessage } from "@/lib/api-client";
+import { preparePhoto, supportedPhotos } from "@/lib/item-photo";
 import { AGENT_FIELDS, type AgentDraft, type AgentTask } from "@/types/agent";
 import { MatchCards } from "./match-results";
 
-interface Turn { question: string; answer: string }
+interface Turn { question: string; answer: string; hasPhoto?: boolean }
 interface Conversation {
   id: string;
   draft: AgentDraft;
@@ -64,13 +66,17 @@ export function CampusAgent() {
   const history = readHistory(useSyncExternalStore(subscribe, snapshot, () => emptyHistory));
   const conversation = history.conversations.find(item => item.id === history.activeId);
   const [text, setText] = useState("");
-  const [waiting, setWaiting] = useState("");
+  const [photo, setPhoto] = useState<{ dataUrl: string; name: string }>();
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoPreviews, setPhotoPreviews] = useState<Record<string, string>>({});
+  const [waiting, setWaiting] = useState<{ text: string; photoUrl?: string }>();
   const [error, setError] = useState("");
   const [monitorError, setMonitorError] = useState("");
   const [task, setTask] = useState<AgentTask>();
   const inFlight = useRef(false);
   const log = useRef<HTMLOListElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const activeTaskId = conversation?.started ? conversation.id : undefined;
   const views = task?.id === activeTaskId ? task : undefined;
   const turns = conversation?.turns ?? [];
@@ -117,13 +123,30 @@ export function CampusAgent() {
 
   function select(id?: string) {
     setText("");
+    setPhoto(undefined);
+    if (fileInput.current) fileInput.current.value = "";
     setError("");
     setMonitorError("");
     saveHistory({ ...readHistory(snapshot()), activeId: id });
   }
 
-  async function send(message: string) {
-    if (!message || inFlight.current || conversation?.started) return;
+  async function pickPhoto(file?: File) {
+    if (!file || inFlight.current) return;
+    setError("");
+    setPhotoBusy(true);
+    try {
+      const dataUrl = await preparePhoto(file);
+      setPhoto({ dataUrl, name: file.name });
+    } catch (err) {
+      setError(err instanceof Error ? (err instanceof DOMException ? "图片无法打开，请换一张照片。" : err.message) : "图片处理失败。");
+      if (fileInput.current) fileInput.current.value = "";
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  async function send(message: string, image?: { dataUrl: string; name: string }) {
+    if ((!message && !image) || inFlight.current || conversation?.started) return;
     inFlight.current = true;
     const current = conversation ?? { id: newId(), turns: [], draft: emptyDraft };
     // Record the conversation ID before sending so retries reuse the same task.
@@ -131,12 +154,19 @@ export function CampusAgent() {
     if (!conversation) saveHistory({ activeId: current.id, conversations: [...latest.conversations, current] });
     setError("");
     setText("");
-    setWaiting(message);
+    setPhoto(undefined);
+    if (fileInput.current) fileInput.current.value = "";
+    const displayQuestion = message || "📷 已上传物品照片";
+    setWaiting({ text: displayQuestion, photoUrl: image?.dataUrl });
     try {
-      const result = await campusApi.agentTurn(current.id, current.draft, message);
+      const result = await campusApi.agentTurn(current.id, current.draft, message, image?.dataUrl);
+      const turnIndex = current.turns.length;
+      if (image?.dataUrl) {
+        setPhotoPreviews((prev) => ({ ...prev, [`${current.id}:${turnIndex}`]: image.dataUrl }));
+      }
       const updated = {
         ...current, draft: result.draft, started: Boolean(result.task),
-        turns: [...current.turns, { question: message, answer: result.reply }],
+        turns: [...current.turns, { question: displayQuestion, answer: result.reply, hasPhoto: Boolean(image) }],
       };
       const history = readHistory(snapshot());
       saveHistory({ ...history, conversations: history.conversations.map(item => item.id === current.id ? updated : item) });
@@ -144,15 +174,16 @@ export function CampusAgent() {
     } catch (error) {
       setError(getErrorMessage(error));
       setText(message);
+      if (image) setPhoto(image);
     } finally {
       inFlight.current = false;
-      setWaiting("");
+      setWaiting(undefined);
     }
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void send(text.trim());
+    void send(text.trim(), photo);
   }
 
   return (
@@ -226,15 +257,25 @@ export function CampusAgent() {
                 ))}
               </li>
             )}
-            {turns.map((turn, index) => (
-              <li className="agent-exchange" key={index}>
-                <p className="agent-bubble agent-user"><span className="sr-only">你</span>{turn.question}</p>
-                <div className="agent-row">
-                  <span className="agent-avatar" aria-hidden="true">✦</span>
-                  <p className="agent-bubble"><span className="sr-only">小智</span>{turn.answer}</p>
-                </div>
-              </li>
-            ))}
+            {turns.map((turn, index) => {
+              const thumb = conversation ? photoPreviews[`${conversation.id}:${index}`] : undefined;
+              return (
+                <li className="agent-exchange" key={index}>
+                  <div className="agent-bubble agent-user">
+                    <span className="sr-only">你</span>
+                    {thumb && (
+                      <Image unoptimized src={thumb} alt="上传的物品照片" width={200} height={140}
+                        className="mb-2 max-h-40 w-auto rounded-lg object-cover" />
+                    )}
+                    <p>{turn.question}</p>
+                  </div>
+                  <div className="agent-row">
+                    <span className="agent-avatar" aria-hidden="true">✦</span>
+                    <p className="agent-bubble"><span className="sr-only">小智</span>{turn.answer}</p>
+                  </div>
+                </li>
+              );
+            })}
             {views?.initial.length ? (
               <li className="agent-matches"><MatchCards matches={views.initial} /></li>
             ) : null}
@@ -249,7 +290,13 @@ export function CampusAgent() {
             ))}
             {waiting && (
               <li className="agent-exchange">
-                <p className="agent-bubble agent-user">{waiting}</p>
+                <div className="agent-bubble agent-user">
+                  {waiting.photoUrl && (
+                    <Image unoptimized src={waiting.photoUrl} alt="" width={200} height={140}
+                      className="mb-2 max-h-40 w-auto rounded-lg object-cover" />
+                  )}
+                  <p>{waiting.text}</p>
+                </div>
                 <div className="agent-row">
                   <span className="agent-avatar" aria-hidden="true">✦</span>
                   <p className="agent-bubble text-campus-muted inline-flex items-center gap-2">
@@ -269,11 +316,27 @@ export function CampusAgent() {
               <>
                 {!turns.length && !waiting && <button className="ai-example" type="button"
                   onClick={() => { setText("我昨天在图书馆丢了把黑伞"); input.current?.focus(); }}>试试 · 我昨天在图书馆丢了把黑伞</button>}
+                {photo && (
+                  <div className="agent-photo-preview">
+                    <Image unoptimized src={photo.dataUrl} alt="" width={44} height={44} className="size-11 rounded-lg object-cover" />
+                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-campus-ink">{photo.name}</span>
+                    <button type="button" className="text-xs font-semibold text-campus-muted hover:text-red-700"
+                      onClick={() => { setPhoto(undefined); if (fileInput.current) fileInput.current.value = ""; }}>移除</button>
+                  </div>
+                )}
                 <div className="agent-input-row">
+                  <label className="agent-photo-btn" title="发图寻物">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.5" /><path d="m21 15-4.5-4.5L9 18" />
+                    </svg>
+                    <span className="sr-only">上传照片寻物</span>
+                    <input ref={fileInput} type="file" className="sr-only" accept={supportedPhotos.join(",")}
+                      disabled={Boolean(waiting) || photoBusy} onChange={event => void pickPhoto(event.target.files?.[0])} />
+                  </label>
                   <input ref={input} className="campus-control" aria-label="给小智发消息" value={text}
                     onChange={event => setText(event.target.value)} readOnly={Boolean(waiting)}
-                    placeholder="告诉小智你记得的线索" maxLength={500} enterKeyHint="send" />
-                  <button className="campus-button ai-button" type="submit" disabled={Boolean(waiting) || !text.trim()}>发送</button>
+                    placeholder={photoBusy ? "正在处理照片…" : "描述线索或点击左侧发图"} maxLength={500} enterKeyHint="send" />
+                  <button className="campus-button ai-button" type="submit" disabled={Boolean(waiting) || photoBusy || (!text.trim() && !photo)}>发送</button>
                 </div>
                 {Boolean(details.item) && (
                   <button className="agent-start" type="button" disabled={Boolean(waiting)}
