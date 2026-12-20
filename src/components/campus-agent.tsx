@@ -51,8 +51,14 @@ function readHistory(raw: string): History {
   return { conversations: [] };
 }
 
+const MAX_STORED_CONVERSATIONS = 20;
+
 function saveHistory(history: History) {
-  const raw = JSON.stringify(history);
+  const trimmed: History = {
+    activeId: history.activeId,
+    conversations: history.conversations.slice(-MAX_STORED_CONVERSATIONS),
+  };
+  const raw = JSON.stringify(trimmed);
   try { localStorage.setItem(storageKey, raw); }
   catch { memoryHistory = raw; }
   window.dispatchEvent(new Event(storageEvent));
@@ -175,6 +181,9 @@ export function CampusAgent() {
       setError(getErrorMessage(error));
       setText(message);
       if (image) setPhoto(image);
+      if (window.matchMedia?.("(pointer: fine)").matches) {
+        window.requestAnimationFrame(() => input.current?.focus());
+      }
     } finally {
       inFlight.current = false;
       setWaiting(undefined);
@@ -334,7 +343,7 @@ export function CampusAgent() {
                       disabled={Boolean(waiting) || photoBusy} onChange={event => void pickPhoto(event.target.files?.[0])} />
                   </label>
                   <input ref={input} className="campus-control" aria-label="给小智发消息" value={text}
-                    onChange={event => setText(event.target.value)} readOnly={Boolean(waiting)}
+                    onChange={event => setText(event.target.value)} disabled={Boolean(waiting)}
                     placeholder={photoBusy ? "正在处理照片…" : "描述线索或点击左侧发图"} maxLength={500} enterKeyHint="send" />
                   <button className="campus-button ai-button" type="submit" disabled={Boolean(waiting) || photoBusy || (!text.trim() && !photo)}>发送</button>
                 </div>

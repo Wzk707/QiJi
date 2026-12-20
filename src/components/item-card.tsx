@@ -44,7 +44,7 @@ export function ItemCard({ item }: { item: PublicItem }) {
         <ItemStatusBadge status={item.status} />
       </div>
       <h3 className="flex min-w-0 items-center justify-between gap-3 text-lg font-bold leading-snug">
-        <Link href={itemHref(item.id)} className="item-card-link min-w-0 wrap-break-word">{item.title}</Link>
+        <Link href={itemHref(item.id)} className="item-card-link line-clamp-2 min-w-0 wrap-break-word">{item.title}</Link>
         <span className="item-card-chevron" aria-hidden="true" />
       </h3>
       {item.description !== item.title && (

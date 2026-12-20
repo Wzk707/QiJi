@@ -4,36 +4,34 @@ import { useEffect, useId, useRef, useState } from "react";
 import { formatItemLocation, type PublicItem } from "@/types/api";
 import { formatCampusDate, itemStatusLabels, itemTypeLabels } from "./item-card";
 
-function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth: number, lineHeight: number, maxLines: number) {
-  const chars = Array.from(text);
+function computeLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number): string[] {
+  const lines: string[] = [];
   let line = "";
-  let lineIndex = 0;
-  for (const ch of chars) {
+  for (const ch of Array.from(text)) {
     if (ch === "\n") {
-      ctx.fillText(line, x, y + lineIndex * lineHeight);
+      lines.push(line);
       line = "";
-      lineIndex++;
-      if (lineIndex >= maxLines) return lineIndex;
+      if (lines.length >= maxLines) return lines;
       continue;
     }
     const next = line + ch;
     if (ctx.measureText(next).width > maxWidth && line) {
-      if (lineIndex === maxLines - 1) {
-        ctx.fillText(line.slice(0, -1) + "…", x, y + lineIndex * lineHeight);
-        return maxLines;
+      if (lines.length === maxLines - 1) {
+        lines.push(line.slice(0, -1) + "…");
+        return lines;
       }
-      ctx.fillText(line, x, y + lineIndex * lineHeight);
+      lines.push(line);
       line = ch;
-      lineIndex++;
     } else {
       line = next;
     }
   }
-  if (line) {
-    ctx.fillText(line, x, y + lineIndex * lineHeight);
-    lineIndex++;
-  }
-  return lineIndex;
+  if (line) lines.push(line);
+  return lines;
+}
+
+function drawLines(ctx: CanvasRenderingContext2D, lines: string[], x: number, y: number, lineHeight: number) {
+  lines.forEach((line, index) => ctx.fillText(line, x, y + index * lineHeight));
 }
 
 function drawRoundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -42,54 +40,124 @@ function drawRoundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w:
   ctx.closePath();
 }
 
+async function loadImage(src?: string): Promise<HTMLImageElement | undefined> {
+  if (!src) return undefined;
+  try {
+    const img = new window.Image();
+    img.crossOrigin = "anonymous";
+    img.src = src;
+    await img.decode();
+    return img.naturalWidth > 0 && img.naturalHeight > 0 ? img : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function copyTextSafe(value: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch {
+    // Fall through to legacy selection copy for plain HTTP origins.
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = value;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function safeFileName(title: string): string {
+  const cleaned = title.replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
+  return `智寻校园-${cleaned || "物品"}.png`;
+}
+
 async function renderPoster(canvas: HTMLCanvasElement, item: PublicItem, pageUrl: string) {
   const width = 750;
-  const height = item.imageUrl ? 1040 : 820;
-  canvas.width = width;
-  canvas.height = height;
+  const font = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
+  // Decode optional photo first so a failed image cleanly collapses to the no-photo layout.
+  const loadedPhoto = await loadImage(item.imageUrl);
   const isFound = item.type === "found";
-  const font = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+  const contentWidth = width - 128;
+
+  // Measure text blocks before sizing the canvas to prevent overlap or dead whitespace.
+  ctx.font = `800 36px ${font}`;
+  const titleLines = computeLines(ctx, item.title, width - 96, 2);
+  const headerHeight = titleLines.length > 1 ? 234 : 196;
+  const cardTop = headerHeight - 16;
+
+  ctx.font = `700 22px ${font}`;
+  const locationLines = computeLines(ctx, formatItemLocation(item), contentWidth - 36, 2);
+  const locationBoxH = locationLines.length > 1 ? 104 : 80;
+
+  const hasDesc = Boolean(item.description && item.description !== item.title);
+  ctx.font = `500 22px ${font}`;
+  const descLines = hasDesc ? computeLines(ctx, item.description, contentWidth, 3) : [];
+  const hasTags = item.tags.length > 0;
+
+  let measuredY = cardTop + 36;
+  const photoBoxH = 340;
+  if (loadedPhoto) measuredY += photoBoxH + 28;
+  measuredY += locationBoxH + 16; // full-width location box
+  measuredY += 82 + 24; // 3-col meta row
+  if (descLines.length) measuredY += descLines.length * 34 + 18;
+  if (hasTags) measuredY += 48;
+  const footerY = measuredY + 14;
+  const cardHeight = footerY + 96 - cardTop;
+  const height = cardTop + cardHeight + 36;
+
+  canvas.width = width;
+  canvas.height = height;
 
   // Canvas backdrop
   ctx.fillStyle = "#f4f7f5";
   ctx.fillRect(0, 0, width, height);
 
   // Header banner
-  const grad = ctx.createLinearGradient(0, 0, width, 210);
+  const grad = ctx.createLinearGradient(0, 0, width, headerHeight);
   grad.addColorStop(0, "#0b3d37");
   grad.addColorStop(1, "#12685c");
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, width, 200);
+  ctx.fillRect(0, 0, width, headerHeight);
 
   // Brand pill
   ctx.fillStyle = "rgba(255,255,255,0.16)";
-  drawRoundedRect(ctx, 48, 38, 224, 38, 19);
+  drawRoundedRect(ctx, 48, 36, 224, 38, 19);
   ctx.fill();
   ctx.fillStyle = "#d9f5ec";
   ctx.font = `600 20px ${font}`;
-  ctx.fillText("莆田学院 · 智寻校园", 68, 64);
+  ctx.fillText("莆田学院 · 智寻校园", 68, 62);
 
   // Type badge on top-right
   ctx.fillStyle = isFound ? "#e6f5ee" : "#fff3e6";
-  drawRoundedRect(ctx, width - 196, 38, 148, 40, 20);
+  drawRoundedRect(ctx, width - 196, 36, 148, 40, 20);
   ctx.fill();
   ctx.fillStyle = isFound ? "#0b5d4e" : "#9a4a08";
   ctx.font = `700 22px ${font}`;
   ctx.textAlign = "center";
-  ctx.fillText(itemTypeLabels[item.type], width - 122, 66);
+  ctx.fillText(itemTypeLabels[item.type], width - 122, 64);
   ctx.textAlign = "left";
 
-  // Header main headline
+  // Header headline (1 or 2 lines, never touches cardTop)
   ctx.fillStyle = "#ffffff";
-  ctx.font = `800 38px ${font}`;
-  wrapText(ctx, item.title, 48, 132, width - 96, 46, 2);
+  ctx.font = `800 36px ${font}`;
+  drawLines(ctx, titleLines, 48, 128, 44);
 
   // Main white card
-  const cardTop = 178;
-  const cardHeight = height - cardTop - 44;
   ctx.fillStyle = "#ffffff";
   ctx.shadowColor = "rgba(15, 41, 36, 0.08)";
   ctx.shadowBlur = 24;
@@ -101,65 +169,64 @@ async function renderPoster(canvas: HTMLCanvasElement, item: PublicItem, pageUrl
   let cursorY = cardTop + 36;
 
   // Optional item photo
-  if (item.imageUrl) {
-    try {
-      const img = new window.Image();
-      img.crossOrigin = "anonymous";
-      img.src = item.imageUrl;
-      await img.decode();
-      const boxX = 64;
-      const boxW = width - 128;
-      const boxH = 340;
-      ctx.save();
-      drawRoundedRect(ctx, boxX, cursorY, boxW, boxH, 20);
-      ctx.clip();
-      const ratio = Math.max(boxW / img.naturalWidth, boxH / img.naturalHeight);
-      const dw = img.naturalWidth * ratio;
-      const dh = img.naturalHeight * ratio;
-      ctx.drawImage(img, boxX + (boxW - dw) / 2, cursorY + (boxH - dh) / 2, dw, dh);
-      ctx.restore();
-      cursorY += boxH + 34;
-    } catch {
-      cursorY += 8;
-    }
+  if (loadedPhoto) {
+    const boxX = 64;
+    ctx.save();
+    drawRoundedRect(ctx, boxX, cursorY, contentWidth, photoBoxH, 20);
+    ctx.clip();
+    const ratio = Math.max(contentWidth / loadedPhoto.naturalWidth, photoBoxH / loadedPhoto.naturalHeight);
+    const dw = loadedPhoto.naturalWidth * ratio;
+    const dh = loadedPhoto.naturalHeight * ratio;
+    ctx.drawImage(loadedPhoto, boxX + (contentWidth - dw) / 2, cursorY + (photoBoxH - dh) / 2, dw, dh);
+    ctx.restore();
+    cursorY += photoBoxH + 28;
   }
 
-  // Metadata cards (Location & Time)
-  const metaW = (width - 128 - 20) / 2;
-  const metaItems = [
-    ["校园地点", formatItemLocation(item)],
+  // Full-width location card (allows 2 lines so landmark + detail are never lost)
+  ctx.fillStyle = "#f5f8f6";
+  drawRoundedRect(ctx, 64, cursorY, contentWidth, locationBoxH, 16);
+  ctx.fill();
+  ctx.fillStyle = "#567069";
+  ctx.font = `600 17px ${font}`;
+  ctx.fillText("校园地点", 82, cursorY + 28);
+  ctx.fillStyle = "#0f2924";
+  ctx.font = `700 22px ${font}`;
+  drawLines(ctx, locationLines, 82, cursorY + 58, 28);
+  cursorY += locationBoxH + 16;
+
+  // 3-column compact metadata row
+  const colGap = 14;
+  const colW = (contentWidth - colGap * 2) / 3;
+  const metaRow: Array<[string, string]> = [
     ["发生时间", formatCampusDate(item.occurredAt)],
     ["物品类别", item.category + (item.color ? ` · ${item.color}` : "")],
     ["当前状态", itemStatusLabels[item.status]],
   ];
-
-  for (let i = 0; i < metaItems.length; i++) {
-    const col = i % 2;
-    const row = Math.floor(i / 2);
-    const mx = 64 + col * (metaW + 20);
-    const my = cursorY + row * 94;
+  metaRow.forEach(([label, val], idx) => {
+    const mx = 64 + idx * (colW + colGap);
     ctx.fillStyle = "#f5f8f6";
-    drawRoundedRect(ctx, mx, my, metaW, 80, 16);
+    drawRoundedRect(ctx, mx, cursorY, colW, 82, 16);
     ctx.fill();
     ctx.fillStyle = "#567069";
-    ctx.font = `600 18px ${font}`;
-    ctx.fillText(metaItems[i][0], mx + 18, my + 30);
+    ctx.font = `600 16px ${font}`;
+    ctx.fillText(label, mx + 14, cursorY + 28);
     ctx.fillStyle = "#0f2924";
-    ctx.font = `700 22px ${font}`;
-    wrapText(ctx, metaItems[i][1], mx + 18, my + 60, metaW - 36, 26, 1);
-  }
-  cursorY += 206;
+    ctx.font = `700 19px ${font}`;
+    const singleLine = computeLines(ctx, val, colW - 28, 1);
+    drawLines(ctx, singleLine, mx + 14, cursorY + 60, 22);
+  });
+  cursorY += 82 + 24;
 
   // Public description
-  if (item.description && item.description !== item.title) {
+  if (descLines.length) {
     ctx.fillStyle = "#4b655f";
     ctx.font = `500 22px ${font}`;
-    const lines = wrapText(ctx, item.description, 64, cursorY, width - 128, 34, 3);
-    cursorY += lines * 34 + 18;
+    drawLines(ctx, descLines, 64, cursorY + 6, 34);
+    cursorY += descLines.length * 34 + 18;
   }
 
   // Tags
-  if (item.tags.length > 0) {
+  if (hasTags) {
     let tx = 64;
     ctx.font = `600 19px ${font}`;
     for (const tag of item.tags.slice(0, 5)) {
@@ -167,16 +234,15 @@ async function renderPoster(canvas: HTMLCanvasElement, item: PublicItem, pageUrl
       const tw = ctx.measureText(label).width + 28;
       if (tx + tw > width - 64) break;
       ctx.fillStyle = "#f3effd";
-      drawRoundedRect(ctx, tx, cursorY - 22, tw, 36, 18);
+      drawRoundedRect(ctx, tx, cursorY - 6, tw, 36, 18);
       ctx.fill();
       ctx.fillStyle = "#5b3fc4";
-      ctx.fillText(label, tx + 14, cursorY + 3);
+      ctx.fillText(label, tx + 14, cursorY + 19);
       tx += tw + 12;
     }
   }
 
-  // Footer strip (AI anti-fraud protection notice + URL)
-  const footerY = cardTop + cardHeight - 96;
+  // Footer strip
   ctx.strokeStyle = "#e3ece7";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -198,7 +264,7 @@ export function SharePosterButton({ item }: { item: PublicItem }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const titleId = useId();
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
 
   // Light-dismiss fallback for browsers without native <dialog closedby="any">
   useEffect(() => {
@@ -222,6 +288,7 @@ export function SharePosterButton({ item }: { item: PublicItem }) {
   function openPoster() {
     const dialog = dialogRef.current;
     if (!dialog) return;
+    setCopyState("idle");
     dialog.showModal();
     if (canvasRef.current) {
       void renderPoster(canvasRef.current, item, window.location.href);
@@ -232,7 +299,7 @@ export function SharePosterButton({ item }: { item: PublicItem }) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const link = document.createElement("a");
-    link.download = `智寻校园-${item.title}.png`;
+    link.download = safeFileName(item.title);
     link.href = canvas.toDataURL("image/png");
     link.click();
   }
@@ -245,11 +312,9 @@ export function SharePosterButton({ item }: { item: PublicItem }) {
       item.description !== item.title ? `描述：${item.description}` : "",
       `核验认领链接：${window.location.href}`,
     ].filter(Boolean).join("\n");
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch { /* Clipboard optional */ }
+    const ok = await copyTextSafe(text);
+    setCopyState(ok ? "copied" : "failed");
+    window.setTimeout(() => setCopyState("idle"), 2500);
   }
 
   return (
@@ -281,7 +346,7 @@ export function SharePosterButton({ item }: { item: PublicItem }) {
             保存海报图片
           </button>
           <button type="button" className="campus-button campus-button--secondary" onClick={() => void copyShareText()}>
-            {copied ? "已复制分享文案 ✓" : "复制群聊文案"}
+            {copyState === "copied" ? "已复制分享文案 ✓" : copyState === "failed" ? "复制失败，请手动复制" : "复制群聊文案"}
           </button>
         </div>
       </dialog>

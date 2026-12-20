@@ -18,10 +18,11 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
   const [manualOpen, setManualOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const [refresh, setRefresh] = useState(0);
   const sending = useRef(false);
   const answerInput = useRef<HTMLInputElement>(null);
+  const questionCard = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -33,7 +34,14 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
 
   const current = progress?.phase;
   const question = progress?.question;
-  useEffect(() => { if (question && !busy) answerInput.current?.focus(); }, [question, busy]);
+  useEffect(() => {
+    if (!question || busy) return;
+    if (window.matchMedia?.("(pointer: fine)").matches) {
+      answerInput.current?.focus();
+    } else {
+      questionCard.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [question, busy]);
 
   async function send(command: ClaimInput) {
     if (sending.current) return;
@@ -67,11 +75,28 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
   }
 
   async function copyContact(value: string) {
+    let ok = false;
     try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch { /* Fallback: user can select text directly. */ }
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        ok = true;
+      }
+    } catch { /* Fall through to legacy selection copy for HTTP origins. */ }
+    if (!ok) {
+      try {
+        const area = document.createElement("textarea");
+        area.value = value;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(area);
+      } catch { ok = false; }
+    }
+    setCopyState(ok ? "copied" : "failed");
+    window.setTimeout(() => setCopyState("idle"), 2500);
   }
 
   const canSwitchManual = current === "ready" && item.canVerify && (progress?.failures ?? 0) >= 1;
@@ -130,7 +155,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
               <i style={{ width: `${(question.number / question.total) * 100}%` }} />
             </div>
           </div>
-          <div className="rounded-2xl border border-[#d9cfea] bg-campus-ai-soft/65 p-4">
+          <div ref={questionCard} className="rounded-2xl border border-[#d9cfea] bg-campus-ai-soft/65 p-4">
             <label className="grid gap-2.5 text-sm font-semibold text-campus-ink">
               <span>{question.text}</span>
               <input ref={answerInput} className="campus-control bg-white font-normal" name="answer" maxLength={240} required
@@ -198,7 +223,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
                 </div>
                 <button type="button" className="campus-button campus-button--secondary shrink-0"
                   onClick={() => void copyContact(progress.contactInfo!)}>
-                  {copied ? "已复制 ✓" : "复制联系方式"}
+                  {copyState === "copied" ? "已复制 ✓" : copyState === "failed" ? "复制失败，请长按复制" : "复制联系方式"}
                 </button>
               </div>
             ) : (

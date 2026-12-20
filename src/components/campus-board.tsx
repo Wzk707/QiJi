@@ -181,7 +181,12 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
                 type="button"
                 key={label}
                 aria-pressed={query.type === type}
-                onClick={() => { if (query.type !== type) runSearch({ ...query, type }); }}
+                onClick={() => {
+                  if (query.type !== type) {
+                    setDraft((current) => ({ ...current, type }));
+                    runSearch({ ...query, type });
+                  }
+                }}
               >
                 {label}
               </button>

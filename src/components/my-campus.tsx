@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { campusApi, getErrorMessage, itemHref } from "@/lib/api-client";
 import type { DemoRole } from "@/types/api";
 import type { ClaimReviewEntry, FinderAction, MyCampus } from "@/types/claim";
@@ -43,6 +43,8 @@ function MyCampusView({ role }: { role: DemoRole }) {
   const [busyId, setBusyId] = useState<string>();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string>();
   const [refresh, setRefresh] = useState(0);
+  const pausingPoll = useRef(false);
+  useEffect(() => { pausingPoll.current = Boolean(confirmDeleteId); }, [confirmDeleteId]);
 
   const load = useCallback(() => {
     setError("");
@@ -53,7 +55,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
     const controller = new AbortController();
     let loading = false;
     async function update() {
-      if (loading || document.hidden) return;
+      if (loading || document.hidden || pausingPoll.current) return;
       loading = true;
       try {
         const value = await campusApi.me(role, controller.signal);
