@@ -171,9 +171,8 @@ export function PublishItem({
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.5" /><path d="m21 15-4.5-4.5L9 18" />
                   </svg>
-                  <span className="text-sm font-semibold">{photo ? "点击更换照片" : "上传或拍摄物品照片（选填）"}</span>
-                  <span id="publish-photo-help" className="text-xs text-campus-muted">请遮住卡号与隐私信息</span>
-                  <input id="publish-photo" name="photo" type="file" ref={fileInput} accept={supportedPhotos.join(",")} aria-describedby="publish-photo-help"
+                  <span className="text-sm font-semibold">{photo ? "更换照片" : "上传或拍摄照片"}</span>
+                  <input id="publish-photo" name="photo" type="file" ref={fileInput} accept={supportedPhotos.join(",")}
                     className="sr-only"
                     onChange={(event) => upload(event.target.files?.[0])} />
                 </label>
@@ -194,15 +193,15 @@ export function PublishItem({
               {photoError && <p role="alert" className="text-xs text-red-800">{photoError}</p>}
 
               <label className="grid gap-1.5 text-xs font-semibold text-campus-muted">
-                物品名称（必填）
+                物品名称 *
                 <input className="campus-control font-normal" name="title" required maxLength={90} value={title}
-                  placeholder="例如：黑色折叠伞、白色蓝牙耳机"
+                  placeholder="如：黑色折叠伞、白色蓝牙耳机"
                   onChange={(event) => setTitle(event.target.value)} />
               </label>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="grid min-w-0 gap-1.5">
-                  <label htmlFor="publish-category" className="text-xs font-semibold text-campus-muted">物品类别（必填）</label>
+                  <label htmlFor="publish-category" className="text-xs font-semibold text-campus-muted">物品类别 *</label>
                   <select id="publish-category" className="campus-control w-full" name="category" required value={category}
                     onChange={(event) => setCategory(ITEM_CATEGORIES.find((value) => value === event.target.value) ?? "")}>
                     <option value="" disabled>请选择</option>
@@ -210,17 +209,17 @@ export function PublishItem({
                   </select>
                 </div>
                 <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-campus-muted">
-                  颜色（选填）
+                  颜色
                   <input className="campus-control w-full font-normal" name="color" maxLength={30} value={color}
-                    placeholder="例如：黑色"
+                    placeholder="如：黑色"
                     onChange={(event) => setColor(event.target.value)} />
                 </label>
               </div>
 
               <label className="grid gap-1.5 text-xs font-semibold text-campus-muted">
-                补充说明（选填）
+                补充说明
                 <textarea className="campus-control font-normal" name="description" value={description} maxLength={1000} rows={3}
-                  onChange={(event) => setDescription(event.target.value)} placeholder="描述外观、款式或容易辨认的地方，点右上「AI 帮我填」可自动补全" />
+                  onChange={(event) => setDescription(event.target.value)} placeholder="外观特征或补充描述" />
               </label>
             </section>
             <div className="min-w-0 space-y-4">
@@ -231,14 +230,14 @@ export function PublishItem({
               {type === "found" && (
                 <section className="campus-panel space-y-3.5 p-4 sm:p-5" aria-labelledby="publish-handoff-title">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 id="publish-handoff-title" className="text-base font-bold text-campus-ink">联系与防冒领设置</h2>
+                    <h2 id="publish-handoff-title" className="text-base font-bold text-campus-ink">联系与核验</h2>
                     <span className={clueCount >= 2 ? "ai-chip" : "text-xs font-medium text-campus-muted"}>
-                      {clueCount >= 2 ? `✦ AI 核验已就绪` : `填满 2 项线索可开 AI 核验`}
+                      {clueCount >= 2 ? "✦ AI 核验已就绪" : `AI 核验 ${clueCount}/2`}
                     </span>
                   </div>
                   <div className="grid gap-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <label htmlFor="publish-contact" className="text-xs font-semibold text-campus-muted">私密联系方式（必填，仅核验通过后展示）</label>
+                      <label htmlFor="publish-contact" className="text-xs font-semibold text-campus-muted">私密联系方式 *</label>
                       <button type="button" className="text-xs font-semibold text-campus-brand hover:underline"
                         onClick={() => setShowContact((visible) => !visible)}>
                         {showContact ? "隐藏" : "显示"}
@@ -246,18 +245,18 @@ export function PublishItem({
                     </div>
                     <input id="publish-contact" className="campus-control" name="contactInfo"
                       type={showContact ? "text" : "password"} autoComplete="off" required maxLength={25}
-                      pattern="(?:1[0-9]{10}|[A-Za-z][A-Za-z0-9_\x2D]{5,19})" placeholder="11 位手机号或 6–20 位微信号" />
+                      pattern="(?:1[0-9]{10}|[A-Za-z][A-Za-z0-9_\x2D]{5,19})" placeholder="手机号或微信号（仅核验后可见）" />
                   </div>
                   <label className="grid gap-1.5 text-xs font-semibold text-campus-muted">
-                    未公开的核验细节（选填，用分号隔开可填 2–3 条）
+                    核验线索
                     <textarea name="secretHint" className="campus-control font-normal" maxLength={400} rows={2}
                       value={secretHintValue} onChange={(event) => setSecretHintValue(event.target.value)}
-                      placeholder="例如：内侧贴有红色星星贴纸；拉链头轻微掉漆" />
+                      placeholder="如：内侧红星贴纸；拉链掉漆（分号隔开）" />
                   </label>
-                  {hint && <p className="text-xs text-campus-ai">✦ AI 建议：{hint}</p>}
+                  {hint && <p className="text-xs text-campus-ai">✦ {hint}</p>}
                   <details className="rounded-xl bg-campus-bg/70 px-3.5 py-2.5">
                     <summary className="cursor-pointer text-xs font-semibold text-campus-muted hover:text-campus-ink">
-                      + 补充私有地点 / 时间核验线索（选填）
+                      更多地点 / 时间线索
                     </summary>
                     <div className="mt-3 space-y-3">
                       <label className="grid gap-1 text-xs font-semibold text-campus-muted">

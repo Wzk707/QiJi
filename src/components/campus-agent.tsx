@@ -378,8 +378,8 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
               <p className="agent-bubble">
                 <span className="sr-only">小智</span>
                 {isFound
-                  ? "你好，我是小智。你捡到了什么？发照片或告诉我物品和地点，我马上帮你查有没有同学丢失，也能一键带入发布招领。"
-                  : "你好，我是小智。你丢了什么？颜色、地点、时间或照片都可以告诉我；如果你捡到了东西，也可以直接发给我查失主。"}
+                  ? "你好，我是小智。发照片或告诉我捡到了什么，我帮你查失主并可一键发布招领。"
+                  : "你好，我是小智。告诉我丢了或捡到什么，发照片也行，我马上帮你匹配。"}
               </p>
             </li>
             {!turns.length && !waiting && !conversation?.started && (
@@ -417,15 +417,10 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
             ) : null}
             {conversation?.started && publishHref && (
               <li className="agent-publish-card">
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-campus-ink">
-                    {isFound ? "顺手发布失物招领，让失主主动认领" : "还没有匹配到？顺手发布寻物启事"}
-                  </p>
-                  <p className="mt-0.5 text-xs text-campus-muted">
-                    已自动带入「{details.item}」的线索，补充联系方式即可发布。
-                  </p>
-                </div>
-                <Link href={publishHref} className={isFound ? "campus-button shrink-0" : "campus-button campus-button--secondary shrink-0"}>
+                <p className="min-w-0 text-sm font-semibold text-campus-ink">
+                  {isFound ? `顺手发布「${details.item}」招领` : `顺手发布「${details.item}」寻物启事`}
+                </p>
+                <Link href={publishHref} className={isFound ? "campus-button min-h-9 shrink-0 px-3.5 text-xs" : "campus-button campus-button--secondary min-h-9 shrink-0 px-3.5 text-xs"}>
                   {isFound ? "一键发布招领 →" : "一键发布寻物 →"}
                 </Link>
               </li>

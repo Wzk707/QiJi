@@ -129,7 +129,7 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
                 maxLength={1000}
                 value={searchText}
                 onChange={e => setSearchText(e.target.value)}
-                placeholder="搜失物、发照片，或说“捡到水杯”"
+                placeholder="搜失物、发照片或说“捡到…”"
               />
               <button className="spot-search-btn" type="submit">
                 <span aria-hidden="true">✦</span> 找物

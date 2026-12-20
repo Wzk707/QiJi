@@ -170,7 +170,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
               <span>{question.text}</span>
               <input ref={answerInput} className="campus-control bg-white font-normal" name="answer" maxLength={240} required
                 disabled={busy} value={text} onChange={event => setText(event.target.value)}
-                placeholder="请尽量写出你记得的具体样式、位置或时间…" />
+                placeholder="写下你记得的具体细节…" />
             </label>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -237,13 +237,13 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
                 </button>
               </div>
             ) : (
-              <p className="text-sm text-campus-muted">拾主未留联系方式，请前往莆田学院校园服务中心办理交接。</p>
+              <p className="text-sm text-campus-muted">请前往校园服务中心办理交接。</p>
             )}
           </div>
 
           {progress?.note && (
             <div className="rounded-xl bg-campus-bg px-4 py-3 text-sm">
-              <span className="font-semibold text-campus-muted">你的交接留言：</span>
+              <span className="font-semibold text-campus-muted">交接留言：</span>
               <span className="wrap-break-word">{progress.note}</span>
             </div>
           )}
@@ -251,9 +251,9 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
           {current === "approved" && !progress?.note && (
             <form className="max-w-xl space-y-2" onSubmit={submit}>
               <label className="grid gap-1.5 text-sm font-semibold">
-                给拾主留一条交接留言（选填，限留一条）
+                交接留言
                 <input className="campus-control" required maxLength={200} disabled={busy} value={text}
-                  onChange={event => setText(event.target.value)} placeholder="例如：下午五点在李文正图书馆一楼大厅见" />
+                  onChange={event => setText(event.target.value)} placeholder="如：下午五点图书馆一楼见" />
               </label>
               <button type="submit" className="campus-button campus-button--secondary" disabled={busy || !text.trim()}>
                 {busy ? "发送中…" : "发送交接留言"}

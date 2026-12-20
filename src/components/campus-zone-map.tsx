@@ -21,10 +21,7 @@ export function CampusZoneMap({ places }: { places: ZonePlaceStat[] }) {
   return (
     <section className="campus-panel p-5 sm:p-7" aria-labelledby="zone-map-heading">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 id="zone-map-heading" className="text-lg font-bold sm:text-xl">莆田学院双校区地标分布</h2>
-          <p className="mt-0.5 text-xs text-campus-muted">点击任意地标直达广场查看该区域物品</p>
-        </div>
+        <h2 id="zone-map-heading" className="text-lg font-bold sm:text-xl">莆田学院双校区地标分布</h2>
         <div className="zone-tabs" role="group" aria-label="切换校区">
           {zones.map((item) => (
             <button

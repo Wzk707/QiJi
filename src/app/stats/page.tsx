@@ -82,14 +82,12 @@ export default async function StatsPage() {
           <strong>
             {data.totalRecovered} <small>件</small>
           </strong>
-          <p>平台累计归还</p>
         </section>
         <section className="dashboard-stat dashboard-stat--ai">
           <h2>✦ AI 平均首次匹配耗时</h2>
           <strong>
             {matchSpeed.value} {matchSpeed.unit && <small>{matchSpeed.unit}</small>}
           </strong>
-          <p>发布至 AI 首次命中候选</p>
         </section>
       </div>
 

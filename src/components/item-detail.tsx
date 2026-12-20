@@ -279,45 +279,36 @@ export function ItemDetail({ id }: { id: string }) {
             role === "loser"
               ? <ClaimFlow item={item} onStatus={updateStatus} />
               : (
-                <section className="campus-panel mt-5 flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
-                  <div className="min-w-0">
-                    <h2 className="text-base font-bold sm:text-lg">当前为「{role === "finder" ? "拾主" : "管理员"}」演示视角</h2>
-                    <p className="mt-0.5 text-sm text-campus-muted">
-                      如需体验失主认领验证流程，可一键切换为「失主」；或在「我的」处理待复核与交接确认。
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2.5">
-                    <button type="button" className="campus-button ai-button" onClick={() => switchRole("loser")}>
-                      切换为「失主」发起认领
+                <section className="campus-panel mt-5 flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+                  <h2 className="text-sm font-bold sm:text-base">当前为「{role === "finder" ? "拾主" : "管理员"}」视角</h2>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className="campus-button ai-button min-h-9 px-3.5 text-xs" onClick={() => switchRole("loser")}>
+                      切换失主认领
                     </button>
-                    <Link className="campus-button campus-button--secondary" href="/me">
-                      去「我的」查看进度 →
+                    <Link className="campus-button campus-button--secondary min-h-9 px-3.5 text-xs" href="/me">
+                      去「我的」查看 →
                     </Link>
                   </div>
                 </section>
               )
           )}
           {item.type === "lost" && item.status !== "resolved" && (
-            <section className="campus-panel mt-5 space-y-4 p-5 sm:p-6">
+            <section className="campus-panel mt-5 space-y-3 p-4 sm:p-5">
               {ownsLost && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-campus-soft/70 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-campus-soft/70 p-3.5">
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-campus-deep">这是你发布的寻物启事</p>
-                    <p className="mt-0.5 text-xs text-campus-muted">如果物品已经找回，可一键结案，不再参与广场匹配。</p>
+                    <p className="text-sm font-bold text-campus-deep">我发布的寻物启事</p>
                     {resolveError && <p role="alert" className="mt-1 text-xs text-red-800">{resolveError}</p>}
                   </div>
-                  <button type="button" className="campus-button shrink-0" disabled={resolving} onClick={() => void markLostResolved()}>
-                    {resolving ? "更新中…" : "✓ 我已找回此物"}
+                  <button type="button" className="campus-button min-h-9 shrink-0 px-3.5 text-xs" disabled={resolving} onClick={() => void markLostResolved()}>
+                    {resolving ? "更新中…" : "✓ 我已找回"}
                   </button>
                 </div>
               )}
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-lg font-bold">我捡到了类似物品？</h2>
-                  <p className="mt-0.5 text-sm text-campus-muted">一键带入该物品名称、地点与类别发布招领，系统将立即匹配并通知失主。</p>
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-sm font-bold sm:text-base">捡到了类似物品？</h2>
                 <Link
-                  className="campus-button"
+                  className="campus-button min-h-9 px-3.5 text-xs"
                   href={{
                     pathname: "/publish",
                     query: {
@@ -329,7 +320,7 @@ export function ItemDetail({ id }: { id: string }) {
                     },
                   }}
                 >
-                  发布招领并匹配 →
+                  发布招领 →
                 </Link>
               </div>
             </section>

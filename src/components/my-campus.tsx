@@ -435,9 +435,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                   ))}
                 </ul>
               ) : (
-                <p className="mt-3 text-sm text-campus-muted">
-                  暂无认领记录，去 <Link href="/agent" className="font-semibold text-campus-ai hover:underline">小智</Link> 或 <Link href="/" className="font-semibold text-campus-brand hover:underline">广场</Link> 找找看。
-                </p>
+                <p className="mt-3 text-sm text-campus-muted">暂无认领记录。</p>
               )}
             </section>
           )}
