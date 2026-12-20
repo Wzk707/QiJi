@@ -50,12 +50,13 @@ async function personal<T>(path: string, role: DemoRole, options?: RequestInit, 
     session = undefined;
     throw error;
   });
-  await session;
+  const established = session;
+  await established;
   try {
     return await request<T>(path, { ...options, headers: { "x-demo-role": role } });
   } catch (error) {
     if (!retried && error instanceof CampusApiError && error.status === 401) {
-      session = undefined;
+      if (session === established) session = undefined;
       return personal<T>(path, role, options, true);
     }
     throw error;
@@ -64,13 +65,13 @@ async function personal<T>(path: string, role: DemoRole, options?: RequestInit, 
 
 export const campusApi = {
   agentTurn(id: string, draft: AgentDraft, message?: string, imageBase64?: string, history?: AgentHistoryEntry[]) {
-    return request<AgentTurnResult>("/agent", {
+    return personal<AgentTurnResult>("/agent", "loser", {
       method: "POST",
       body: JSON.stringify({ id, draft, message: message || undefined, imageBase64, history }),
     });
   },
   agentTask(id: string, signal?: AbortSignal) {
-    return request<AgentTask>("/agent?task=" + encodeURIComponent(id), { signal });
+    return personal<AgentTask>("/agent?task=" + encodeURIComponent(id), "loser", { signal });
   },
   items(query: ItemsQuery, signal?: AbortSignal) {
     return request<ItemListResponse>(`/items${itemsQueryString(query)}`, { signal });

@@ -1,10 +1,10 @@
-import { CAMPUS_LOCATIONS, CAMPUS_PLACES, ITEM_CATEGORIES, POST_TYPES, formatItemLocation, type PostType, type PublicItem } from "@/types/api";
+import { CAMPUS_LOCATIONS, CAMPUS_PLACES, ITEM_CATEGORIES, POST_TYPES, type PostType, type PublicItem } from "@/types/api";
 import { AGENT_FIELDS, type AgentDetails, type AgentDraft, type AgentHistoryEntry } from "@/types/agent";
 import { campusDay } from "@/lib/db/item-text";
 import type { Clues } from "./discovery";
 import { itemColor, itemKind } from "./features";
 import { aiObject, aiText, requestAiJson } from "./provider";
-import { guardUserInput, sanitizeAgentReply } from "./agent-safety";
+import { safeAgentField, sanitizeAgentReply } from "./agent-safety";
 
 const questionsByIntent = {
   lost: {
@@ -49,12 +49,7 @@ const PLATFORM_GUIDE = [
 export interface PublicCampusContext {
   openFoundCount: number;
   openLostCount: number;
-  recentOpen: Array<{
-    type: PostType;
-    title: string;
-    location: string;
-    category: string;
-  }>;
+  open: Array<Pick<PublicItem, "type" | "location" | "campusPlaceId" | "category">>;
 }
 
 export function buildPublicCampusContext(items: PublicItem[]): PublicCampusContext {
@@ -62,12 +57,7 @@ export function buildPublicCampusContext(items: PublicItem[]): PublicCampusConte
   return {
     openFoundCount: open.filter(item => item.type === "found").length,
     openLostCount: open.filter(item => item.type === "lost").length,
-    recentOpen: open.slice(0, 14).map(item => ({
-      type: item.type,
-      title: item.title,
-      location: formatItemLocation(item),
-      category: item.category,
-    })),
+    open: open.map(({ type, location, campusPlaceId, category }) => ({ type, location, campusPlaceId, category })),
   };
 }
 
@@ -75,18 +65,15 @@ function localPlazaSummary(message: string, campus?: PublicCampusContext): strin
   if (!campus || !plazaQueryPattern.test(message)) return undefined;
   const { landmark, location } = campusLocation(message);
   const placeKey = landmark?.label.split("（")[0] ?? location;
-  const matched = placeKey
-    ? campus.recentOpen.filter(entry => entry.location.includes(placeKey))
-    : campus.recentOpen;
+  const matched = campus.open.filter(entry => landmark ? entry.campusPlaceId === landmark.id : !location || entry.location === location);
+  const examples = [...new Set(matched.map(entry => entry.category))].slice(0, 4).join("、");
   if (placeKey) {
     if (!matched.length) {
       return `目前广场上暂时没有标注在「${placeKey}」的待认领记录（全站现有 ${campus.openFoundCount} 条招领、${campus.openLostCount} 条寻物）。你可以直接告诉我具体物品名称，我帮你全校跨模态搜一搜！`;
     }
-    const list = matched.slice(0, 4).map(entry => `${entry.type === "found" ? "招领" : "寻物"}「${entry.title}」`).join("、");
-    return `「${placeKey}」近期有 ${matched.length} 条公开记录：${list}。你可以去底部「广场」查看详情，或直接告诉我具体特征让我帮你精准匹配！`;
+    return `「${placeKey}」目前有 ${matched.length} 条公开记录，类别包括${examples}。可去「广场」查看详情。`;
   }
-  const sample = campus.recentOpen.slice(0, 4).map(entry => `${entry.type === "found" ? "招领" : "寻物"}「${entry.title}」`).join("、");
-  return `目前广场共有 ${campus.openFoundCount} 条待认领招领、${campus.openLostCount} 条寻物启事，近期包括：${sample}。直接告诉我你在找或捡到的物品，我立刻帮你智能匹配！`;
+  return `目前广场共有 ${campus.openFoundCount} 条待认领招领、${campus.openLostCount} 条寻物启事。${examples ? `类别包括${examples}。` : ""}`;
 }
 
 function localChatReply(message: string, campus?: PublicCampusContext): string | undefined {
@@ -129,12 +116,19 @@ function localChatReply(message: string, campus?: PublicCampusContext): string |
 }
 
 function resolveIntent(message: string, current?: PostType): PostType {
+  // An explicit first-person loss takes precedence over asking whether someone picked it up.
+  const firstClause = message.split(/(?:[，。！？；]|谁|有没有人)/u)[0];
+  if (/^我[^，。！？；]{0,24}?(?:丢了|遗失|弄丢|不见了)/u.test(firstClause) && !foundPhrase.test(firstClause)) return "lost";
   if (foundPhrase.test(message)) return "found";
   if (!current && lostPhrase.test(message)) return "lost";
   if (current === "found" && /^我(?:刚才|昨天|今天|前天|在.{0,12})?(?:丢了|遗失|弄丢|掉了|不见了)/u.test(message)) {
     return "lost";
   }
   return current ?? "lost";
+}
+
+function asksAboutPlaza(message: string) {
+  return plazaQueryPattern.test(message) && !lostPhrase.test(message.split(/[，。！？；]/u)[0]);
 }
 
 function campusLocation(text: string) {
@@ -176,7 +170,6 @@ async function modelTurn(
   intent: PostType,
   history: AgentHistoryEntry[],
   taskActive: boolean,
-  campus?: PublicCampusContext,
   image?: string,
 ): Promise<ModelTurnOutput> {
   const result = aiObject(await requestAiJson({
@@ -200,7 +193,6 @@ async function modelTurn(
       previousDetails: draft.details,
       pendingField: draft.pending,
       recentHistory: history.slice(-6),
-      publicCampusSummary: campus,
       message,
     }),
     image,
@@ -220,11 +212,11 @@ async function modelTurn(
   }
 
   const extracted: AgentDetails = {
-    item: aiText(result?.item, 90) || undefined,
-    features: aiText(result?.features, 180) || undefined,
-    color: image ? aiText(result?.color, 30) || undefined : undefined,
-    place: aiText(result?.place, 120) || undefined,
-    time: aiText(result?.time, 80) || undefined,
+    item: safeAgentField(aiText(result?.item, 90)),
+    features: safeAgentField(aiText(result?.features, 180)),
+    color: image ? safeAgentField(aiText(result?.color, 30)) : undefined,
+    place: safeAgentField(aiText(result?.place, 120)),
+    time: safeAgentField(aiText(result?.time, 80)),
     category: ITEM_CATEGORIES.find(category => category === result?.category),
   };
   const feature = extracted.features && /^[黑白红蓝绿灰黄紫粉橙银]$/u.test(extracted.features)
@@ -261,22 +253,9 @@ export async function advanceDialogue(
   image?: string,
   history: AgentHistoryEntry[] = [],
   taskActive = false,
-  campus?: PublicCampusContext,
+  campus?: PublicCampusContext | (() => PublicCampusContext),
 ): Promise<DialogueTurnOutcome> {
   const trimmed = message.trim();
-
-  // 1. Pre-LLM deterministic safety guardrail: blocks prompt injection, privacy bypass, XSS/SQLi, abuse, spam, out-of-scope.
-  if (!image) {
-    const blocked = guardUserInput(trimmed, Boolean(draft.pending));
-    if (blocked) {
-      return {
-        draft,
-        ready: false,
-        reply: blocked.reply,
-        mode: "chat",
-      };
-    }
-  }
 
   // 2. Explicit reset command ("重新开始" / "清空线索"): starts fresh cleanly.
   if (!image && !taskActive && resetPattern.test(trimmed)) {
@@ -291,20 +270,30 @@ export async function advanceDialogue(
     };
   }
 
-  const heuristicChat = !image ? localChatReply(trimmed, campus) : undefined;
+  const isPlazaQuestion = asksAboutPlaza(trimmed);
+  const summary = !image && isPlazaQuestion
+    ? typeof campus === "function" ? campus() : campus
+    : undefined;
+  const heuristicChat = !image ? localChatReply(trimmed, summary) : undefined;
   const explicitStart = start.test(trimmed);
   const isOnlyCommand = explicitStart && !trimmed.replace(/就这些|只有这些|开始找|先帮我找|直接找|确认创建|先找吧|开始匹配|查一下|帮我查|有没有人丢失?了?|有没有人捡到?了?|找失主|找一下|[吧了请就给我让看，。！？、\s]/gu, "");
   const skipped = skip.test(trimmed);
   const isCorrection = correctionPattern.test(trimmed);
+  if (heuristicChat && !isCorrection && (!explicitStart || isPlazaQuestion)) {
+    return { draft, ready: false, reply: heuristicChat, mode: "chat" };
+  }
 
   const initialIntent = resolveIntent(trimmed, draft.intent);
-  const local = !heuristicChat && !isOnlyCommand && !skipped ? localDetails(trimmed) : {};
+  const corrected = isCorrection
+    ? trimmed.match(/(?:而是|其实是|改成|换成|记错了[，, ]*是)([^。！？；]*)/u)?.[1]?.split("不是")[0]
+    : undefined;
+  const local = !heuristicChat && !isOnlyCommand && !skipped ? localDetails(corrected || trimmed) : {};
 
   const llm = image || (!isOnlyCommand && !skipped)
-    ? await modelTurn(trimmed, draft, local, initialIntent, history, taskActive, campus, image)
+    ? await modelTurn(trimmed, draft, local, initialIntent, history, taskActive, image)
     : { details: {} as AgentDetails };
 
-  const intent: PostType = llm.intent ?? initialIntent;
+  const intent: PostType = lostPhrase.test(trimmed) || foundPhrase.test(trimmed) ? initialIntent : llm.intent ?? initialIntent;
 
   // 3. Conversational / guidance / live plaza Q&A turn: answer naturally without mutating item details.
   if (!image && !explicitStart && !isCorrection && (heuristicChat || llm.mode === "chat")) {
@@ -318,10 +307,15 @@ export async function advanceDialogue(
   }
 
   const details = { ...draft.details };
-  let cluesUpdated = Boolean(image);
+  let cluesUpdated = Boolean(image) || (draft.intent !== undefined && intent !== draft.intent);
   if (image || (!isOnlyCommand && !skipped)) {
     const description = isOnlyCommand || skipped ? "" : trimmed;
     const extracted = { ...llm.details };
+    const correctedColor = isCorrection ? itemColor(corrected || description.split(/不是/u)[0]) : "";
+    if (correctedColor) {
+      extracted.color = correctedColor;
+      extracted.features = correctedColor;
+    }
     if (!taskActive && !isCorrection && draft.pending === "features" && description && !explicitStart) {
       extracted.features = image && extracted.features
         ? (description + "、" + extracted.features).slice(0, 220) : description.slice(0, 150);
@@ -345,7 +339,10 @@ export async function advanceDialogue(
       }
     }
     details.category = itemKind(details.item ?? "")?.kind.category ?? (isCorrection ? extracted.category : draft.details.category ?? extracted.category);
-    if (extracted.color) details.color = extracted.color;
+    if (extracted.color && extracted.color !== details.color) {
+      details.color = extracted.color;
+      cluesUpdated = true;
+    }
   }
 
   // 4. Active watch task follow-up: re-match if clues/photo updated or user asked to search; else chat naturally.

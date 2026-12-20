@@ -5,6 +5,7 @@ import { gradeClaim, makeClaimQuestions } from "@/lib/ai/claim-verification";
 import { MAX_CLAIM_FAILURES, type ClaimInput, type ClaimProgress, type FinderAction, type MyCampus } from "@/types/claim";
 import type { StoredItem } from "@/types/api";
 import { readDatabase, updateDatabase, type Database, type StoredClaim } from "./store";
+import { privateVerification } from "./verification";
 
 function ownedClaim(database: Database, itemId: string, applicantId: string) {
   return database.claims.find(claim => claim.itemId === itemId && claim.applicantId === applicantId);
@@ -43,6 +44,12 @@ function progress(record: StoredItem, claim?: StoredClaim): ClaimProgress {
 
 function requireAvailable(record: StoredItem, claim?: StoredClaim) {
   if (phase(record, claim) === "unavailable") throw new ApiError(409, "claim_unavailable", "这件物品当前无法发起认领。");
+}
+
+function sameVerification(before: StoredItem, after: StoredItem) {
+  return before.item.createdAt === after.item.createdAt &&
+    before.item.imageUrl === after.item.imageUrl &&
+    JSON.stringify(privateVerification(before)) === JSON.stringify(privateVerification(after));
 }
 
 function addClaim(database: Database, record: StoredItem, applicantId: string, session: string) {
@@ -119,6 +126,9 @@ export async function applyClaim(input: ClaimInput, applicantId: string, session
     if (input.action === "start") {
       if (current !== "ready") return progress(recordNow, claim);
       if (!questionSet || (claim?.failures ?? 0) >= MAX_CLAIM_FAILURES) return progress(recordNow, claim);
+      if (!sameVerification(record, recordNow)) {
+        throw new ApiError(409, "claim_item_changed", "物品线索已更新，请重新开始核验。");
+      }
       claim ??= addClaim(database, recordNow, applicantId, session);
       // A concurrent final answer may have consumed the supplied round's variant.
       if (claim.failures !== (previous?.failures ?? 0)) return progress(recordNow, claim);
@@ -127,7 +137,12 @@ export async function applyClaim(input: ClaimInput, applicantId: string, session
       if (!claim?.round || claim.round.id !== input.round || claim.round.answers.length + 1 !== input.number) {
         return progress(recordNow, claim);
       }
+      if (!sameVerification(record, recordNow)) {
+        claim.round = undefined;
+        return progress(recordNow, claim);
+      }
       const answers = claim.round.answers;
+      if (input.number === claim.round.questions.length && grade === undefined) return progress(recordNow, claim);
       answers.push(input.answer);
       if (grade !== undefined) {
         const scorable = claim.round.questions.filter(question => question.answers.length > 0).length;
@@ -196,12 +211,13 @@ export async function finderUpdate(claimId: string, operation: FinderAction, fin
 
 export async function myCampus(id: string, role: string): Promise<MyCampus> {
   const database = await readDatabase();
+  const items = new Map(database.items.map(({ item }) => [item.id, item]));
   const owned = new Map(database.items.filter(({ ownerId }) => ownerId === id).map(({ item }) => [item.id, item]));
   const reviews: MyCampus["reviews"] = [];
   const myClaims: MyCampus["myClaims"] = [];
   let points = 0;
   for (const claim of database.claims) {
-    const item = database.items.find(record => record.item.id === claim.itemId)?.item;
+    const item = items.get(claim.itemId);
     if (!item) continue;
     const activeManualOrDecided = !(claim.status === "pending" && (claim.method !== "manual" || !claim.evidence));
     if (claim.applicantId === id && activeManualOrDecided) {

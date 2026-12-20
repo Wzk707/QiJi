@@ -1,10 +1,12 @@
 import { advanceDialogue, buildPublicCampusContext } from "@/lib/ai/agent-dialogue";
 import { createAgentTask, getAgentTask, saveAgentPhoto, updateAgentTask } from "@/lib/ai/agent-tasks";
 import { readDatabase } from "@/lib/db/store";
-import { AGENT_FIELDS, type AgentDraft, type AgentHistoryEntry, type AgentTurnResult } from "@/types/agent";
+import { guardUserInput, redactAgentText, safeAgentField, safeAgentHistory } from "@/lib/ai/agent-safety";
+import { AGENT_FIELDS, type AgentDraft, type AgentTurnResult } from "@/types/agent";
 import { ITEM_CATEGORIES, POST_TYPES } from "@/types/api";
 import { ApiError, json } from "../_http";
 import { rateLimited } from "../_rate-limit";
+import { demoSession } from "../_session";
 import { IMAGE_JSON_LIMIT, choice, imageDataUrl, invalid, optionalString, readObject, requiredString } from "../_validation";
 
 export const runtime = "nodejs";
@@ -27,11 +29,11 @@ function readDraft(value: unknown): AgentDraft {
   return {
     intent: draft.intent === undefined ? undefined : choice(draft.intent, POST_TYPES, "任务方向"),
     details: {
-      item: optionalString(fields.item, "物品", 90),
-      features: optionalString(fields.features, "特征", 220),
-      color: optionalString(fields.color, "颜色", 30),
-      place: optionalString(fields.place, "地点", 120),
-      time: optionalString(fields.time, "时间", 80),
+      item: safeAgentField(optionalString(fields.item, "物品", 90))?.slice(0, 90),
+      features: safeAgentField(optionalString(fields.features, "特征", 220))?.slice(0, 220),
+      color: safeAgentField(optionalString(fields.color, "颜色", 30))?.slice(0, 30),
+      place: safeAgentField(optionalString(fields.place, "地点", 120))?.slice(0, 120),
+      time: safeAgentField(optionalString(fields.time, "时间", 80))?.slice(0, 80),
       category: fields.category === undefined ? undefined : choice(fields.category, ITEM_CATEGORIES, "物品分类"),
     },
     asked: draft.asked.map(field => choice(field, AGENT_FIELDS, "追问字段")),
@@ -39,22 +41,16 @@ function readDraft(value: unknown): AgentDraft {
   };
 }
 
-function readHistory(value: unknown): AgentHistoryEntry[] {
+function readHistory(value: unknown) {
   if (value === undefined) return [];
   if (!Array.isArray(value)) invalid("对话历史无效。");
-  const entries: AgentHistoryEntry[] = [];
-  for (const item of value.slice(-12)) {
-    if (typeof item !== "object" || !item || Array.isArray(item)) continue;
-    const entry = item as Record<string, unknown>;
-    if (entry.role !== "user" && entry.role !== "assistant") continue;
-    if (typeof entry.text !== "string" || !entry.text.trim()) continue;
-    entries.push({ role: entry.role, text: entry.text.trim().slice(0, 400) });
-  }
-  return entries;
+  return safeAgentHistory(value);
 }
 
 export function POST(request: Request) {
   return rateLimited(request, async () => {
+    const session = await demoSession();
+    if (!session) throw new ApiError(401, "session_required", "请刷新页面开启演示会话。");
     const input = await readObject(request, IMAGE_JSON_LIMIT);
     const id = taskId(input.id);
     const message = optionalString(input.message, "消息", 500) ?? "";
@@ -62,12 +58,15 @@ export function POST(request: Request) {
     if (!message && !photo) invalid("请发送消息或上传照片。");
     const image = photo ? imageDataUrl(photo) : undefined;
     const draft = readDraft(input.draft);
+    const blocked = guardUserInput(message, Boolean(draft.pending));
+    if (blocked) return json<AgentTurnResult>({ draft, reply: blocked.reply });
     const history = readHistory(input.history);
-    const [existingTask, database] = await Promise.all([getAgentTask(id), readDatabase()]);
-    const campus = buildPublicCampusContext(database.items.map(entry => entry.item));
+    const database = await readDatabase();
+    const existingTask = getAgentTask(database, id, session);
     const [turn, photoEmbedding] = await Promise.all([
-      advanceDialogue(draft, message, image, history, Boolean(existingTask), campus),
-      image ? saveAgentPhoto(id, image) : Promise.resolve(undefined),
+      advanceDialogue(draft, redactAgentText(message), image, history, Boolean(existingTask),
+        () => buildPublicCampusContext(database.items.map(({ item }) => item))),
+      image ? saveAgentPhoto(id, session, image) : Promise.resolve(undefined),
     ]);
     if (!turn.ready) {
       return json<AgentTurnResult>({
@@ -78,8 +77,9 @@ export function POST(request: Request) {
     }
     const intent = turn.draft.intent ?? "lost";
     const task = existingTask && turn.cluesUpdated
-      ? (await updateAgentTask(id, turn.draft.details, intent, photoEmbedding)) ?? existingTask
-      : await createAgentTask(id, turn.draft.details, intent);
+      ? await updateAgentTask(id, session, turn.draft.details, intent, photoEmbedding)
+      : await createAgentTask(id, session, turn.draft.details, intent);
+    if (!task) throw new ApiError(404, "agent_task_missing", "这条监控任务已失效，可以新建一条。");
     const updatedNotice = existingTask && turn.cluesUpdated
       ? (task.initial.length
         ? `已根据新线索重新比对，目前找到 ${task.initial.length} 条可能匹配的记录，持续监控中。`
@@ -99,8 +99,10 @@ export function POST(request: Request) {
 
 export function GET(request: Request) {
   return rateLimited(request, async () => {
+    const session = await demoSession();
+    if (!session) throw new ApiError(401, "session_required", "请刷新页面开启演示会话。");
     const id = taskId(new URL(request.url).searchParams.get("task") ?? undefined);
-    const task = await getAgentTask(id);
+    const task = getAgentTask(await readDatabase(), id, session);
     if (!task) throw new ApiError(404, "agent_task_missing", "没有找到这条寻物任务。");
     return json(task);
   });

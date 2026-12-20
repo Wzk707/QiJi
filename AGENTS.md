@@ -37,8 +37,8 @@
    - **Codex / Muse（团队协作者）**：按约定任务负责后端接口稳定性、AI 能力与回归测试脚本、源码打包验收与说明文档等专项工作；涉及推翻已验收逻辑（匹配权重、认领安全规则）须先协商确认。
 2. **禁止并发修改同一工作区**：同一时间只允许一位成员修改代码并执行 `git commit`，避免暂存区与文件覆盖冲突。
 3. **提交前强制门禁**：
-   - 必须通过 `npm run typecheck`、`npm run lint`、`npm run build`、`npm run test:api`；
-   - 部署前后可用 `npm run check:deploy` 与 `npm run verify:live -- <URL>` 做只读验收；
+   - 必须通过 `npm run typecheck`、`npm run lint`、`npm run build`、`npm run test:api` 和 `npm run check:deploy`。
+   - 禁止读取本机配置或运行数据的审查，使用隔离副本及合成配置执行检查。部署前后可用 `npm run verify:live -- <URL>` 验收。
    - Commit message 必须写清**改了什么、为什么改**，方便下一位 AI 成员快速理解上下文。
 4. **安全与隐私红线**：
    - 密钥仅放 `.env.local`（服务器 `/etc/zhixun-campus.env`），严禁硬编码、提交进 Git 或在任何日志/输出中打印；

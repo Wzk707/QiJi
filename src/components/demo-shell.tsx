@@ -71,31 +71,37 @@ export function DemoShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const publishing = pathname === "/publish";
   const [toast, setToast] = useState("");
-  const [meBadge, setMeBadge] = useState(0);
+  const [badge, setBadge] = useState<{ role: DemoRole; count: number }>();
+  const meBadge = badge?.role === role ? badge.count : 0;
   const toastTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   useEffect(() => {
     const controller = new AbortController();
+    let pending = false;
     async function checkPending() {
-      if (document.hidden) return;
+      if (document.hidden || pending) return;
+      pending = true;
       try {
-        const data = await campusApi.me(role, controller.signal);
+        const data = await campusApi.me(role, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
         if (controller.signal.aborted) return;
         const count = role === "finder"
           ? data.reviews.filter(entry => entry.phase === "pending" || (entry.phase === "approved" && !entry.finderConfirmed)).length
           : role === "admin"
             ? data.notifications.length
             : data.myClaims.filter(entry => entry.phase === "approved" && !entry.claimantConfirmed).length;
-        setMeBadge(count);
+        setBadge({ role, count });
       } catch { /* Silent background badge check. */ }
+      finally { pending = false; }
     }
     void checkPending();
     window.addEventListener("focus", checkPending);
+    document.addEventListener("visibilitychange", checkPending);
     return () => {
       controller.abort();
       window.removeEventListener("focus", checkPending);
+      document.removeEventListener("visibilitychange", checkPending);
     };
   }, [role, pathname]);
 
@@ -126,11 +132,12 @@ export function DemoShell({ children }: { children: ReactNode }) {
         <span className="hidden lg:inline">数据看板</span>
         <span className="lg:hidden">看板</span>
       </Link>
-      <Link href="/me" className="relative" aria-current={pathname === "/me" ? "page" : undefined}>
+      <Link href="/me" className="relative" aria-current={pathname === "/me" ? "page" : undefined}
+        aria-label={meBadge > 0 ? `我的，${meBadge} 条待处理` : undefined}>
         <NavIcon kind="me" />
         <span>我的</span>
         {meBadge > 0 && (
-          <span className="nav-badge-dot" aria-label={`${meBadge} 条待处理`}>
+          <span className="nav-badge-dot" aria-hidden="true">
             {meBadge > 9 ? "9+" : meBadge}
           </span>
         )}

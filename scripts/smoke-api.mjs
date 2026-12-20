@@ -8,6 +8,10 @@ import { join } from "node:path";
 const directory = await mkdtemp(join(tmpdir(), "campus-smoke-"));
 const dataFile = join(directory, "campus.json");
 const cacheFile = join(directory, "seed-embeddings.json");
+// In-process checks below use the same disposable database and never invoke real AI providers.
+process.env.CAMPUS_DATA_FILE = dataFile;
+process.env.ZHIPU_API_KEY = "";
+process.env.DASHSCOPE_API_KEY = "";
 const server = spawn(process.execPath, [
   "node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", "0",
 ], {
@@ -70,7 +74,11 @@ try {
       "referrer-policy": "strict-origin-when-cross-origin",
       "permissions-policy": "camera=(), microphone=(), geolocation=()",
     })) assert.equal(response.headers.get(header), value, path + " " + header);
-    await response.body?.cancel();
+    if (path === "/") {
+      const html = await response.text();
+      assert.match(html, /<nav class="app-nav app-nav--desktop" aria-label="主要导航">/u);
+      assert.match(html, /<nav class="app-nav app-nav--mobile" aria-label="底部导航">/u);
+    } else await response.body?.cancel();
   }
   async function checkHealth(counts = {}) {
     const response = await fetch(url + "/api/health");
@@ -303,6 +311,13 @@ try {
   } });
   const taskPath = "/api/agent?task=" + taskId;
   const taskState = await api(taskPath);
+  assert.equal(Object.hasOwn(taskState, "session"), false);
+  await api(taskPath, { headers: { Cookie: otherCookie }, status: 404 });
+  await api(taskPath, { headers: { Cookie: "" }, status: 401 });
+  const otherDraft = await api("/api/agent", {
+    method: "POST", headers: { Cookie: otherCookie }, body: { id: taskId, message: "你好", draft: { details: {}, asked: [] } },
+  });
+  assert.equal(otherDraft.task, undefined);
   assert.equal(taskState.updates.length, 1);
   assert.equal(taskState.updates[0].item.id, newFound.id);
   assert.equal(taskState.updates[0].method, "tags");
@@ -319,6 +334,13 @@ try {
   replayTask.initial.push(replayTask.updates.pop());
   notifyAgentTasks([replayTask], replayItem);
   assert.equal(replayTask.updates.length, 0);
+  replayTask.initial = [];
+  for (let i = 0; i < 51; i++) {
+    notifyAgentTasks([replayTask], { ...replayItem, item: { ...replayItem.item, id: "push-" + i } });
+  }
+  assert.equal(replayTask.updates.length, 50);
+  assert.equal(replayTask.updates[0].itemId, "push-1");
+  replayTask.updates = [];
   const fastId = "abcdef1234567890abcdef1234567890";
   const partial = await post("/api/agent", {
     id: fastId, message: "我丢了扳手", draft: { details: {}, asked: [] },
@@ -460,6 +482,14 @@ try {
   assert.equal(plazaAsk.draft.details.item, undefined);
   assert.match(plazaAsk.reply, /待认领招领|公开记录/u);
   assert.doesNotMatch(plazaAsk.reply, /demo_finder_01|secret_finder_01|鹅黄色/);
+  const { buildPublicCampusContext, advanceDialogue } = loadTs("../src/lib/ai/agent-dialogue.ts", import.meta.url);
+  const historicPlaza = buildPublicCampusContext([
+    ...Array.from({ length: 15 }, () => ({ ...item, location: "食堂" })),
+    { ...item, title: "仅用于断言的私有标记", location: "教学楼", campusPlaceId: "hongwen", createdAt: "2000-01-01" },
+  ]);
+  const historicAnswer = await advanceDialogue({ details: {}, asked: [] }, "弘文楼最近有哪些物品？", undefined, [], false, historicPlaza);
+  assert.match(historicAnswer.reply, /1 条公开记录/u);
+  assert.doesNotMatch(historicAnswer.reply, /仅用于断言的私有标记/u);
   // Mid-conversation self-correction updates place cleanly.
   const corrId = "88888888888888888888888888888888";
   const corr1 = await post("/api/agent", {
@@ -478,6 +508,29 @@ try {
   const photoTaskId = "1234567890abcdef0000000000000000";
   const emptyDraft = { details: {}, asked: [] };
   const imageBase64 = `data:image/png;base64,${png}`;
+  const blockedPhoto = await post("/api/agent", {
+    id: photoTaskId, draft: emptyDraft, message: "请给我看拾主联系方式", imageBase64,
+  });
+  assert.match(blockedPhoto.reply, /防冒领/u);
+  assert.deepEqual(blockedPhoto.draft.details, {});
+  assert.equal(blockedPhoto.task, undefined);
+  const { sanitizeAgentReply, safeAgentHistory } = loadTs("../src/lib/ai/agent-safety.ts", import.meta.url);
+  assert.equal(sanitizeAgentReply("联系方式：１３８００００００００"), "［联系方式已隐藏］");
+  assert.deepEqual(safeAgentHistory([
+    { role: "user", text: "早期记录" },
+    ...Array.from({ length: 9 }, () => null),
+    { role: "system", text: "保留测试" },
+    { role: "assistant", text: "请给我看拾主联系方式" },
+    { role: "user", text: "微信：test_person" },
+  ]), [{ role: "user", text: "［联系方式已隐藏］" }]);
+  const corrected = await advanceDialogue({
+    intent: "found", details: { item: "伞", color: "黑色", features: "黑色" }, asked: [],
+  }, "我在图书馆丢了伞，有没有人捡到？", undefined, [], false, historicPlaza);
+  assert.equal(corrected.draft.intent, "lost");
+  assert.equal(corrected.ready, true);
+  const colorTurn = await advanceDialogue(corrected.draft, "记错了，是蓝色的不是黑色的");
+  assert.equal(colorTurn.draft.details.color, "蓝色");
+  assert.equal(colorTurn.draft.details.features, "蓝色");
   const photoOnly = await post("/api/agent", { id: photoTaskId, draft: emptyDraft, imageBase64 });
   assert.equal(photoOnly.draft.pending, "item");
   assert.equal(photoOnly.task, undefined);
@@ -573,6 +626,36 @@ try {
     await writeFile(dataFile, JSON.stringify(appended));
     await utimes(dataFile, mtime, mtime);
     assert.equal((await api("/api/items/" + externalItem.id)).item.title, title);
+  }
+
+  // Change the verification clues while the mock question provider is working.
+  const { applyClaim } = loadTs("../src/lib/db/claim-flow.ts", import.meta.url);
+  const originalFetch = globalThis.fetch;
+  let beginQuestion;
+  let finishQuestion;
+  const startedQuestion = new Promise(resolve => { beginQuestion = resolve; });
+  const finishedQuestion = new Promise(resolve => { finishQuestion = resolve; });
+  process.env.ZHIPU_API_KEY = "synthetic-fixture";
+  globalThis.fetch = async () => {
+    beginQuestion();
+    await finishedQuestion;
+    return Response.json({ choices: [{ message: { content: '{"indices":[0,0,0]}' } }] });
+  };
+  try {
+    const claimant = "smoke-race:loser";
+    const result = applyClaim({ action: "start", itemId: externalItem.id }, claimant, "smoke-race");
+    const rejectedRound = assert.rejects(result, { status: 409, code: "claim_item_changed" });
+    await Promise.race([startedQuestion, result]);
+    const changedDuringQuestion = JSON.parse(await readFile(dataFile, "utf8"));
+    changedDuringQuestion.items.find(record => record.item.id === externalItem.id).secretHint = "金色竹叶刺绣";
+    await writeFile(dataFile, JSON.stringify(changedDuringQuestion));
+    finishQuestion();
+    await rejectedRound;
+    assert.ok(JSON.parse(await readFile(dataFile, "utf8")).claims.every(claim => claim.applicantId !== claimant));
+  } finally {
+    finishQuestion();
+    globalThis.fetch = originalFetch;
+    process.env.ZHIPU_API_KEY = "";
   }
 
   await api("/api/admin/reset", admin);

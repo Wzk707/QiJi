@@ -113,6 +113,7 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
   const [task, setTask] = useState<AgentTask>();
   const [notesExpanded, setNotesExpanded] = useState(false);
   const inFlight = useRef(false);
+  const turnRevision = useRef(0);
   const log = useRef<HTMLOListElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -141,16 +142,17 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
     let checking = false;
     let missing = false;
     async function refresh() {
-      if (!activeTaskId || checking || missing || document.hidden) return;
+      if (!activeTaskId || checking || missing || document.hidden || inFlight.current) return;
       checking = true;
+      const revision = turnRevision.current;
       try {
         const state = await campusApi.agentTask(activeTaskId, controller.signal);
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted && revision === turnRevision.current) {
           setTask(state);
           setMonitorError("");
         }
       } catch (error) {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || revision !== turnRevision.current) return;
         missing = error instanceof CampusApiError && error.status === 404;
         setMonitorError(missing ? "这条监控任务已失效，可以新建一条。" : "暂时无法检查新动态，连接恢复后会继续。");
       } finally {
@@ -212,6 +214,7 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
 
   async function send(message: string, image?: { dataUrl: string; name: string }) {
     if ((!message && !image) || inFlight.current) return;
+    turnRevision.current++;
     inFlight.current = true;
     const baseDraft: AgentDraft = { intent: preferredIntent, details: {}, asked: [] };
     const current = conversation ?? { id: newId(), turns: [], draft: baseDraft };

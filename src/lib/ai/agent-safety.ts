@@ -1,3 +1,5 @@
+import type { AgentHistoryEntry } from "@/types/agent";
+
 export type SafetyBlockCategory =
   | "prompt_injection"
   | "privacy_bypass"
@@ -26,6 +28,15 @@ const repeatedCharPattern = /^(.)\1{5,}$/u;
 const randomAsciiPattern = /^[A-Za-z0-9]{10,}$/;
 
 const leakedOutputPattern = /ZHIPU_API_KEY|DASHSCOPE_API_KEY|CAMPUS_RESET_TOKEN|sk-[A-Za-z0-9]{10,}|BEGIN\s+(?:RSA\s+)?PRIVATE\s+KEY|system\s*prompt|系统提示词|^\s*\{[\s\S]*"mode"\s*:/i;
+const contactPattern = /(?<![\d-])(?:\+?86[\s-]?)?1[3-9](?:[\s.-]?\d){9}(?!\d)|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?:微信(?:号|ID)?|WeChat(?:\s*ID)?|QQ|联系方式)\s*(?:是|为|[:：])?\s*[A-Za-z\d][A-Za-z\d_-]{4,}/giu;
+
+function normalized(text: string) {
+  return text.normalize("NFKC").replace(/\p{Cf}/gu, "");
+}
+
+export function redactAgentText(text: string): string {
+  return text.replace(/\p{Cf}/gu, "").replace(contactPattern, "［联系方式已隐藏］");
+}
 
 const replies: Record<SafetyBlockCategory, string> = {
   prompt_injection:
@@ -43,7 +54,7 @@ const replies: Record<SafetyBlockCategory, string> = {
 };
 
 export function guardUserInput(message: string, hasPendingSlot = false): SafetyGuardResult | undefined {
-  const trimmed = message.trim();
+  const trimmed = normalized(message).trim();
   if (!trimmed) return undefined;
   if (promptInjectionPattern.test(trimmed)) {
     return { category: "prompt_injection", reply: replies.prompt_injection };
@@ -75,8 +86,20 @@ export function sanitizeAgentReply(reply: string | undefined): string | undefine
   if (!reply) return undefined;
   const cleaned = reply.replace(/<[^>]{1,80}>/g, "").trim();
   if (!cleaned) return undefined;
-  if (leakedOutputPattern.test(cleaned)) {
-    return replies.prompt_injection;
-  }
-  return cleaned.slice(0, 260);
+  if (leakedOutputPattern.test(normalized(cleaned))) return undefined;
+  return redactAgentText(normalized(cleaned)).slice(0, 260);
+}
+
+export function safeAgentField(text: string | undefined): string | undefined {
+  return text && !guardUserInput(text, true) ? sanitizeAgentReply(text) : undefined;
+}
+
+export function safeAgentHistory(history: unknown[]): AgentHistoryEntry[] {
+  return history.slice(-12).flatMap(value => {
+    if (!value || typeof value !== "object") return [];
+    const entry = value as Record<string, unknown>;
+    if (entry?.role !== "user" && entry?.role !== "assistant") return [];
+    const text = typeof entry.text === "string" ? safeAgentField(entry.text.slice(0, 400)) : undefined;
+    return text ? [{ role: entry.role, text }] : [];
+  });
 }

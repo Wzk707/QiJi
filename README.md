@@ -76,6 +76,8 @@ npm run embedding:backfill
 
 ## 质量检查、部署验收与源码打包
 
+小智监控归属当前演示会话，旧版未绑定会话的监控需重新匹配。
+
 ```bash
 npm run typecheck                     # TypeScript 类型检查
 npm run lint                          # ESLint 代码检查
