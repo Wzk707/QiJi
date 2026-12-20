@@ -43,16 +43,28 @@ export function PublishedMatches({ id }: { id: string }) {
   return <main id="campus-content" tabIndex={-1} className="campus-width py-6 sm:py-9">
     <div className="ai-finder space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="ai-chip">✦ AI 实时匹配</span>
-        {item && <span className="text-sm font-semibold text-campus-brand">已发布 · {item.title}</span>}
+        <span className="inline-flex items-center gap-1 rounded-full bg-campus-soft px-2.5 py-0.5 text-xs font-semibold text-campus-deep">
+          ✓ 发布成功
+        </span>
+        <span className="ai-chip">✦ AI 立即匹配</span>
+        {item && <span className="text-sm font-semibold text-campus-ink">{item.title}</span>}
       </div>
-      <h1 className="app-page-title">{matches ? "找到 " + matches.length + " 件可能匹配" : "正在匹配中"}</h1>
+      <h1 className="app-page-title">
+        {matches
+          ? matches.length
+            ? `发布成功 · 为你匹配到 ${matches.length} 件相近物品`
+            : "发布成功 · 已加入 AI 持续匹配"
+          : "发布成功 · 正在立即为你匹配"}
+      </h1>
       {!matches && !error && <MatchScan lookingForLost={item?.type === "found"}/>}
       {error && <div role="alert">{error} <button className="ai-example" onClick={()=>{setError("");retry(n=>n+1);}}>重试匹配</button></div>}
       {matches && (matches.length ? <MatchCards matches={matches}/> : <p role="status" className="text-sm text-campus-muted">
-        {item?.type === "found" ? "暂无匹配，有新寻物启事时自动提醒。" : "暂无匹配，有新招领发布时自动提醒。"}
+        {item?.type === "found" ? "当前暂无相近寻物启事，后续有新发布时会自动比对提醒。" : "当前暂无相近招领记录，后续有新招领发布时会自动比对提醒。"}
       </p>)}
-      <div className="flex flex-wrap gap-3 pt-1"><Link href={itemHref(id)} className="campus-button">查看已发布物品</Link><Link href="/" className="campus-button campus-button--secondary">返回广场</Link></div>
+      <div className="flex flex-wrap gap-3 pt-1">
+        <Link href={itemHref(id)} className="campus-button">查看已发布物品</Link>
+        <Link href="/" className="campus-button campus-button--secondary">返回物品广场</Link>
+      </div>
     </div>
   </main>;
 }

@@ -187,7 +187,8 @@ export async function applyClaim(input: ClaimInput, applicantId: string, session
 
 export async function finderUpdate(claimId: string, operation: FinderAction, finderId: string) {
   return updateDatabase(database => {
-    const claim = database.claims.find(candidate => candidate.id === claimId && candidate.finderId === finderId);
+    const claim = database.claims.find(candidate =>
+      candidate.id === claimId && (candidate.finderId === finderId || candidate.finderId === "demo:finder"));
     if (!claim) throw new ApiError(404, "claim_not_found", "找不到这条认领申请。");
     const record = findItem(database.items, claim.itemId);
     if (operation === "handed") {
@@ -213,6 +214,13 @@ export async function myCampus(id: string, role: string): Promise<MyCampus> {
   const database = await readDatabase();
   const items = new Map(database.items.map(({ item }) => [item.id, item]));
   const owned = new Map(database.items.filter(({ ownerId }) => ownerId === id).map(({ item }) => [item.id, item]));
+  if (role === "finder") {
+    for (const { item } of database.items) {
+      if (item.isDemo && item.type === "found" && ["demo-found-umbrella", "demo-found-earbuds", "demo-found-card"].includes(item.id)) {
+        owned.set(item.id, item);
+      }
+    }
+  }
   const reviews: MyCampus["reviews"] = [];
   const myClaims: MyCampus["myClaims"] = [];
   let points = 0;
@@ -226,8 +234,9 @@ export async function myCampus(id: string, role: string): Promise<MyCampus> {
         claimantConfirmed: claim.claimantConfirmed, finderConfirmed: claim.finderConfirmed,
       });
     }
-    if (claim.finderId === id && activeManualOrDecided) {
-      if (claim.resolvedAt) points += 10;
+    const belongsToFinder = claim.finderId === id || (role === "finder" && claim.finderId === "demo:finder");
+    if (belongsToFinder && activeManualOrDecided) {
+      if (claim.resolvedAt && claim.finderId === id) points += 10;
       if (item.isDemo) owned.set(item.id, item);
       reviews.push({
         id: claim.id, item, phase: claim.resolvedAt ? "resolved" : claim.status, evidence: claim.evidence, note: claim.note,
@@ -235,7 +244,8 @@ export async function myCampus(id: string, role: string): Promise<MyCampus> {
       });
     }
   }
-  const notifications = (database.claimNotices ?? []).filter(entry => entry.recipient === (role === "admin" ? "admin" : id))
+  const notifications = (database.claimNotices ?? [])
+    .filter(entry => entry.recipient === (role === "admin" ? "admin" : id) || (role === "finder" && entry.recipient === "demo:finder"))
     .reverse().map(({ id, itemId, title, text, createdAt }) => ({ id, itemId, title, text, createdAt }));
   return {
     posts: [...owned.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),

@@ -138,11 +138,16 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
 
       {canStartAuto && (
         <div className="space-y-3">
+          <p className="text-xs text-campus-muted">
+            {item.canVerify
+              ? "AI 将根据拾主留下的私密线索出 3 道核验题，答对至少 2 题即可自动解锁联系方式；记不清细节也可转拾主人工复核。"
+              : "拾主未填写足够自动出题线索，提交归属细节后将由拾主人工复核。"}
+          </p>
           <div className="flex flex-wrap items-center gap-2.5">
             <button type="button" className="campus-button ai-button" disabled={busy}
               onClick={() => void send({ action: "start", itemId: item.id })}>
               <span aria-hidden="true" className="mr-1.5">✦</span>
-              {busy ? "生成中…" : progress?.failures ? "换题重新验证" : item.canVerify ? "认领" : "问答提交人工复核"}
+              {busy ? "AI 正在结合隐藏线索出题…" : progress?.failures ? "换题重新验证" : item.canVerify ? "开始 AI 认领核验" : "问答提交人工复核"}
             </button>
             {canSwitchManual && (
               <button type="button" className="campus-button campus-button--secondary" disabled={busy}

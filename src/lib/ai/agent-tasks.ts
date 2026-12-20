@@ -87,9 +87,10 @@ export async function createAgentTask(id: string, session: string, details: Agen
     if (previous) return taskView(previous, database.items);
     const savedPhoto = recentPhotoDrafts(database.agentPhotoDrafts, session).find(draft => draft.id === id && draft.session === session);
     const embedding = savedPhoto?.embedding ?? textEmbedding;
-    const { matches } = matchRecords(targetTypeFor(intent), clues, database.items, embedding);
+    const taskClues: Clues = { ...clues, hasImage: Boolean(savedPhoto) };
+    const { matches } = matchRecords(targetTypeFor(intent), taskClues, database.items, embedding);
     const task: StoredAgentTask = {
-      id, session, intent, details, clues, embedding, initial: matches.filter(match => match.score >= 55).map(compact), updates: [],
+      id, session, intent, details, clues: taskClues, embedding, initial: matches.filter(match => match.score >= 55).map(compact), updates: [],
     };
     tasks.push(task);
     if (database.agentPhotoDrafts) database.agentPhotoDrafts = recentPhotoDrafts(database.agentPhotoDrafts, session, id);
@@ -109,11 +110,12 @@ export async function updateAgentTask(
   return updateDatabase(database => {
     const task = database.agentTasks?.find(entry => entry.id === id && entry.session === session);
     if (!task) return undefined;
+    const taskClues: Clues = { ...clues, hasImage: Boolean(photoEmbedding || (!textEmbedding && task.clues.hasImage)) };
     task.intent = intent;
     task.details = details;
-    task.clues = clues;
+    task.clues = taskClues;
     task.embedding = photoEmbedding ?? textEmbedding ?? task.embedding;
-    const { matches } = matchRecords(targetTypeFor(intent), clues, database.items, task.embedding);
+    const { matches } = matchRecords(targetTypeFor(intent), taskClues, database.items, task.embedding);
     task.initial = matches.filter(match => match.score >= 55).map(compact);
     const initialIds = new Set(task.initial.map(match => match.itemId));
     task.updates = task.updates.filter(match => !initialIds.has(match.itemId));

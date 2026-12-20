@@ -58,7 +58,31 @@ function serialize<T>(operation: () => Promise<T>): Promise<T> {
 async function initialDatabase(previous?: StoredItem[]): Promise<Database> {
   const items = seedItems();
   await syncSeedEmbeddings(seedCacheFile, items, previous);
-  return { version: 1, items, claims: [] };
+  const demoCard = items.find(({ item }) => item.id === "demo-found-card");
+  const now = new Date(Date.now() - 45 * 60_000).toISOString();
+  const demoClaims: StoredClaim[] = demoCard ? [{
+    id: "demo-claim-card-review",
+    itemId: demoCard.item.id,
+    claimantName: "失主（演示）",
+    passed: false,
+    status: "pending",
+    method: "manual",
+    evidence: "校园卡套是深蓝色带挂绳的，夹层里面贴了一张橘色小猫咪贴纸，应该是在弘文楼二楼饮水机旁掉的。",
+    applicantId: "demo:loser",
+    finderId: "demo:finder",
+    createdAt: now,
+    updatedAt: now,
+    failures: 1,
+  }] : [];
+  const demoNotices = demoCard ? [{
+    id: "demo-notice-card-review",
+    recipient: "demo:finder",
+    itemId: demoCard.item.id,
+    title: demoCard.item.title,
+    text: "有失主提交了人工认领复核申请，请核对夹层贴纸线索后决定是否解锁联系方式。",
+    createdAt: now,
+  }] : [];
+  return { version: 1, items, claims: demoClaims, claimNotices: demoNotices };
 }
 
 function restoreClaimState(database: Database): Database {

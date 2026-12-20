@@ -577,27 +577,31 @@ try {
   await removeItem(newFound.id, { ...admin.headers, Cookie: otherCookie }, 404);
   await removeItem("missing-item-id", finder, 404);
 
-  // Higher cosine on the first candidate must still yield to the higher combined display score.
+  // Higher cosine on the first candidate must still yield to the higher combined display score,
+  // and unrelated same-location items with modest raw text cosine must be filtered out.
   const sortSource = "sort-source";
   const sortVector = "sort-vector";
   const sortTotal = "sort-total";
+  const sortNoise = "sort-noise";
   const sortData = JSON.parse(await readFile(dataFile, "utf8"));
   const embedding = value => [value, Math.sqrt(1 - value ** 2), ...Array(766).fill(0)];
-  for (const [id, type, category, location, raw] of [
-    [sortSource, "lost", "其他", "宿舍区", 1],
-    [sortVector, "found", "证件卡包", "食堂", 0.30],
-    [sortTotal, "found", "其他", "宿舍区", 0.15],
+  for (const [id, type, title, category, location, raw] of [
+    [sortSource, "lost", "Qxz Fixture", "其他", "宿舍区", 1],
+    [sortVector, "found", "Qxz Fixture", "证件卡包", "食堂", 0.85],
+    [sortTotal, "found", "Qxz Fixture", "其他", "宿舍区", 0.68],
+    [sortNoise, "found", "紫色活页笔记本", "书籍文具", "宿舍区", 0.57],
   ]) {
     sortData.items.push({
-      item: { ...item, id, title: "Qxz Fixture", description: "", tags: [], color: "", type, category, location, status: "open" },
+      item: { ...item, id, title, description: "", tags: [], color: "", type, category, location, status: "open" },
       hasReportedTime: false,
       embedding: embedding(raw),
     });
   }
   await writeFile(dataFile, JSON.stringify(sortData), "utf8");
   const sorted = await post(matchPath, { itemId: sortSource });
-  assert.deepEqual(sorted.matches.map(({ item, score }) => [item.id, score]), [[sortTotal, 85], [sortVector, 63]]);
+  assert.deepEqual(sorted.matches.map(({ item, score }) => [item.id, score]), [[sortTotal, 68], [sortVector, 58]]);
   assert.ok(sorted.matches[0].vector < sorted.matches[1].vector);
+  assert.ok(!sorted.matches.some(({ item }) => item.id === sortNoise), "low-similarity unrelated item must not appear");
 
   // An upgraded DB can already exceed both limits. Subsequent appends evict the oldest entries.
   const history = JSON.parse(await readFile(dataFile, "utf8"));

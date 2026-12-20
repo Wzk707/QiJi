@@ -11,21 +11,36 @@ export class CampusApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+async function request<T>(path: string, options?: RequestInit, retryable = false): Promise<T> {
   const headers = new Headers(options?.headers);
   if (options?.body) headers.set("Content-Type", "application/json");
-  let response: Response;
-  try {
-    response = await fetch(`/api${path}`, { cache: "no-store", ...options, headers });
-  } catch (error) {
-    if (options?.signal?.aborted) throw error;
-    throw new CampusApiError(0, "连接失败，请检查网络后重试。");
+  const method = (options?.method ?? "GET").toUpperCase();
+  const canRetry = retryable || method === "GET";
+  const maxAttempts = canRetry ? 3 : 1;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    let response: Response;
+    try {
+      response = await fetch(`/api${path}`, { cache: "no-store", ...options, headers });
+    } catch (error) {
+      if (options?.signal?.aborted) throw error;
+      if (attempt < maxAttempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 260 * (attempt + 1)));
+        continue;
+      }
+      throw new CampusApiError(0, "连接失败，请检查网络后重试。");
+    }
+    if (canRetry && attempt < maxAttempts - 1 && [502, 503, 504].includes(response.status)) {
+      await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+      continue;
+    }
+    if (!response.ok) {
+      const result: ApiErrorResponse | undefined = await response.json().catch(() => undefined);
+      throw new CampusApiError(response.status, result?.error?.message || "服务暂时不可用，请稍后重试。");
+    }
+    return response.json() as Promise<T>;
   }
-  if (!response.ok) {
-    const result: ApiErrorResponse | undefined = await response.json().catch(() => undefined);
-    throw new CampusApiError(response.status, result?.error?.message || "服务暂时不可用，请稍后重试。");
-  }
-  return response.json() as Promise<T>;
+  throw new CampusApiError(0, "连接失败，请检查网络后重试。");
 }
 
 export function getErrorMessage(error: unknown): string {
@@ -46,7 +61,7 @@ export function itemsQueryString(query: ItemsQuery): string {
 let session: Promise<unknown> | undefined;
 
 async function personal<T>(path: string, role: DemoRole, options?: RequestInit, retried = false): Promise<T> {
-  session ??= request("/session", { method: "POST" }).catch(error => {
+  session ??= request("/session", { method: "POST" }, true).catch(error => {
     session = undefined;
     throw error;
   });
@@ -92,10 +107,10 @@ export const campusApi = {
     return request<AnalyzeImageResult>("/ai/analyze-image", { method: "POST", body: JSON.stringify(input) });
   },
   match(id: string, signal?: AbortSignal) {
-    return request<MatchResult>("/ai/match", { method: "POST", body: JSON.stringify({ itemId: id }), signal });
+    return request<MatchResult>("/ai/match", { method: "POST", body: JSON.stringify({ itemId: id }), signal }, true);
   },
   searchMatches(input: Exclude<MatchInput, { itemId: string }>) {
-    return request<MatchResult>("/ai/match", { method: "POST", body: JSON.stringify(input) });
+    return request<MatchResult>("/ai/match", { method: "POST", body: JSON.stringify(input) }, true);
   },
   claim(input: ClaimInput) {
     return personal<ClaimProgress>("/claims", "loser", { method: "POST", body: JSON.stringify(input) });

@@ -116,14 +116,11 @@ function localChatReply(message: string, campus?: PublicCampusContext): string |
 }
 
 function resolveIntent(message: string, current?: PostType): PostType {
-  // An explicit first-person loss takes precedence over asking whether someone picked it up.
+  // Any explicit loss statement in the opening clause takes precedence over questions like "有没有人捡到".
   const firstClause = message.split(/(?:[，。！？；]|谁|有没有人)/u)[0];
-  if (/^我[^，。！？；]{0,24}?(?:丢了|遗失|弄丢|不见了)/u.test(firstClause) && !foundPhrase.test(firstClause)) return "lost";
+  if (lostPhrase.test(firstClause) && !foundPhrase.test(firstClause)) return "lost";
   if (foundPhrase.test(message)) return "found";
-  if (!current && lostPhrase.test(message)) return "lost";
-  if (current === "found" && /^我(?:刚才|昨天|今天|前天|在.{0,12})?(?:丢了|遗失|弄丢|掉了|不见了)/u.test(message)) {
-    return "lost";
-  }
+  if (lostPhrase.test(message)) return "lost";
   return current ?? "lost";
 }
 
@@ -131,10 +128,28 @@ function asksAboutPlaza(message: string) {
   return plazaQueryPattern.test(message) && !lostPhrase.test(message.split(/[，。！？；]/u)[0]);
 }
 
+const landmarkAliases: Array<[RegExp, (typeof CAMPUS_PLACES)[number]["id"]]> = [
+  [/李文正(?:图书馆)?/u, "library"],
+  [/弘文楼|中六/u, "hongwen"],
+  [/机电楼|中五/u, "engineering"],
+  [/渭庄(?:大)?操场|大操场/u, "central-field"],
+  [/渭庄食堂|二号食堂/u, "weizhuang-dining"],
+  [/林庐宿舍/u, "linlu-dorm"],
+  [/东区食堂/u, "east-dining"],
+  [/校园服务中心|服务中心/u, "service-center"],
+];
+
 function campusLocation(text: string) {
-  const landmark = CAMPUS_PLACES.find(place => text.includes(place.label.split("（")[0]));
+  const matchedAlias = landmarkAliases.find(([pattern]) => pattern.test(text));
+  const landmark = (matchedAlias && CAMPUS_PLACES.find(place => place.id === matchedAlias[1]))
+    ?? CAMPUS_PLACES.find(place => text.includes(place.label.split("（")[0]));
   return { landmark, location: landmark?.location ?? CAMPUS_LOCATIONS.find(place => place !== "其他" && text.includes(place)) };
 }
+
+const featureModifiers = [
+  "自动折叠", "折叠", "自动开合", "无线蓝牙", "蓝牙", "无线", "保温", "运动",
+  "活页", "金属", "透明框", "带挂绳", "挂绳", "带充电盒", "充电盒", "带杯套", "杯套", "针织",
+] as const;
 
 function localDetails(message: string): AgentDetails {
   const { landmark, location } = campusLocation(message);
@@ -144,11 +159,18 @@ function localDetails(message: string): AgentDetails {
   );
   const kind = itemKind(objectText.replaceAll("图书馆", " "));
   const color = itemColor(objectText);
+  const modifiers: string[] = [];
+  for (const mod of featureModifiers) {
+    if (objectText.includes(mod) && !modifiers.some(existing => existing.includes(mod))) {
+      modifiers.push(mod);
+    }
+  }
+  const featureParts = [color, ...modifiers].filter(Boolean);
   const rawNamed = objectText.match(/(?:丢了|遗失了?|找不到|落下了?|落在了?|弄丢了?|捡到了?|拾到了?|捡了|拾了|拾获了?|捡着了?|其实是|换成了?)(?:一?[把个件顶只串本张部条双支块])?([^，。！？；\s]{1,20})/u)?.[1];
   const named = rawNamed?.replace(/(?:帮我|让我|查一下|有没有|看看|找失主).*$/u, "").trim() || undefined;
   return {
     item: kind ? (kind.kind.name === "雨伞" ? "伞" : kind.kind.name) : named,
-    features: color || undefined,
+    features: featureParts.length ? featureParts.join("、") : undefined,
     place: landmark?.label ?? location,
     time,
     category: kind?.kind.category,

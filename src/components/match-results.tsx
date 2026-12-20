@@ -1,19 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { useEffect, useState } from "react";
 import { itemHref } from "@/lib/api-client";
 import { formatItemLocation, type DiscoveryMatch } from "@/types/api";
 import { formatCampusDate } from "./item-card";
+import { ItemThumb } from "./item-thumb";
 
 const phases = ["正在理解描述…", "正在比对物品库…", "正在计算匹配度…"];
 
 export function MatchScan({ lookingForLost = false }: { lookingForLost?: boolean }) {
   const [step, setStep] = useState(0);
   useEffect(() => {
-    const second = setTimeout(() => setStep(1), 500);
-    const third = setTimeout(() => setStep(2), 1000);
+    const second = setTimeout(() => setStep(1), 250);
+    const third = setTimeout(() => setStep(2), 500);
     return () => { clearTimeout(second); clearTimeout(third); };
   }, []);
   return (
@@ -25,7 +25,7 @@ export function MatchScan({ lookingForLost = false }: { lookingForLost?: boolean
 }
 
 export function scanDuration() {
-  return new Promise<void>(resolve => setTimeout(resolve, 1500));
+  return new Promise<void>(resolve => setTimeout(resolve, 650));
 }
 
 export function MatchCards({ matches }: { matches: DiscoveryMatch[] }) {
@@ -55,16 +55,17 @@ export function MatchCards({ matches }: { matches: DiscoveryMatch[] }) {
                         {item.title}
                       </Link>
                     </h3>
-                    {high && <span className="match-badge shrink-0">高匹配</span>}
+                    {high
+                      ? <span className="match-badge shrink-0">高匹配</span>
+                      : score < 65
+                        ? <span className="shrink-0 rounded-full bg-campus-bg px-2 py-0.5 text-[11px] font-medium text-campus-muted">可能相关</span>
+                        : null}
                   </div>
                   <p className="mt-0.5 truncate text-xs text-campus-muted">
                     {formatItemLocation(item)} · <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
                   </p>
                 </div>
-                {item.imageUrl && (
-                  <Image unoptimized src={item.imageUrl} alt="" width={48} height={48}
-                    className="size-12 shrink-0 rounded-lg border border-campus-line object-cover" />
-                )}
+                <ItemThumb src={item.imageUrl} alt="" category={item.category} size="match" />
               </div>
 
               <p className="text-xs leading-relaxed text-campus-muted">{reason}</p>

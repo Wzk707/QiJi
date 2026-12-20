@@ -1,4 +1,5 @@
 import { CampusZoneMap } from "@/components/campus-zone-map";
+import { formatCampusDate } from "@/components/item-card";
 import { campusDashboard, type CampusDashboard } from "@/lib/campus-dashboard";
 
 export const metadata = { title: "数据看板 · 智寻校园" };
@@ -6,17 +7,22 @@ export const dynamic = "force-dynamic";
 
 function Ranking({
   title,
+  scope,
   entries,
   accent = "brand",
 }: {
   title: string;
+  scope: string;
   entries: CampusDashboard["locations"];
   accent?: "brand" | "ai";
 }) {
-  const max = Math.max(1, ...entries.map((entry) => entry.count));
+  const scale = Math.max(3, ...entries.map((entry) => entry.count));
   return (
     <section className="campus-panel p-5 sm:p-7">
-      <h2 className="text-lg font-bold sm:text-xl">{title}</h2>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lg font-bold sm:text-xl">{title}</h2>
+        <span className="text-xs text-campus-muted">{scope}</span>
+      </div>
       <ol className="mt-5 space-y-4">
         {entries.map(({ label, count }, i) => (
           <li key={label}>
@@ -28,7 +34,7 @@ function Ranking({
               <strong className="font-bold tabular-nums">{count} 件</strong>
             </div>
             <span aria-hidden="true" className={`rank-track ${accent === "ai" ? "rank-track--ai" : ""}`}>
-              <i style={{ width: `${Math.round((100 * count) / max)}%` }} />
+              <i style={{ width: `${Math.round((100 * count) / scale)}%` }} />
             </span>
           </li>
         ))}
@@ -60,11 +66,14 @@ export default async function StatsPage() {
             <h1 className="app-page-title">数据看板</h1>
             {data.simulated && (
               <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-                含校园模拟数据
+                含 {data.demoCount} 条校园模拟数据
               </span>
             )}
           </div>
-          <p className="mt-1 text-sm text-campus-muted">{data.month}</p>
+          <p className="mt-1 text-xs text-campus-muted sm:text-sm">
+            {data.month} · 全站共 {data.totalItems} 条记录 · 更新于{" "}
+            <time dateTime={data.updatedAt}>{formatCampusDate(data.updatedAt)}</time>
+          </p>
         </div>
       </header>
 
@@ -75,28 +84,35 @@ export default async function StatsPage() {
           <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/80" aria-hidden="true">
             <div className="h-full rounded-full bg-campus-brand" style={{ width: `${rateNum}%` }} />
           </div>
-          <p>本月登记 {data.monthlyLost} 件，已寻回 {data.monthlyRecovered} 件</p>
+          <p>本月寻物登记 {data.monthlyLost} 件，已找回 {data.monthlyRecovered} 件</p>
         </section>
         <section className="dashboard-stat">
           <h2>累计寻回件数</h2>
           <strong>
             {data.totalRecovered} <small>件</small>
           </strong>
+          <p>含寻物已找回与招领已交接记录</p>
         </section>
         <section className="dashboard-stat dashboard-stat--ai">
-          <h2>✦ AI 平均首次匹配耗时</h2>
+          <h2>✦ AI 首次匹配平均耗时</h2>
           <strong>
             {matchSpeed.value} {matchSpeed.unit && <small>{matchSpeed.unit}</small>}
           </strong>
+          <p>从发布到 AI 首次命中候选物品</p>
         </section>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Ranking title="丢失高发地点排行" entries={data.locations} accent="brand" />
-        <Ranking title="高频丢失物品排行" entries={data.objects} accent="ai" />
+        <Ranking title="寻物高发地点排行" scope="统计口径：寻物启事" entries={data.locations} accent="brand" />
+        <Ranking title="高频遗失物品排行" scope="统计口径：寻物启事" entries={data.objects} accent="ai" />
       </div>
 
-      <CampusZoneMap places={data.zonePlaces} />
+      <CampusZoneMap
+        places={data.zonePlaces}
+        totalItems={data.totalItems}
+        mappedPlaceItems={data.mappedPlaceItems}
+        unmappedPlaceItems={data.unmappedPlaceItems}
+      />
     </main>
   );
 }

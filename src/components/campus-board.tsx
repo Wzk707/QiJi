@@ -41,6 +41,7 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
   const [aiFile, setAiFile] = useState<File>();
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState("");
+  const [aiFallbackNote, setAiFallbackNote] = useState("");
   const [aiResults, setAiResults] = useState<DiscoveryMatch[]>();
   const [aiLocal, setAiLocal] = useState(false);
   const [aiTargetType, setAiTargetType] = useState<PostType>("found");
@@ -54,12 +55,24 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
 
   useEffect(() => {
     const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 12000);
     campusApi.items(query, controller.signal)
-      .then((data) => { if (!controller.signal.aborted) setResult({ query, data }); })
+      .then((data) => {
+        window.clearTimeout(timer);
+        if (!controller.signal.aborted) setResult({ query, data });
+      })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted) setResult({ query, error: getErrorMessage(error) });
+        window.clearTimeout(timer);
+        if (!controller.signal.aborted) {
+          setResult({ query, error: getErrorMessage(error) });
+        } else {
+          setResult((prev) => (prev?.query === query ? prev : { query, error: "加载超时，请点击重试。" }));
+        }
       });
-    return () => controller.abort();
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [query]);
 
   function runSearch(next: ItemsQuery) {
@@ -73,6 +86,7 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
     setAiFile(undefined);
     setAiResults(undefined);
     setAiError("");
+    setAiFallbackNote("");
     if (aiPhoto.current) aiPhoto.current.value = "";
     runSearch({});
   }
@@ -81,6 +95,7 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
     event.preventDefault();
     if (aiBusy) return;
     setAiError("");
+    setAiFallbackNote("");
     setAiResults(undefined);
     const trimmed = searchText.trim();
     if (!trimmed && !aiFile) {
@@ -102,6 +117,19 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
       setAiLocal(res.usedMock);
       setAiTargetType(res.targetType ?? "found");
     } catch (e) {
+      if (trimmed) {
+        try {
+          const fallback = await campusApi.items({ q: trimmed });
+          setDraft((prev) => ({ ...prev, q: trimmed }));
+          setResult({ query: { ...query, q: trimmed }, data: fallback });
+          window.history.replaceState(null, "", `/${itemsQueryString({ ...query, q: trimmed })}`);
+          setQuery({ ...query, q: trimmed });
+          setAiFallbackNote(`AI 匹配暂不可用，已自动切换为关键词检索（找到 ${fallback.total} 条）。`);
+          return;
+        } catch {
+          // Fall through to show error if keyword fallback also fails.
+        }
+      }
       setAiError(e instanceof Error ? e.message : "匹配失败，请重试。");
     } finally {
       setAiBusy(false);
@@ -149,6 +177,11 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
         )}
 
         {aiBusy && <div className="mt-3 px-1"><MatchScan /></div>}
+        {aiFallbackNote && (
+          <p role="status" className="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs font-medium text-amber-900">
+            {aiFallbackNote}
+          </p>
+        )}
         {aiError && <p role="alert" className="mt-2.5 px-1 text-sm text-red-800">{aiError}</p>}
 
         {aiResults && (
@@ -209,7 +242,7 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
               ))}
             </div>
             <span role="status" className="text-xs text-campus-muted">
-              {data ? `${data.total} 条` : ""}
+              {data ? `${data.total} 条 · 按最新排序` : ""}
             </span>
           </div>
 
@@ -224,7 +257,7 @@ export function CampusBoard({ initialQuery }: { initialQuery: ItemsQuery }) {
                 runSearch({ ...query, status: nextStatus });
               }}
             >
-              仅看待认领
+              仅看待处理
             </button>
             <button
               type="button"

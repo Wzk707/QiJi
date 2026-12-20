@@ -6,16 +6,21 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } fro
 import { campusApi, CampusApiError, getErrorMessage } from "@/lib/api-client";
 import { preparePhoto, supportedPhotos } from "@/lib/item-photo";
 import { AGENT_FIELDS, type AgentDetails, type AgentDraft, type AgentHistoryEntry, type AgentTask } from "@/types/agent";
-import type { PostType } from "@/types/api";
+import type { DiscoveryMatch, PostType } from "@/types/api";
 import { useDemoRole } from "./demo-shell";
 import { MatchCards } from "./match-results";
 
 interface Turn { question: string; answer: string; hasPhoto?: boolean }
+interface CachedTaskView {
+  initial: DiscoveryMatch[];
+  updates: DiscoveryMatch[];
+}
 interface Conversation {
   id: string;
   draft: AgentDraft;
   turns: Turn[];
   started?: boolean;
+  cachedMatches?: CachedTaskView;
 }
 interface History { activeId?: string; conversations: Conversation[] }
 
@@ -52,7 +57,7 @@ function subscribe(update: () => void) {
   window.addEventListener(storageEvent, update);
   return () => {
     window.removeEventListener("storage", update);
-    window.removeEventListener("storage", update);
+    window.removeEventListener(storageEvent, update);
   };
 }
 
@@ -87,14 +92,68 @@ function newId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function compactForCache(matches: DiscoveryMatch[]): DiscoveryMatch[] {
+  return matches.slice(0, 5).map(match => ({
+    ...match,
+    item: {
+      ...match.item,
+      imageUrl: match.item.imageUrl && match.item.imageUrl.length > 2048 ? undefined : match.item.imageUrl,
+    },
+  }));
+}
+
+function inferColorFromText(text: string): string | undefined {
+  const match = text.match(/([黑白红蓝绿灰黄紫粉橙银金棕米]色|深蓝|浅蓝|米白|藏青|透明)/u)?.[1];
+  return match;
+}
+
+function toLocalDateTimeValue(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function inferOccurredAt(timeText?: string): string | undefined {
+  if (!timeText) return undefined;
+  const now = new Date();
+  const iso = timeText.match(/\b(\d{4})-(\d{2})-(\d{2})\b/u);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}T12:00`;
+  const md = timeText.match(/(?:(\d{4})年)?(\d{1,2})月(\d{1,2})[日号]/u);
+  if (md) {
+    const year = md[1] ?? String(now.getFullYear());
+    return `${year}-${md[2].padStart(2, "0")}-${md[3].padStart(2, "0")}T12:00`;
+  }
+  if (/前天/u.test(timeText)) return toLocalDateTimeValue(new Date(now.getTime() - 48 * 3600_000));
+  if (/昨天|昨晚/u.test(timeText)) return toLocalDateTimeValue(new Date(now.getTime() - 24 * 3600_000));
+  if (/今天|今早|今晨|刚刚/u.test(timeText)) return toLocalDateTimeValue(now);
+  return undefined;
+}
+
 function buildPublishHref(details: AgentDetails, intent: PostType) {
   const query: Record<string, string> = { type: intent };
-  if (details.item) query.title = details.item;
-  const desc = [details.item, details.features, details.place, details.time].filter(Boolean).join("，");
+  const color = details.color || inferColorFromText(`${details.features ?? ""} ${details.item ?? ""}`);
+  const featureParts = (details.features ?? "").split(/[、，, ]+/u).map(part => part.trim()).filter(Boolean);
+  const shortModifier = featureParts.find(part => part !== color && part.length <= 4 && !/贴纸|挂件|划痕/u.test(part));
+  if (details.item) {
+    const base = details.item === "伞" ? (shortModifier ? "伞" : "雨伞") : details.item;
+    const prefix = [
+      color && !base.includes(color) ? color : "",
+      shortModifier && !base.includes(shortModifier) ? shortModifier : "",
+    ].join("");
+    query.title = `${prefix}${base}`.slice(0, 90);
+  }
+  const verb = intent === "found" ? "拾到" : "遗失";
+  const parts: string[] = [];
+  if (details.time) parts.push(details.time);
+  if (details.place) parts.push(`在${details.place}`);
+  if (query.title) parts.push(`${verb}${query.title}`);
+  if (details.features) parts.push(`特征：${details.features}`);
+  const desc = parts.join("，");
   if (desc) query.description = desc;
   if (details.place) query.place = details.place;
   if (details.category) query.category = details.category;
-  if (details.color) query.color = details.color;
+  if (color) query.color = color;
+  const occurredAt = inferOccurredAt(details.time);
+  if (occurredAt) query.occurredAt = occurredAt;
   return { pathname: "/publish", query };
 }
 
@@ -118,7 +177,16 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
   const input = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const activeTaskId = conversation?.started ? conversation.id : undefined;
-  const views = task?.id === activeTaskId ? task : undefined;
+  const liveTask = task?.id === activeTaskId ? task : undefined;
+  const views = liveTask ?? (activeTaskId && conversation?.cachedMatches
+    ? {
+        id: activeTaskId,
+        intent: conversation.draft.intent ?? preferredIntent,
+        details: conversation.draft.details,
+        initial: conversation.cachedMatches.initial,
+        updates: conversation.cachedMatches.updates,
+      }
+    : undefined);
   const turns = conversation?.turns ?? [];
   const details = conversation?.draft.details ?? {};
   const intent: PostType = conversation?.draft.intent ?? views?.intent ?? preferredIntent;
@@ -150,6 +218,16 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
         if (!controller.signal.aborted && revision === turnRevision.current) {
           setTask(state);
           setMonitorError("");
+          const latest = readHistory(snapshot());
+          const cachedMatches: CachedTaskView = {
+            initial: compactForCache(state.initial),
+            updates: compactForCache(state.updates),
+          };
+          saveHistory({
+            ...latest,
+            conversations: latest.conversations.map(item =>
+              item.id === activeTaskId ? { ...item, cachedMatches } : item),
+          });
         }
       } catch (error) {
         if (controller.signal.aborted || revision !== turnRevision.current) return;
@@ -237,8 +315,13 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
       if (image?.dataUrl) {
         setPhotoPreviews((prev) => ({ ...prev, [`${current.id}:${turnIndex}`]: image.dataUrl }));
       }
-      const updated = {
-        ...current, draft: result.draft, started: current.started || Boolean(result.task),
+      const updated: Conversation = {
+        ...current,
+        draft: result.draft,
+        started: current.started || Boolean(result.task),
+        cachedMatches: result.task
+          ? { initial: compactForCache(result.task.initial), updates: compactForCache(result.task.updates) }
+          : current.cachedMatches,
         turns: [...current.turns, { question: displayQuestion, answer: result.reply, hasPhoto: Boolean(image) }],
       };
       const nextHistory = readHistory(snapshot());

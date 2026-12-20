@@ -4,15 +4,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { campusApi, getErrorMessage, itemHref } from "@/lib/api-client";
-import type { DemoRole, HealthStatus, PostType } from "@/types/api";
+import type { DemoRole, HealthStatus, PostType, PublicItem } from "@/types/api";
 import type { ClaimReviewEntry, FinderAction, MyCampus } from "@/types/claim";
 import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
-import { formatCampusDate, ItemCard, ItemStatusBadge } from "./item-card";
+import { formatCampusDate, ItemCard, ItemStatusBadge, itemTypeLabels } from "./item-card";
 
 const roleLabels: Record<DemoRole, { title: string; subtitle: string }> = {
   loser: { title: "我的寻物与认领", subtitle: "查看已发布的寻物启事、认领验证进度与站内通知" },
   finder: { title: "我的招领与复核", subtitle: "处理失主提交的认领复核、查看交接留言并确认交接" },
-  admin: { title: "校园服务管理台", subtitle: "查看异常认领预警" },
+  admin: { title: "校园服务管理台", subtitle: "查看系统运行状态、异常认领预警与全站物品巡检" },
 };
 
 const reviewPhaseLabel: Record<ClaimReviewEntry["phase"], string> = {
@@ -45,6 +45,8 @@ function MyCampusView({ role }: { role: DemoRole }) {
   const switchRole = useSwitchDemoRole();
   const [data, setData] = useState<MyCampus>();
   const [health, setHealth] = useState<HealthStatus>();
+  const [healthFailed, setHealthFailed] = useState(false);
+  const [adminItems, setAdminItems] = useState<PublicItem[]>();
   const [tasks, setTasks] = useState<Array<{ id: string; title: string; intent: PostType }>>([]);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -56,6 +58,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
 
   const load = useCallback(() => {
     setError("");
+    setHealthFailed(false);
     setRefresh((value) => value + 1);
   }, []);
 
@@ -66,17 +69,29 @@ function MyCampusView({ role }: { role: DemoRole }) {
       if (loading || document.hidden || pausingPoll.current) return;
       loading = true;
       try {
-        const [value, healthData] = await Promise.all([
+        const [value, healthData, allItems] = await Promise.all([
           campusApi.me(role, controller.signal),
-          role === "admin" ? campusApi.health(controller.signal).catch(() => undefined) : Promise.resolve(undefined),
+          role === "admin"
+            ? campusApi.health(controller.signal).then((h) => ({ ok: true as const, data: h })).catch(() => ({ ok: false as const, data: undefined }))
+            : Promise.resolve(undefined),
+          role === "admin"
+            ? campusApi.items({}, controller.signal).then((res) => res.items).catch(() => undefined)
+            : Promise.resolve(undefined),
         ]);
         if (controller.signal.aborted) return;
         setData(value);
-        if (healthData) setHealth(healthData);
+        if (role === "admin") {
+          setHealth(healthData?.ok ? healthData.data : undefined);
+          setHealthFailed(Boolean(healthData && !healthData.ok));
+          if (allItems) setAdminItems(allItems);
+        }
         setTasks(role === "loser" ? readTasks("lost") : role === "finder" ? readTasks("found") : []);
         setError("");
       } catch (error) {
-        if (!controller.signal.aborted) setError(getErrorMessage(error));
+        if (!controller.signal.aborted) {
+          setError(getErrorMessage(error));
+          setHealth(undefined);
+        }
       } finally { loading = false; }
     }
     void update();
@@ -179,7 +194,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
         </div>
       )}
 
-      {data && (
+      {data && !error && (
         <>
           <div className="me-summary-bar" aria-label="个人概览">
             <div className="me-stat-tile">
@@ -234,57 +249,57 @@ function MyCampusView({ role }: { role: DemoRole }) {
             )}
           </div>
 
-          {role === "admin" && health && (
+          {role === "admin" && (
             <section className="campus-panel p-5 sm:p-6" aria-labelledby="me-health-heading">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 id="me-health-heading" className="text-lg font-bold sm:text-xl">系统运行自检</h2>
-                  <span className="health-pill health-pill--ok">服务正常</span>
+                  <h2 id="me-health-heading" className="text-lg font-bold sm:text-xl">系统运行状态</h2>
+                  <span className={`health-pill ${health ? "health-pill--ok" : "health-pill--warn"}`}>
+                    {health ? "运行正常" : healthFailed ? "自检暂不可用" : "检查中…"}
+                  </span>
                 </div>
-                <span className="text-xs font-semibold text-campus-ai">
-                  向量化覆盖 {health.itemsCount ? Math.round((100 * health.embeddedCount) / health.itemsCount) : 0}%
-                </span>
+                {health && (
+                  <span className="text-xs font-semibold text-campus-ai">
+                    向量化覆盖 {health.itemsCount ? Math.round((100 * health.embeddedCount) / health.itemsCount) : 0}%
+                  </span>
+                )}
               </div>
-              <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-campus-ai-soft" aria-hidden="true">
-                <div
-                  className="h-full rounded-full bg-campus-ai transition-[width] duration-300"
-                  style={{ width: `${health.itemsCount ? Math.round((100 * health.embeddedCount) / health.itemsCount) : 0}%` }}
-                />
-              </div>
-              <dl className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="health-item">
-                  <dt>智谱多模态 AI</dt>
-                  <dd>
-                    <span className={`health-pill ${health.zhipuConfigured ? "health-pill--ok" : "health-pill--warn"}`}>
-                      {health.zhipuConfigured ? "在线" : "本地降级"}
-                    </span>
-                  </dd>
-                </div>
-                <div className="health-item">
-                  <dt>百炼跨模态向量</dt>
-                  <dd>
-                    <span className={`health-pill ${health.dashscopeConfigured ? "health-pill--ok" : "health-pill--warn"}`}>
-                      {health.dashscopeConfigured ? "在线 (768维)" : "标签降级"}
-                    </span>
-                  </dd>
-                </div>
-                <div className="health-item">
-                  <dt>数据存储模式</dt>
-                  <dd>
-                    <span className={`health-pill ${health.storageMode === "file" ? "health-pill--ok" : "health-pill--warn"}`}>
-                      {health.storageMode === "file" ? "本地文件持久化" : "内存降级"}
-                    </span>
-                  </dd>
-                </div>
-                <div className="health-item">
-                  <dt>演示重置接口</dt>
-                  <dd>
-                    <span className={`health-pill ${health.resetEnabled ? "health-pill--ok" : "health-pill--muted"}`}>
-                      {health.resetEnabled ? "已授权开启" : "未配置口令"}
-                    </span>
-                  </dd>
-                </div>
-              </dl>
+              {health && (
+                <>
+                  <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-campus-ai-soft" aria-hidden="true">
+                    <div
+                      className="h-full rounded-full bg-campus-ai transition-[width] duration-300"
+                      style={{ width: `${health.itemsCount ? Math.round((100 * health.embeddedCount) / health.itemsCount) : 0}%` }}
+                    />
+                  </div>
+                  <dl className="mt-4 grid gap-2.5 sm:grid-cols-3">
+                    <div className="health-item">
+                      <dt>多模态 AI 识图</dt>
+                      <dd>
+                        <span className={`health-pill ${health.zhipuConfigured ? "health-pill--ok" : "health-pill--warn"}`}>
+                          {health.zhipuConfigured ? "在线" : "离线降级"}
+                        </span>
+                      </dd>
+                    </div>
+                    <div className="health-item">
+                      <dt>跨模态向量检索</dt>
+                      <dd>
+                        <span className={`health-pill ${health.dashscopeConfigured ? "health-pill--ok" : "health-pill--warn"}`}>
+                          {health.dashscopeConfigured ? "在线（768 维）" : "关键词降级"}
+                        </span>
+                      </dd>
+                    </div>
+                    <div className="health-item">
+                      <dt>数据持久化</dt>
+                      <dd>
+                        <span className={`health-pill ${health.storageMode === "file" ? "health-pill--ok" : "health-pill--warn"}`}>
+                          {health.storageMode === "file" ? "正常写入" : "临时模式"}
+                        </span>
+                      </dd>
+                    </div>
+                  </dl>
+                </>
+              )}
             </section>
           )}
 
@@ -450,6 +465,44 @@ function MyCampusView({ role }: { role: DemoRole }) {
                   <li key={task.id} className="py-2">{task.title} <span className="text-sm text-campus-muted">· {task.intent === "found" ? "寻主监控中" : "寻物监控中"}</span></li>)}</ul>
                 <Link href="/agent" className="inline-block text-sm font-semibold text-campus-ai hover:underline">打开小智查看 →</Link>
               </> : <p className="text-sm text-campus-muted">暂无进行中的监控任务。</p>}
+            </section>
+          )}
+          {role === "admin" && (
+            <section className="campus-panel p-5 sm:p-6" aria-labelledby="me-admin-items-heading">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="me-admin-items-heading" className="text-lg font-bold sm:text-xl">
+                  全站物品巡检
+                  {adminItems && (
+                    <span className="ml-2 text-sm font-normal text-campus-muted">（共 {adminItems.length} 件）</span>
+                  )}
+                </h2>
+                <Link href="/stats" className="text-xs font-semibold text-campus-brand hover:underline">
+                  查看数据看板 →
+                </Link>
+              </div>
+              {adminItems && adminItems.length > 0 ? (
+                <ul className="mt-4 divide-y divide-campus-line">
+                  {adminItems.slice(0, 12).map((entry) => (
+                    <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="type-pill shrink-0" data-type={entry.type}>{itemTypeLabels[entry.type]}</span>
+                        <Link href={itemHref(entry.id)} className="truncate text-sm font-semibold hover:text-campus-brand hover:underline">
+                          {entry.title}
+                        </Link>
+                        {entry.isDemo && <span className="text-[11px] text-campus-muted">模拟</span>}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <ItemStatusBadge status={entry.status} type={entry.type} />
+                        <Link href={itemHref(entry.id)} className="text-xs font-semibold text-campus-brand hover:underline">
+                          巡检 →
+                        </Link>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-3 text-sm text-campus-muted">正在读取全站物品列表…</p>
+              )}
             </section>
           )}
           <section className="space-y-3" aria-labelledby="me-posts-heading">

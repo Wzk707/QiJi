@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CAMPUS_LOCATIONS, CAMPUS_PLACES, campusPlace, type CampusLocation, type CampusPlaceId } from "@/types/api";
+import { CAMPUS_LOCATIONS, CAMPUS_PLACES, campusPlace, type CampusLocation, type CampusPlaceId, type PostType } from "@/types/api";
 
 const zones = [
   { id: "central", label: "林庐 / 渭庄" },
@@ -25,15 +25,24 @@ function presetDateTime(preset: TimePreset): string {
 }
 
 interface CampusLocationFieldsProps {
+  type?: PostType;
+  initialOccurredAt?: string;
   location: CampusLocation | "";
   placeId?: CampusPlaceId;
   onLocation: (location: CampusLocation | "", placeId?: CampusPlaceId) => void;
 }
 
-export function CampusLocationFields({ location, placeId, onLocation }: CampusLocationFieldsProps) {
-  const [occurredAt, setOccurredAt] = useState("");
+export function CampusLocationFields({
+  type = "lost",
+  initialOccurredAt = "",
+  location,
+  placeId,
+  onLocation,
+}: CampusLocationFieldsProps) {
+  const [occurredAt, setOccurredAt] = useState(initialOccurredAt);
   const [preset, setPreset] = useState<TimePreset>();
-  const [showCustomTime, setShowCustomTime] = useState(false);
+  const [showCustomTime, setShowCustomTime] = useState(Boolean(initialOccurredAt));
+  const isFound = type === "found";
 
   function choose(value: string) {
     const place = campusPlace(value);
@@ -52,9 +61,13 @@ export function CampusLocationFields({ location, placeId, onLocation }: CampusLo
 
   return (
     <section className="campus-panel min-w-0 space-y-4 p-4 sm:p-5" aria-labelledby="publish-location-title">
-      <h2 id="publish-location-title" className="text-base font-bold text-campus-ink">地点与时间</h2>
+      <h2 id="publish-location-title" className="text-base font-bold text-campus-ink">
+        {isFound ? "拾到地点与时间" : "遗失地点与时间"}
+      </h2>
       <div className="grid gap-1.5">
-        <label htmlFor="publish-place" className="text-xs font-semibold text-campus-muted">校园地点 *</label>
+        <label htmlFor="publish-place" className="text-xs font-semibold text-campus-muted">
+          {isFound ? "拾到地点 *" : "遗失地点 *"}
+        </label>
         <select id="publish-place" name="place" className="campus-control w-full" required
           value={placeId ?? (location ? `category:${location}` : "")}
           onChange={(event) => choose(event.target.value)}>
@@ -75,10 +88,11 @@ export function CampusLocationFields({ location, placeId, onLocation }: CampusLo
       </div>
       <label className="grid gap-1.5 text-xs font-semibold text-campus-muted">
         具体位置
-        <input name="locationDetail" maxLength={100} className="campus-control font-normal" placeholder="如：二楼靠窗自习区" />
+        <input name="locationDetail" maxLength={100} className="campus-control font-normal"
+          placeholder={isFound ? "如：二楼靠窗第三张桌" : "如：二楼靠窗自习区"} />
       </label>
       <div className="grid gap-2">
-        <span className="text-xs font-semibold text-campus-muted">发生时间</span>
+        <span className="text-xs font-semibold text-campus-muted">{isFound ? "拾到时间" : "遗失时间"}</span>
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="快捷时间选择">
           {([
             ["now", "刚刚"],

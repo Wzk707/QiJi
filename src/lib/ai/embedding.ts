@@ -83,6 +83,11 @@ export function cosine(a: number[], b: number[]) {
   return dot / (Math.hypot(...a) * Math.hypot(...b));
 }
 
-export function calibratedScore(raw: number) {
-  return Math.round(Math.min(98, Math.max(55, 50 + 200 * raw)));
+export function calibratedScore(raw: number, modality: "cross" | "same" = "cross") {
+  if (modality === "same") {
+    // Text-to-text / image-to-image cosines sit around 0.50-0.65 for unrelated campus posts and 0.78-0.96 for true matches.
+    return Math.round(Math.min(98, Math.max(15, 15 + 210 * (raw - 0.50))));
+  }
+  // Cross-modal text-to-image cosines sit around 0.02-0.06 for unrelated items and 0.16-0.28 for strong matches.
+  return Math.round(Math.min(98, Math.max(20, 20 + 300 * raw)));
 }

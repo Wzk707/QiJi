@@ -12,6 +12,7 @@ type PublishSearchParams = {
   place?: string;
   location?: string;
   category?: string;
+  occurredAt?: string;
 };
 
 export default async function PublishPage({ searchParams }: { searchParams: Promise<PublishSearchParams> }) {
@@ -24,6 +25,7 @@ export default async function PublishPage({ searchParams }: { searchParams: Prom
   const place = campusPlace(params.place)
     ?? (typeof params.place === "string"
       ? CAMPUS_PLACES.find((item) => params.place!.includes(item.label.split("（")[0]))
+        ?? (params.place.includes("图书馆") ? campusPlace("library") : undefined)
       : undefined);
   const initialLocation = place?.location
     ?? CAMPUS_LOCATIONS.find((value) => value === params.location)
@@ -31,10 +33,13 @@ export default async function PublishPage({ searchParams }: { searchParams: Prom
       ? CAMPUS_LOCATIONS.find((value) => value !== "其他" && params.place!.includes(value))
       : undefined);
   const initialCategory = ITEM_CATEGORIES.find((value) => value === params.category);
+  const initialOccurredAt = typeof params.occurredAt === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(params.occurredAt.trim())
+    ? params.occurredAt.trim()
+    : "";
 
   return (
     <PublishItem
-      key={JSON.stringify([isTask, initialType, initialTitle, description, initialColor, place?.id, initialLocation, initialCategory])}
+      key={JSON.stringify([isTask, initialType, initialTitle, description, initialColor, place?.id, initialLocation, initialCategory, initialOccurredAt])}
       task={isTask}
       initialType={initialType}
       initialTitle={initialTitle}
@@ -43,6 +48,7 @@ export default async function PublishPage({ searchParams }: { searchParams: Prom
       initialPlaceId={place?.id}
       initialLocation={initialLocation}
       initialCategory={initialCategory}
+      initialOccurredAt={initialOccurredAt}
     />
   );
 }

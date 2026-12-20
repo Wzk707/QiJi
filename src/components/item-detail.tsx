@@ -55,6 +55,8 @@ function RelatedItems({ source }: { source: PublicItem }) {
 function ItemPhotoPreview({ src, title }: { src: string; title: string }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const [failedSrc, setFailedSrc] = useState<string>();
+  const failed = failedSrc === src;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -74,6 +76,15 @@ function ItemPhotoPreview({ src, title }: { src: string; title: string }) {
     };
   }, []);
 
+  if (failed) {
+    return (
+      <div className="flex h-52 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-campus-line bg-campus-bg/70 px-4 text-center text-sm text-campus-muted">
+        <span aria-hidden="true" className="text-2xl opacity-70">🖼️</span>
+        <span>暂无可显示的照片</span>
+      </div>
+    );
+  }
+
   return (
     <>
       <button
@@ -83,6 +94,7 @@ function ItemPhotoPreview({ src, title }: { src: string; title: string }) {
         aria-label={`放大查看「${title}」的照片`}
       >
         <Image unoptimized src={src} alt={title} width={720} height={420}
+          onError={() => setFailedSrc(src)}
           className="max-h-96 w-full object-contain transition-transform duration-200 group-hover:scale-[1.015]" />
         <span className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white">
           点击查看大图
@@ -248,7 +260,7 @@ export function ItemDetail({ id }: { id: string }) {
           <article className="campus-panel p-5 sm:p-8">
             <div className="mb-3 flex flex-wrap items-center gap-2.5">
               <span className="type-pill" data-type={item.type}>{itemTypeLabels[item.type]}</span>
-              <ItemStatusBadge status={item.status} />
+              <ItemStatusBadge status={item.status} type={item.type} />
               {item.type === "found" && item.canVerify && <span className="ai-chip">✦ AI 防冒领核验</span>}
               {item.isDemo && <span className="rounded-full bg-campus-bg px-2.5 py-0.5 text-xs text-campus-muted">模拟记录</span>}
             </div>

@@ -9,7 +9,7 @@ import {
   ITEM_CATEGORIES, type CampusLocation, type CampusPlaceId, type CreateItemInput, type ItemCategory, type PostType,
 } from "@/types/api";
 import { CampusLocationFields } from "./campus-location-fields";
-import { useDemoRole } from "./demo-shell";
+import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
 
 interface PublishItemProps {
   task?: boolean;
@@ -20,6 +20,7 @@ interface PublishItemProps {
   initialPlaceId?: CampusPlaceId;
   initialLocation?: CampusLocation;
   initialCategory?: ItemCategory;
+  initialOccurredAt?: string;
 }
 
 export function PublishItem({
@@ -31,9 +32,11 @@ export function PublishItem({
   initialPlaceId,
   initialLocation,
   initialCategory,
+  initialOccurredAt = "",
 }: PublishItemProps) {
   const router = useRouter();
   const role = useDemoRole();
+  const switchRole = useSwitchDemoRole();
   const [type, setType] = useState<PostType>(initialType ?? (!task && role === "finder" ? "found" : "lost"));
   const [location, setLocation] = useState<CampusLocation | "">(initialLocation ?? "");
   const [placeId, setPlaceId] = useState<CampusPlaceId | undefined>(initialPlaceId);
@@ -93,14 +96,29 @@ export function PublishItem({
     });
   }
 
+  function switchPostType(next: PostType) {
+    setType(next);
+    setError("");
+    if (role !== "admin") {
+      switchRole(next === "found" ? "finder" : "loser");
+    }
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set("type", next);
+      url.searchParams.delete("task");
+      window.history.replaceState(null, "", url.pathname + url.search);
+    } catch { /* ignore */ }
+  }
+
   function analyze() {
-    if (!photo && !description.trim()) {
-      setPhotoError("请先选择照片，或填写一段物品描述。");
+    const textInput = description.trim() || title.trim();
+    if (!photo && !textInput) {
+      setPhotoError("请先上传物品照片，或填写物品名称/补充说明后再使用 AI 帮我填。");
       return;
     }
     setNotice("");
     void run("ai", async () => {
-      const result = await campusApi.analyzeImage({ imageBase64: photo, description: description.trim() });
+      const result = await campusApi.analyzeImage({ imageBase64: photo, description: textInput });
       if (!title.trim() && !["待辨认物品", "待补充名称的物品"].includes(result.title)) setTitle(result.title);
       if (!category) setCategory(result.category);
       if (!color.trim()) setColor(result.color);
@@ -143,24 +161,25 @@ export function PublishItem({
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width py-4 sm:py-7">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="app-page-title">发布物品</h1>
+        <h1 className="app-page-title">{type === "found" ? "发布失物招领" : "发布寻物启事"}</h1>
         <div className="clean-tabs" role="group" aria-label="发布类型">
-          <button type="button" aria-pressed={type === "lost"} onClick={() => setType("lost")}>
+          <button type="button" aria-pressed={type === "lost"} onClick={() => switchPostType("lost")}>
             我丢了物品
           </button>
-          <button type="button" aria-pressed={type === "found"} onClick={() => setType("found")}>
+          <button type="button" aria-pressed={type === "found"} onClick={() => switchPostType("found")}>
             我捡到物品
           </button>
         </div>
       </div>
       <form method="post" onSubmit={(event) => { void publish(event); }}>
-        <fieldset disabled={Boolean(busy)} className="min-w-0">
+        <fieldset disabled={busy === "publish"} className="min-w-0">
           <legend className="sr-only">物品发布表单</legend>
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <section className="campus-panel min-w-0 space-y-4 p-4 sm:p-5" aria-labelledby="publish-description-title">
               <div className="flex items-center justify-between gap-2">
                 <h2 id="publish-description-title" className="text-base font-bold text-campus-ink">物品信息</h2>
-                <button type="button" className="campus-button ai-button min-h-8 px-3 text-xs" onClick={analyze}>
+                <button type="button" className="campus-button ai-button min-h-8 px-3 text-xs"
+                  disabled={busy === "ai" || busy === "photo"} onClick={analyze}>
                   <span aria-hidden="true">✦</span>
                   {busy === "ai" ? "识别中…" : "AI 帮我填"}
                 </button>
@@ -223,7 +242,7 @@ export function PublishItem({
               </label>
             </section>
             <div className="min-w-0 space-y-4">
-              <CampusLocationFields location={location} placeId={placeId} onLocation={(next, id) => {
+              <CampusLocationFields type={type} initialOccurredAt={initialOccurredAt} location={location} placeId={placeId} onLocation={(next, id) => {
                 setLocation(next);
                 setPlaceId(id);
               }} />

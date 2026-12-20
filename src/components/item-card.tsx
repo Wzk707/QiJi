@@ -1,12 +1,17 @@
-import Image from "next/image";
 import Link from "next/link";
 import { itemHref } from "@/lib/api-client";
 import { formatItemLocation, type ItemStatus, type PostType, type PublicItem } from "@/types/api";
+import { ItemThumb } from "./item-thumb";
 
 export const itemTypeLabels: Record<PostType, string> = { found: "失物招领", lost: "寻物启事" };
 export const itemStatusLabels: Record<ItemStatus, string> = {
   open: "待认领", verifying: "核验中", claimed: "已认领", resolved: "已找回",
 };
+
+export function itemStatusLabel(status: ItemStatus, type?: PostType): string {
+  if (status === "open" && type === "lost") return "待找回";
+  return itemStatusLabels[status];
+}
 
 const campusDate = new Intl.DateTimeFormat("zh-CN", {
   month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Shanghai",
@@ -16,8 +21,8 @@ export function formatCampusDate(value: string): string {
   return campusDate.format(new Date(value));
 }
 
-export function ItemStatusBadge({ status }: { status: ItemStatus }) {
-  return <span className="status-tag" data-status={status}>{itemStatusLabels[status]}</span>;
+export function ItemStatusBadge({ status, type }: { status: ItemStatus; type?: PostType }) {
+  return <span className="status-tag" data-status={status}>{itemStatusLabel(status, type)}</span>;
 }
 
 export function ItemCard({ item }: { item: PublicItem }) {
@@ -38,7 +43,7 @@ export function ItemCard({ item }: { item: PublicItem }) {
           </span>
         </span>
         <span className={`text-xs font-medium ${closed ? "text-campus-muted/75" : item.status === "verifying" ? "text-amber-700" : "text-campus-muted"}`}>
-          {itemStatusLabels[item.status]}
+          {itemStatusLabel(item.status, item.type)}
         </span>
       </div>
 
@@ -55,16 +60,7 @@ export function ItemCard({ item }: { item: PublicItem }) {
             </p>
           )}
         </div>
-        {item.imageUrl && (
-          <Image
-            unoptimized
-            src={item.imageUrl}
-            alt={item.title}
-            width={72}
-            height={72}
-            className="size-[4.35rem] shrink-0 rounded-xl border border-black/5 object-cover"
-          />
-        )}
+        <ItemThumb src={item.imageUrl} alt={item.title} category={item.category} size="card" />
       </div>
 
       <div className="flex items-center justify-between gap-2 pt-0.5 text-xs text-campus-muted">
