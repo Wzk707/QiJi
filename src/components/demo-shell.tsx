@@ -98,8 +98,8 @@ export function DemoShell({ children }: { children: ReactNode }) {
           </nav>
           <div className="role-pill" data-role={role}>
             <span className="role-dot" aria-hidden="true" />
-            <label htmlFor="demo-role" className="hidden text-xs font-medium text-campus-muted sm:inline">演示身份</label>
-            <select id="demo-role" className="app-role-select" value={role}
+            <label htmlFor="demo-role" className="sr-only text-xs font-medium text-campus-muted sm:not-sr-only">演示身份</label>
+            <select id="demo-role" aria-label="演示身份" className="app-role-select" value={role}
               onChange={(event) => setStoredRole(event.target.value as DemoRole)}>
               <option value="loser">失主</option>
               <option value="finder">拾主</option>
