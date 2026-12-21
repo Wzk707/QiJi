@@ -470,8 +470,23 @@ async function main() {
     assert.equal(bakRes.ok, true);
     assert.equal(bakRes.itemsCount, 18);
 
+    // Backup must follow the service's engine setting, even with both paths configured.
+    const backupEnv = { CAMPUS_STORAGE_ENGINE: "json", CAMPUS_DATA_FILE: syntheticJson, CAMPUS_SQLITE_FILE: migratedSqlite, VERCEL: "" };
+    const jsonDefault = JSON.parse(runNode([backupScript, "backup", "--out-dir", backupDir], backupEnv));
+    assert.equal(jsonDefault.format, "json", "显式 JSON 回滚后必须备份 JSON，而非残留 SQLite 文件");
+    assert.equal(jsonDefault.itemsCount, sourcePayload.items.length);
+    const sqliteDefault = JSON.parse(runNode([backupScript, "backup", "--out-dir", backupDir], { ...backupEnv, CAMPUS_STORAGE_ENGINE: "sqlite" }));
+    assert.equal(sqliteDefault.format, "sqlite", "显式 SQLite 模式必须备份 SQLite");
+    assert.equal(sqliteDefault.itemsCount, 18);
+    const missingTarget = runNodeAllowFail([backupScript, "backup", "--out-dir", backupDir], {
+      ...backupEnv, CAMPUS_DATA_FILE: join(tempDir, "missing.json"),
+    });
+    assert.notEqual(missingTarget.status, 0, "活动数据文件不存在时不得悄悄备份另一个库");
+    const unsafeRestore = runNodeAllowFail([backupScript, "restore", "--from", bakRes.backupFile, "--to", walTargetSqlite]);
+    assert.notEqual(unsafeRestore.status, 0, "未确认停服时不得恢复数据库");
+
     // Create a WAL-mode target DB with 18 items, keep writer OPEN with autocheckpoint=0 so 19th item lives ONLY in -wal!
-    runNode([backupScript, "restore", "--from", bakRes.backupFile, "--to", walTargetSqlite]);
+    runNode([backupScript, "restore", "--offline-confirmed", "--from", bakRes.backupFile, "--to", walTargetSqlite]);
     const walDb = new sqliteMod.DatabaseSync(walTargetSqlite);
     try {
       walDb.exec("PRAGMA journal_mode = WAL;");
@@ -491,13 +506,13 @@ async function main() {
       walDb.close();
     }
 
-    const restoreWalOut = runNode([backupScript, "restore", "--from", bakRes.backupFile, "--to", walTargetSqlite]);
+    const restoreWalOut = runNode([backupScript, "restore", "--offline-confirmed", "--from", bakRes.backupFile, "--to", walTargetSqlite]);
     const restoreWalRes = JSON.parse(restoreWalOut.slice(restoreWalOut.indexOf("{")));
     assert.equal(restoreWalRes.ok, true);
     assert.equal(restoreWalRes.preRestoreItemsCount, 19, "恢复前备份必须包含原有 19 条记录");
     assert.equal(restoreWalRes.itemsCount, 18);
 
-    const restoreOut = runNode([backupScript, "restore", "--from", bakRes.backupFile, "--to", restoredSqlite]);
+    const restoreOut = runNode([backupScript, "restore", "--offline-confirmed", "--from", bakRes.backupFile, "--to", restoredSqlite]);
     const restoreRes = JSON.parse(restoreOut.slice(restoreOut.indexOf("{")));
     assert.equal(restoreRes.ok, true);
     assert.equal(restoreRes.sha256, bakRes.sha256);
@@ -537,7 +552,7 @@ async function main() {
     writeFileSync(workerScript, workerCode, "utf8");
 
     // Pre-initialize multiProcSqlite cleanly first
-    runNode([backupScript, "restore", "--from", bakRes.backupFile, "--to", multiProcSqlite]);
+    runNode([backupScript, "restore", "--offline-confirmed", "--from", bakRes.backupFile, "--to", multiProcSqlite]);
 
     await Promise.all(["A", "B"].map((tag) => new Promise((resolve, reject) => {
       const p = spawn(process.execPath, [tsxCli, workerScript], {

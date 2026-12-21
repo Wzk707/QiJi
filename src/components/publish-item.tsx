@@ -93,13 +93,20 @@ export function PublishItem({
     }
   }
 
+  function invalidateAiSuggestions() {
+    setAiTags([]);
+    setHint("");
+    setNotice("");
+  }
+
   function upload(file?: File) {
-    if (!file) return;
-    setPhoto(undefined);
+    if (!file || inFlight.current) return;
     setNotice("");
     void run("photo", async () => {
       try {
-        setPhoto(await preparePhoto(file));
+        const prepared = await preparePhoto(file);
+        invalidateAiSuggestions();
+        setPhoto(prepared);
         setNotice("照片已就绪，发布后将在物品详情中显示。");
       } catch (err) {
         if (fileInput.current) fileInput.current.value = "";
@@ -132,7 +139,7 @@ export function PublishItem({
       if (!title.trim() && !["待辨认物品", "待补充名称的物品"].includes(result.title)) setTitle(result.title);
       if (!category) setCategory(result.category);
       if (!color.trim()) setColor(result.color);
-      if (result.tags.length) setAiTags(result.tags.slice(0, 8));
+      setAiTags(result.tags.slice(0, 8));
       setHint(result.suggestedSecretHint);
       setNotice(result.usedMock
         ? "已生成本地草稿，请核对名称和特征。"
@@ -194,7 +201,7 @@ export function PublishItem({
         </p>
       )}
       <form method="post" onSubmit={(event) => { void publish(event); }}>
-        <fieldset disabled={busy === "publish"} className="min-w-0">
+        <fieldset disabled={Boolean(busy)} className="min-w-0">
           <legend className="sr-only">物品发布表单</legend>
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <section className="campus-panel min-w-0 space-y-4 p-4 sm:p-5" aria-labelledby="publish-description-title">
@@ -224,7 +231,7 @@ export function PublishItem({
                     className="h-32 w-44 max-w-full rounded-xl border border-campus-line bg-campus-bg object-contain" />
                   <button type="button" className="campus-button campus-button--secondary min-h-9 px-3 text-xs" onClick={() => {
                     setPhoto(undefined);
-                    setNotice("");
+                    invalidateAiSuggestions();
                     setPhotoError("");
                     if (fileInput.current) fileInput.current.value = "";
                   }}>移除照片</button>
@@ -237,7 +244,7 @@ export function PublishItem({
                 <span>物品名称 <span className="text-red-700" aria-hidden="true">*</span></span>
                 <input className="campus-control font-normal" name="title" required maxLength={90} value={title}
                   placeholder="如：黑色折叠伞、白色蓝牙耳机"
-                  onChange={(event) => setTitle(event.target.value)} />
+                  onChange={(event) => { invalidateAiSuggestions(); setTitle(event.target.value); }} />
               </label>
 
               <div className="grid grid-cols-2 gap-3">
@@ -246,7 +253,7 @@ export function PublishItem({
                     物品类别 <span className="text-red-700" aria-hidden="true">*</span>
                   </label>
                   <select id="publish-category" className="campus-control w-full" name="category" required value={category}
-                    onChange={(event) => setCategory(ITEM_CATEGORIES.find((value) => value === event.target.value) ?? "")}>
+                    onChange={(event) => { invalidateAiSuggestions(); setCategory(ITEM_CATEGORIES.find((value) => value === event.target.value) ?? ""); }}>
                     <option value="" disabled>请选择</option>
                     {ITEM_CATEGORIES.map((value) => <option key={value}>{value}</option>)}
                   </select>
@@ -255,14 +262,14 @@ export function PublishItem({
                   颜色（选填）
                   <input className="campus-control w-full font-normal" name="color" maxLength={30} value={color}
                     placeholder="如：黑色"
-                    onChange={(event) => setColor(event.target.value)} />
+                    onChange={(event) => { invalidateAiSuggestions(); setColor(event.target.value); }} />
                 </label>
               </div>
 
               <label className="grid gap-1.5 text-xs font-semibold text-campus-muted">
                 补充说明（选填）
                 <textarea className="campus-control font-normal" name="description" value={description} maxLength={1000} rows={3}
-                  onChange={(event) => setDescription(event.target.value)}
+                  onChange={(event) => { invalidateAiSuggestions(); setDescription(event.target.value); }}
                   placeholder={type === "found" ? "外观特征或暂存说明（请勿在此透露核验用的隐藏细节）" : "外观特征、品牌或遗失经过"} />
               </label>
             </section>
@@ -284,7 +291,7 @@ export function PublishItem({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 id="publish-handoff-title" className="text-base font-bold text-campus-ink">3. 联系与防冒领核验</h2>
                     <span className={clueCount >= 2 ? "ai-chip" : "text-xs font-medium text-campus-muted"}>
-                      {clueCount >= 2 ? "✦ AI 自动核验已就绪" : `填满 2 项开启 AI 核验（${clueCount}/2）`}
+                      {clueCount >= 2 ? "✦ 已填写核验线索，发布后校验" : `建议填写 2 项线索（${clueCount}/2）`}
                     </span>
                   </div>
                   <div className="grid gap-1.5">
