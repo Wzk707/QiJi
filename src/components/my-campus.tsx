@@ -144,6 +144,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
     try {
       await campusApi.deleteItem(itemId, role);
       setConfirmDeleteId(undefined);
+      window.dispatchEvent(new Event("campus:me-updated"));
       setRefresh((value) => value + 1);
     } catch (err) {
       setActionError(getErrorMessage(err));
@@ -562,7 +563,9 @@ function MyCampusView({ role }: { role: DemoRole }) {
                   查看数据看板 →
                 </Link>
               </div>
-              {adminItems && adminItems.length > 0 ? (
+              {adminItems === undefined ? (
+                <p className="mt-3 text-sm text-campus-muted">正在读取全站物品列表…</p>
+              ) : adminItems.length > 0 ? (
                 <ul className="mt-4 divide-y divide-campus-line">
                   {adminItems.slice(0, 12).map((entry) => (
                     <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
@@ -583,7 +586,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                   ))}
                 </ul>
               ) : (
-                <p className="mt-3 text-sm text-campus-muted">正在读取全站物品列表…</p>
+                <p className="mt-3 text-sm text-campus-muted">暂无全站物品记录。</p>
               )}
             </section>
           )}
@@ -595,7 +598,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
               </h2>
               <Link href="/publish" className="campus-button">发布新物品</Link>
             </div>
-            {actionError && role === "loser" && <p role="alert" className="text-sm text-red-800">{actionError}</p>}
+            {actionError && role !== "finder" && <p role="alert" className="text-sm text-red-800">{actionError}</p>}
             {data.posts.length > 0 ? (
               <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {data.posts.map((item) => {

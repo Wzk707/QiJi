@@ -44,7 +44,7 @@ export function MatchCards({ matches }: { matches: DiscoveryMatch[] }) {
 
           return (
             <li key={item.id} className={`campus-panel match-card ${high ? "match-card--high" : ""}`}>
-              <div className="flex items-start gap-3">
+              <div className="flex min-w-0 items-start gap-2.5 sm:gap-3">
                 <div className="match-ring" style={{ ["--score-deg" as string]: `${Math.round(score * 3.6)}deg` }}>
                   <span>{score}%</span>
                 </div>
@@ -61,8 +61,11 @@ export function MatchCards({ matches }: { matches: DiscoveryMatch[] }) {
                         ? <span className="shrink-0 rounded-full bg-campus-bg px-2 py-0.5 text-[11px] font-medium text-campus-muted">可能相关</span>
                         : null}
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-campus-muted">
-                    {formatItemLocation(item)} · <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
+                  <p className="mt-0.5 flex items-center justify-between gap-2 text-xs text-campus-muted">
+                    <span className="min-w-0 truncate">{formatItemLocation(item)}</span>
+                    <time dateTime={item.occurredAt} className="shrink-0 whitespace-nowrap text-[11px] tabular-nums">
+                      {formatCampusDate(item.occurredAt)}
+                    </time>
                   </p>
                 </div>
                 <ItemThumb src={item.imageUrl} alt="" category={item.category} size="match" />
