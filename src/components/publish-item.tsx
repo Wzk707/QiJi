@@ -177,27 +177,20 @@ export function PublishItem({
 
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width py-4 sm:py-7">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="app-page-title">{type === "found" ? "发布失物招领" : "发布寻物启事"}</h1>
-          <p className="mt-1 text-xs text-campus-muted sm:text-sm">
-            {type === "found"
-              ? "填好基础信息与核验线索，发布后立即匹配可能失主，联系方式默认隐藏。"
-              : "填写物品与遗失地点，发布后立即匹配广场招领并持续提醒。"}
-          </p>
-        </div>
+      <div className="mb-4 flex flex-col items-start gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="app-page-title">{type === "found" ? "发布失物招领" : "发布寻物启事"}</h1>
         <div className="clean-tabs" role="group" aria-label="发布类型">
           <button type="button" aria-pressed={type === "lost"} onClick={() => switchPostType("lost")}>
-            我丢了物品
+            我丢了
           </button>
           <button type="button" aria-pressed={type === "found"} onClick={() => switchPostType("found")}>
-            我捡到物品
+            我捡到了
           </button>
         </div>
       </div>
       {role === "admin" && (
-        <p role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50/85 px-3.5 py-2.5 text-xs font-medium text-amber-950">
-          当前为「管理员」视角，提交发布或切换发布类型时会自动切换至对应「{type === "found" ? "拾主" : "失主"}」身份，以便在「我的」中跟踪进度。
+        <p role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50/85 px-3.5 py-2 text-xs font-medium text-amber-950">
+          提交后将自动切换至「{type === "found" ? "拾主" : "失主"}」身份跟进进度。
         </p>
       )}
       <form method="post" onSubmit={(event) => { void publish(event); }}>
@@ -206,14 +199,11 @@ export function PublishItem({
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <section className="campus-panel min-w-0 space-y-4 p-4 sm:p-5" aria-labelledby="publish-description-title">
               <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 id="publish-description-title" className="text-base font-bold text-campus-ink">1. 物品信息</h2>
-                  <p className="mt-0.5 text-[11px] text-campus-muted">传照片或填名称后，可点右侧自动补全类别与颜色</p>
-                </div>
+                <h2 id="publish-description-title" className="text-base font-bold text-campus-ink">1. 物品信息</h2>
                 <button type="button" className="campus-button ai-button min-h-9 shrink-0 px-3 text-xs"
                   disabled={busy === "ai" || busy === "photo"} onClick={analyze}>
                   <span aria-hidden="true">✦</span>
-                  {busy === "ai" ? "识别中…" : "AI 帮我填"}
+                  {busy === "ai" ? "识别中…" : "AI 帮填"}
                 </button>
               </div>
 
@@ -222,8 +212,7 @@ export function PublishItem({
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.5" /><path d="m21 15-4.5-4.5L9 18" />
                   </svg>
-                  <span className="text-sm font-semibold">{photo ? "更换物品照片（选填）" : "上传或拍摄照片（选填，推荐）"}</span>
-                  <span className="text-[11px] text-campus-muted">支持 JPG / PNG / WebP，传图可提升 AI 匹配准确度</span>
+                  <span className="text-sm font-semibold">{photo ? "更换照片" : "上传照片（选填）"}</span>
                   <input id="publish-photo" name="photo" type="file" ref={fileInput} accept={supportedPhotos.join(",")}
                     className="sr-only"
                     onChange={(event) => upload(event.target.files?.[0])} />
@@ -309,20 +298,17 @@ export function PublishItem({
                       </button>
                     </div>
                     <p id="publish-contact-hint" className="text-[11px] text-campus-muted">
-                      11 位手机号或 6–20 位微信号（字母开头），核验通过前不会对外显示
+                      11 位手机号或 6–20 位微信号，核验通过后才展示
                     </p>
                     <input id="publish-contact" className="campus-control" name="contactInfo"
                       type={showContact ? "text" : "password"} autoComplete="off" required maxLength={25}
                       aria-describedby="publish-contact-hint"
                       value={contactInfo}
                       onChange={(event) => setContactInfo(event.target.value)}
-                      pattern="(?:1[0-9]{10}|[A-Za-z][A-Za-z0-9_\x2D]{5,19})" placeholder="请输入手机号或微信号" />
+                      pattern="(?:1[0-9]{10}|[A-Za-z][A-Za-z0-9_\x2D]{5,19})" placeholder="手机号或微信号" />
                   </div>
                   <label className="grid gap-1 text-xs font-semibold text-campus-muted">
-                    <span>隐藏核验线索（选填，推荐填 2 项以上）</span>
-                    <span className="text-[11px] font-normal text-campus-muted">
-                      写下只有失主才知道的细节，用分号隔开；AI 将据此自动出题防冒领
-                    </span>
+                    <span>隐藏核验线索（选填，分号隔开）</span>
                     <textarea name="secretHint" className="campus-control font-normal" maxLength={400} rows={2}
                       value={secretHintValue} onChange={(event) => setSecretHintValue(event.target.value)}
                       placeholder="如：伞内有红色五角星贴纸；拉链头轻微掉漆" />

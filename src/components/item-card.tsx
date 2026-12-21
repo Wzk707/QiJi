@@ -30,51 +30,45 @@ export function ItemCard({ item }: { item: PublicItem }) {
   return (
     <article
       data-closed={closed}
-      className="item-card campus-panel relative flex h-full min-w-0 flex-col justify-between gap-3.5 p-4.5 sm:p-5"
+      className="item-card campus-panel relative flex h-full min-w-0 flex-col overflow-hidden"
     >
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="inline-flex items-center gap-1.5 font-semibold" data-type={item.type}>
-          <span
-            aria-hidden="true"
-            className={`size-1.5 rounded-full ${item.type === "found" ? "bg-campus-brand" : "bg-amber-600"}`}
-          />
-          <span className={item.type === "found" ? "text-campus-brand" : "text-amber-700"}>
-            {item.type === "found" ? "失物招领" : "寻物启事"}
+      <div className="item-card-cover">
+        <ItemThumb src={item.imageUrl} alt={item.title} category={item.category} size="cover" />
+        <div className="item-card-badges">
+          <span className="type-pill" data-type={item.type}>
+            {item.type === "found" ? "招领" : "寻物"}
           </span>
-          <span className="text-campus-muted/70">·</span>
-          <span className="font-medium text-campus-muted">{item.category}</span>
-        </span>
-        <span className="status-tag status-tag--compact" data-status={item.status}>
-          {itemStatusLabel(item.status, item.type)}
-        </span>
+          <span className="status-tag status-tag--compact" data-status={item.status}>
+            {itemStatusLabel(item.status, item.type)}
+          </span>
+        </div>
       </div>
 
-      <div className="flex items-start gap-3.5">
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <h3 className="text-[16px] font-bold leading-snug tracking-tight text-campus-ink">
-            <Link href={itemHref(item.id)} className="item-card-link line-clamp-2 wrap-break-word">
+      <div className="flex flex-1 flex-col justify-between gap-2.5 p-3.5 sm:p-4">
+        <div className="space-y-1">
+          <h3 className="text-[15.5px] font-bold leading-snug tracking-tight text-campus-ink">
+            <Link href={itemHref(item.id)} className="item-card-link line-clamp-1 wrap-break-word">
               {item.title}
             </Link>
           </h3>
           {item.description !== item.title && (
-            <p className="line-clamp-2 text-[13px] leading-relaxed text-campus-muted">
+            <p className="line-clamp-1 text-xs leading-relaxed text-campus-muted">
               {item.description}
             </p>
           )}
         </div>
-        <ItemThumb src={item.imageUrl} alt={item.title} category={item.category} size="card" />
-      </div>
 
-      <footer className="flex items-center justify-between gap-2 border-t border-campus-line/80 pt-2.5 text-xs text-campus-muted">
-        <span className="min-w-0 truncate">
-          {formatItemLocation(item)} · <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
-        </span>
-        {item.type === "found" && item.canVerify && !closed && (
-          <span className="shrink-0 rounded-full bg-campus-ai-soft px-2 py-0.5 text-[11px] font-semibold text-campus-ai">
-            ✦ AI 核验
+        <footer className="flex items-center justify-between gap-2 border-t border-campus-line/70 pt-2 text-xs text-campus-muted">
+          <span className="min-w-0 truncate">
+            {formatItemLocation(item)} · <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
           </span>
-        )}
-      </footer>
+          {item.type === "found" && item.canVerify && !closed && (
+            <span className="shrink-0 rounded-full bg-campus-ai-soft px-2 py-0.5 text-[11px] font-semibold text-campus-ai">
+              ✦ 核验
+            </span>
+          )}
+        </footer>
+      </div>
     </article>
   );
 }
@@ -96,7 +90,7 @@ export function ItemRow({ item }: { item: PublicItem }) {
           </h3>
           {item.type === "found" && item.canVerify && !closed && (
             <span className="hidden rounded-full bg-campus-ai-soft px-2 py-0.5 text-[11px] font-semibold text-campus-ai sm:inline-flex">
-              ✦ AI 核验
+              ✦ 核验
             </span>
           )}
         </div>

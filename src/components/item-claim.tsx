@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { campusApi, getErrorMessage } from "@/lib/api-client";
+import { copyText } from "@/lib/clipboard";
 import type { ItemStatus, PublicItem } from "@/types/api";
 import { MAX_CLAIM_FAILURES, type ClaimInput, type ClaimProgress } from "@/types/claim";
 import { useSwitchDemoRole } from "./demo-shell";
@@ -98,6 +99,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
       setCustomChoiceKey("");
       setManualOpen(false);
       onStatus(value.itemStatus);
+      window.dispatchEvent(new Event("campus:me-updated"));
     } catch (error) {
       setError(getErrorMessage(error));
     } finally {
@@ -119,26 +121,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
   }
 
   async function copyContact(value: string) {
-    let ok = false;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(value);
-        ok = true;
-      }
-    } catch { /* Fall through to legacy selection copy for HTTP origins. */ }
-    if (!ok) {
-      try {
-        const area = document.createElement("textarea");
-        area.value = value;
-        area.setAttribute("readonly", "");
-        area.style.position = "fixed";
-        area.style.opacity = "0";
-        document.body.appendChild(area);
-        area.select();
-        ok = document.execCommand("copy");
-        document.body.removeChild(area);
-      } catch { ok = false; }
-    }
+    const ok = await copyText(value);
     setCopyState(ok ? "copied" : "failed");
     window.setTimeout(() => setCopyState("idle"), 2500);
   }
@@ -187,34 +170,25 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
         <div className="space-y-2">
           <p className="flex items-center gap-1.5 rounded-xl bg-campus-bg/85 px-3 py-2 text-xs text-campus-muted">
             <span aria-hidden="true">🔒</span>
-            <span>拾主私密联系方式已隐藏，仅在你通过核验或人工复核后自动解锁。</span>
+            <span>{item.canVerify ? "答对 2/3 题或通过人工复核后解锁联系方式" : "提交归属细节，拾主确认后解锁联系方式"}</span>
           </p>
           {item.isDemo && demoOwnerMemories[item.id] && (
-            <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-950">
+            <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-950">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold">
-                  演示体验提示：本条为模拟物品，真实用户并不知道其设定细节
-                </span>
+                <span className="font-semibold">模拟物品演示</span>
                 <button
                   type="button"
                   className="font-bold text-campus-brand hover:underline"
                   aria-expanded={showDemoMemory}
                   onClick={() => setShowDemoMemory((open) => !open)}
                 >
-                  {showDemoMemory ? "收起模拟失主记忆 ▴" : "代入模拟失主（查看记忆卡片）▾"}
+                  {showDemoMemory ? "收起参考细节 ▴" : "查看模拟失主记忆 ▾"}
                 </button>
               </div>
               {showDemoMemory && (
-                <div className="mt-2 space-y-1 border-t border-amber-200/70 pt-2 leading-relaxed">
-                  <p>
-                    假设你是这件物品的失主：你印象中大概是 <strong>{demoOwnerMemories[item.id].time}</strong>，
-                    落在 <strong>{demoOwnerMemories[item.id].place}</strong>，物品上有一处专属细节：
-                    <strong>{demoOwnerMemories[item.id].detail}</strong>。
-                  </p>
-                  <p className="text-[11px] text-amber-900/80">
-                    说明：真实拾主发布的物品绝不显示此卡片；此处仅便于答辩评委与体验者分别测试「答对通过」与「答错拦截」。
-                  </p>
-                </div>
+                <p className="mt-2 border-t border-amber-200/70 pt-2 leading-relaxed">
+                  时间：<strong>{demoOwnerMemories[item.id].time}</strong> · 地点：<strong>{demoOwnerMemories[item.id].place}</strong> · 细节：<strong>{demoOwnerMemories[item.id].detail}</strong>
+                </p>
               )}
             </div>
           )}
@@ -225,36 +199,24 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
       {error && <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-800">{error}</p>}
 
       {progress && progress.score !== undefined && current === "ready" && (
-        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-950 space-y-1">
-          <p>
-            上轮答对 <strong>{progress.score}</strong> 题（需至少答对 2 题通过），还可换题重试 <strong>{progress.remaining}</strong> 次。
-          </p>
-          <p className="text-xs text-amber-900/85">
-            别担心：你可以点「换题重新验证」换一组更顺手的题目，或直接点「转人工复核」把你记得的细节发给拾主核对。
-          </p>
-        </div>
+        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs font-medium text-amber-950">
+          上轮答对 <strong>{progress.score}/3</strong>（需 2 题通过），还可重试 <strong>{progress.remaining}</strong> 次或转人工复核。
+        </p>
       )}
 
       {canStartAuto && (
-        <div className="space-y-3">
-          <p className="text-xs text-campus-muted">
-            {item.canVerify
-              ? "AI 将结合隐藏线索为你定制 3 道核验题（含快捷选择题与细节题），答对至少 2 题即可自动解锁联系方式；记不清也可转拾主人工复核。"
-              : "拾主未填写足够自动出题线索，提交归属细节后将由拾主人工复核。"}
-          </p>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button type="button" className="campus-button ai-button" disabled={busy}
-              onClick={() => void send({ action: "start", itemId: item.id })}>
-              <span aria-hidden="true" className="mr-1.5">✦</span>
-              {busy ? "AI 正在结合隐藏线索出题…" : progress?.failures ? "换题重新验证" : item.canVerify ? "开始 AI 认领核验" : "问答提交人工复核"}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button type="button" className="campus-button ai-button" disabled={busy}
+            onClick={() => void send({ action: "start", itemId: item.id })}>
+            <span aria-hidden="true" className="mr-1">✦</span>
+            {busy ? "出题中…" : progress?.failures ? "换题重试" : item.canVerify ? "开始 AI 核验" : "提交人工复核"}
+          </button>
+          {canSwitchManual && (
+            <button type="button" className="campus-button campus-button--secondary" disabled={busy}
+              onClick={() => { setManualOpen(true); setText(""); }}>
+              {item.canVerify ? "转人工复核" : "填写归属说明"}
             </button>
-            {canSwitchManual && (
-              <button type="button" className="campus-button campus-button--secondary" disabled={busy}
-                onClick={() => { setManualOpen(true); setText(""); }}>
-                {item.canVerify ? "转人工复核" : "直接填写归属说明"}
-              </button>
-            )}
-          </div>
+          )}
         </div>
       )}
 
@@ -299,8 +261,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
                     );
                   })}
                 </div>
-                <div className="flex items-center justify-between gap-2 pt-0.5 text-xs">
-                  <span className="text-campus-muted">点击最符合印象的一项即可</span>
+                <div className="flex justify-end pt-0.5 text-xs">
                   <button
                     type="button"
                     className="font-semibold text-campus-ai hover:underline"
@@ -317,7 +278,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
             ) : (
               <div className="space-y-2">
                 <label className="grid gap-1.5 text-xs text-campus-muted">
-                  <span>用自己的话描述即可，无需与拾主原文一字不差</span>
+                  <span className="sr-only">输入你的回答</span>
                   <input ref={answerInput} className="campus-control bg-white text-sm font-normal text-campus-ink" name="answer" maxLength={240} required
                     disabled={busy} value={text} onChange={event => setText(event.target.value)}
                     onKeyDown={event => {
@@ -325,7 +286,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
                         event.preventDefault();
                       }
                     }}
-                    placeholder="写下你记得的具体细节…" />
+                    placeholder="用自己的话写下记得的具体细节…" />
                 </label>
                 {looksLikePublicOnly && (
                   <p role="status" className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
@@ -441,28 +402,21 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
           )}
 
           {current === "approved" && (
-            <div className="space-y-3 border-t border-campus-line pt-4">
-              <p className="text-xs font-semibold text-campus-deep">
-                {progress?.claimantConfirmed
-                  ? "下一步：你已确认收到物品，等待拾主在「我的」点击确认交接后即完成结案。"
-                  : "下一步：请联系拾主约定见面地点（也可留一条交接留言），拿到物品后点击「确认已收到物品」。"}
-              </p>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap gap-2 text-xs">
-                  <span className={`handoff-pill ${progress?.claimantConfirmed ? "handoff-pill--done" : ""}`}>
-                    {progress?.claimantConfirmed ? "✓ 失主已确认收到" : "○ 等待你确认收到"}
-                  </span>
-                  <span className={`handoff-pill ${progress?.finderConfirmed ? "handoff-pill--done" : ""}`}>
-                    {progress?.finderConfirmed ? "✓ 拾主已确认交接" : "○ 等待拾主确认"}
-                  </span>
-                </div>
-                {!progress?.claimantConfirmed && (
-                  <button type="button" className="campus-button" disabled={busy}
-                    onClick={() => void send({ action: "received", itemId: item.id })}>
-                    {busy ? "确认中…" : "确认已收到物品"}
-                  </button>
-                )}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-campus-line pt-4">
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className={`handoff-pill ${progress?.claimantConfirmed ? "handoff-pill--done" : ""}`}>
+                  {progress?.claimantConfirmed ? "✓ 失主已确认" : "○ 待你确认收到"}
+                </span>
+                <span className={`handoff-pill ${progress?.finderConfirmed ? "handoff-pill--done" : ""}`}>
+                  {progress?.finderConfirmed ? "✓ 拾主已确认" : "○ 待拾主确认"}
+                </span>
               </div>
+              {!progress?.claimantConfirmed && (
+                <button type="button" className="campus-button" disabled={busy}
+                  onClick={() => void send({ action: "received", itemId: item.id })}>
+                  {busy ? "确认中…" : "确认已收到物品"}
+                </button>
+              )}
             </div>
           )}
         </div>

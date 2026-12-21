@@ -400,13 +400,20 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
 
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width agent-page">
-      <header className="agent-heading flex flex-wrap items-end justify-between gap-2.5 border-b border-campus-line pb-3.5">
-        <div className="flex flex-wrap items-center gap-2.5">
+      <header className="agent-heading flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <h1>小智 AI 助手</h1>
-          <span className="ai-chip">✦ 寻物 · 招领双向匹配</span>
+          <span className="ai-chip">✦ {isFound ? "帮找失主" : "帮找失物"}</span>
         </div>
-        <span className="hidden text-xs font-medium text-campus-muted sm:inline">
-          多轮上下文理解 · 768 维跨模态监控推送
+        <span
+          className="agent-stage-pill"
+          data-stage={conversation?.started ? "monitoring" : views?.initial.length ? "matched" : "collecting"}
+        >
+          {conversation?.started
+            ? "● 持续监控中"
+            : views?.initial.length
+              ? `✦ 已匹配 ${views.initial.length} 条`
+              : "收集线索中"}
         </span>
       </header>
       <div className="agent-layout">
@@ -447,8 +454,8 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
               <i style={{ width: `${(filledCount / AGENT_FIELDS.length) * 100}%` }} />
             </div>
             {filledCount > 0 && (
-              <p className="mt-2 text-[11px] text-campus-muted">
-                说错了可直接发消息纠正（如“不对，是蓝色的”），线索会自动更新。
+              <p className="mt-1.5 text-[11px] text-campus-muted">
+                发消息可随时修正线索
               </p>
             )}
             <dl className="agent-field-list" aria-live="polite">
@@ -521,8 +528,8 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
               <p className="agent-bubble">
                 <span className="sr-only">小智</span>
                 {isFound
-                  ? "你好，我是小智。发照片或告诉我捡到了什么，我帮你查失主并可一键发布招领。"
-                  : "你好，我是小智。告诉我丢了或捡到什么，发照片也行，我马上帮你匹配。"}
+                  ? "捡到了什么？发照片或描述一下，我帮你查失主。"
+                  : "丢了或捡到什么？发照片或说说特征，我马上匹配。"}
               </p>
             </li>
             {!turns.length && !waiting && !conversation?.started && (

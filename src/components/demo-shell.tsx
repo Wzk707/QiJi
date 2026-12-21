@@ -97,10 +97,12 @@ export function DemoShell({ children }: { children: ReactNode }) {
     }
     void checkPending();
     window.addEventListener("focus", checkPending);
+    window.addEventListener("campus:me-updated", checkPending);
     document.addEventListener("visibilitychange", checkPending);
     return () => {
       controller.abort();
       window.removeEventListener("focus", checkPending);
+      window.removeEventListener("campus:me-updated", checkPending);
       document.removeEventListener("visibilitychange", checkPending);
     };
   }, [role, pathname]);

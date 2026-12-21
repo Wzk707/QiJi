@@ -8,11 +8,12 @@ import type { AdminDiagnostics, DemoRole, HealthStatus, PostType, PublicItem } f
 import type { ClaimReviewEntry, FinderAction, MyCampus } from "@/types/claim";
 import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
 import { formatCampusDate, ItemCard, ItemStatusBadge, itemTypeLabels } from "./item-card";
+import { ErrorBanner, SectionHeader } from "./ui/primitives";
 
-const roleLabels: Record<DemoRole, { title: string; subtitle: string }> = {
-  loser: { title: "我的寻物与认领", subtitle: "查看已发布的寻物启事、认领验证进度与站内通知" },
-  finder: { title: "我的招领与复核", subtitle: "处理失主提交的认领复核、查看交接留言并确认交接" },
-  admin: { title: "校园服务管理台", subtitle: "查看系统运行状态、异常认领预警与全站物品巡检" },
+const roleTitles: Record<DemoRole, string> = {
+  loser: "我的寻物与认领",
+  finder: "我的招领与复核",
+  admin: "管理台",
 };
 
 const reviewPhaseLabel: Record<ClaimReviewEntry["phase"], string> = {
@@ -111,6 +112,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
     setActionError("");
     try {
       await campusApi.reviewClaim(claimId, action);
+      window.dispatchEvent(new Event("campus:me-updated"));
       setRefresh((value) => value + 1);
     } catch (err) {
       setActionError(getErrorMessage(err));
@@ -126,6 +128,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
     try {
       await campusApi.resolveLostItem(itemId, role);
       setConfirmDeleteId(undefined);
+      window.dispatchEvent(new Event("campus:me-updated"));
       setRefresh((value) => value + 1);
     } catch (err) {
       setActionError(getErrorMessage(err));
@@ -149,39 +152,33 @@ function MyCampusView({ role }: { role: DemoRole }) {
     }
   }
 
-  const info = roleLabels[role];
+  const title = roleTitles[role];
   const pendingCount = data?.reviews.filter((entry) => entry.phase === "pending" || (entry.phase === "approved" && !entry.finderConfirmed)).length ?? 0;
   const loserPendingCount = data?.myClaims.filter((entry) => entry.phase === "approved" && !entry.claimantConfirmed).length ?? 0;
 
   return (
-    <main id="campus-content" tabIndex={-1} className="campus-width space-y-6 py-5 sm:py-8">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-campus-soft px-3 py-1 text-xs font-semibold text-campus-deep">
-            {role === "loser" ? "失主视角" : role === "finder" ? "拾主视角" : "管理员视角"}
-          </span>
-          <h1 className="app-page-title mt-1.5">{info.title}</h1>
-          <p className="mt-1 text-xs text-campus-muted sm:text-sm">{info.subtitle}</p>
-        </div>
+    <main id="campus-content" tabIndex={-1} className="campus-width space-y-5 py-5 sm:py-8">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="app-page-title">{title}</h1>
+          <span className="inline-flex items-center rounded-full bg-campus-soft px-2.5 py-0.5 text-xs font-semibold text-campus-deep">
+            {role === "loser" ? "失主" : role === "finder" ? "拾主" : "管理员"}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           {role === "finder" && (
             <div className="me-points-badge" aria-label="拾主荣誉积分">
-              <span className="text-xs text-campus-muted">拾主荣誉积分</span>
+              <span className="text-xs text-campus-muted">荣誉积分</span>
               <strong>{data?.points ?? 0}</strong>
             </div>
           )}
-          <button type="button" className="campus-button campus-button--secondary" onClick={load}>
-            刷新动态
+          <button type="button" className="campus-button campus-button--secondary min-h-9 px-3.5 text-xs" onClick={load}>
+            刷新
           </button>
         </div>
       </header>
 
-      {error && (
-        <div className="campus-panel space-y-3 p-5" role="alert">
-          <p className="text-red-800">{error}</p>
-          <button type="button" className="campus-button" onClick={load}>重试加载</button>
-        </div>
-      )}
+      {error && <ErrorBanner message={error} onRetry={load} retryLabel="重试" />}
 
       {!data && !error && (
         <div className="space-y-4" role="status" aria-label="正在读取个人记录">
@@ -381,16 +378,15 @@ function MyCampusView({ role }: { role: DemoRole }) {
 
           {role === "finder" && (
             <section className="campus-panel p-5 sm:p-6" aria-labelledby="me-reviews-heading">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 id="me-reviews-heading" className="text-lg font-bold sm:text-xl">
-                  认领复核与交接
-                  {pendingCount > 0 && (
-                    <span className="ml-2 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-                      {pendingCount} 条待处理
-                    </span>
-                  )}
-                </h2>
-              </div>
+              <SectionHeader
+                id="me-reviews-heading"
+                title="认领复核与交接"
+                badge={pendingCount > 0 ? (
+                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                    {pendingCount} 待处理
+                  </span>
+                ) : undefined}
+              />
               {actionError && <p role="alert" className="mt-3 text-sm text-red-800">{actionError}</p>}
               {data.reviews.length > 0 ? (
                 <ul className="mt-4 space-y-3">

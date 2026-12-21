@@ -4,11 +4,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { campusApi, CampusApiError, getErrorMessage } from "@/lib/api-client";
+import { copyText } from "@/lib/clipboard";
 import { formatItemLocation, type ItemStatus, type MatchResult, type PublicItem } from "@/types/api";
 import { MatchCards } from "./match-results";
 import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
 import { ClaimFlow } from "./item-claim";
 import { formatCampusDate, ItemStatusBadge, itemTypeLabels } from "./item-card";
+import { ErrorBanner } from "./ui/primitives";
 
 function RelatedItems({ source }: { source: PublicItem }) {
   const [result, setResult] = useState<MatchResult>();
@@ -35,13 +37,14 @@ function RelatedItems({ source }: { source: PublicItem }) {
       </div>
       {!result && !error && <p className="text-campus-muted" role="status">正在查找匹配记录…</p>}
       {error && (
-        <div className="campus-panel space-y-3 p-5">
-          <p role="alert">{error}</p>
-          <button className="campus-button campus-button--secondary" type="button" onClick={() => {
+        <ErrorBanner
+          message={error}
+          retryLabel="重试匹配"
+          onRetry={() => {
             setError("");
             setAttempt(attempt + 1);
-          }}>重试匹配</button>
-        </div>
+          }}
+        />
       )}
       {result && (
         result.matches.length
@@ -176,28 +179,7 @@ export function ItemDetail({ id, initialItem }: { id: string; initialItem?: Publ
   }, []);
 
   async function copyItemLink() {
-    const href = window.location.href;
-    let ok = false;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(href);
-        ok = true;
-      }
-    } catch { /* Fallback for plain HTTP origins. */ }
-    if (!ok) {
-      try {
-        const area = document.createElement("textarea");
-        area.value = href;
-        area.setAttribute("readonly", "");
-        area.style.position = "fixed";
-        area.style.opacity = "0";
-        document.body.appendChild(area);
-        area.select();
-        ok = document.execCommand("copy");
-        document.body.removeChild(area);
-      } catch { ok = false; }
-    }
-    if (ok) {
+    if (await copyText(window.location.href)) {
       setCopiedLink(true);
       window.setTimeout(() => setCopiedLink(false), 2000);
     }
@@ -298,15 +280,12 @@ export function ItemDetail({ id, initialItem }: { id: string; initialItem?: Publ
       )}
       {item && (
         <>
-          <article className="campus-panel p-6 sm:p-9">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5 border-b border-campus-line/80 pb-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="type-pill" data-type={item.type}>{itemTypeLabels[item.type]}</span>
-                <ItemStatusBadge status={item.status} type={item.type} />
-                {item.type === "found" && item.canVerify && <span className="ai-chip">✦ AI 防冒领核验</span>}
-                {item.isDemo && <span className="rounded-full border border-campus-line bg-campus-bg px-2.5 py-0.5 text-xs text-campus-muted">校园模拟记录</span>}
-              </div>
-              <span className="arch-mono text-campus-muted">ID · {item.id.slice(0, 14)}</span>
+          <article className="campus-panel p-5 sm:p-8">
+            <div className="mb-3.5 flex flex-wrap items-center gap-2">
+              <span className="type-pill" data-type={item.type}>{itemTypeLabels[item.type]}</span>
+              <ItemStatusBadge status={item.status} type={item.type} />
+              {item.type === "found" && item.canVerify && <span className="ai-chip">✦ AI 核验</span>}
+              {item.isDemo && <span className="rounded-full border border-campus-line bg-campus-bg px-2.5 py-0.5 text-xs text-campus-muted">模拟记录</span>}
             </div>
             <h1 className="app-page-title wrap-break-word">{item.title}</h1>
             <div className={`mt-6 grid items-start gap-7 ${item.imageUrl ? "md:grid-cols-[1.05fr_1fr]" : ""}`}>
