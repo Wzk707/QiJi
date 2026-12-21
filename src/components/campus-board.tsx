@@ -8,7 +8,7 @@ import {
   CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, campusPlace,
   type CampusPlaceId, type DiscoveryMatch, type ItemListResponse, type ItemsQuery, type PostType,
 } from "@/types/api";
-import { ItemCard, itemStatusLabels, itemTypeLabels } from "./item-card";
+import { ItemCard, ItemRow, itemStatusLabels, itemTypeLabels } from "./item-card";
 import { MatchCards, MatchScan, scanDuration } from "./match-results";
 
 const boardTypes: Array<{ type: ItemsQuery["type"]; label: string }> = [
@@ -27,6 +27,12 @@ const quickLandmarks: Array<{ id?: CampusPlaceId; label: string }> = [
   { id: "east-dining", label: "东区食堂" },
 ];
 
+const quickAiExamples = [
+  "图书馆黑色折叠伞",
+  "食堂白色蓝牙耳机",
+  "弘文楼校园卡套",
+] as const;
+
 type BoardResult = { query: ItemsQuery; data: ItemListResponse } | { query: ItemsQuery; error: string };
 
 export function CampusBoard({
@@ -43,6 +49,7 @@ export function CampusBoard({
   );
   const [slowLoading, setSlowLoading] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+  const [viewMode, setViewMode] = useState<"gallery" | "list">("gallery");
   const filterButton = useRef<HTMLButtonElement>(null);
   const skipFirstFetch = useRef(Boolean(initialData));
 
@@ -113,14 +120,13 @@ export function CampusBoard({
     runSearch({});
   }
 
-  async function submitAi(event: FormEvent) {
-    event.preventDefault();
+  async function runAiQuery(queryText: string, file?: File) {
     if (aiBusy) return;
     setAiError("");
     setAiFallbackNote("");
     setAiResults(undefined);
-    const trimmed = searchText.trim();
-    if (!trimmed && !aiFile) {
+    const trimmed = queryText.trim();
+    if (!trimmed && !file) {
       if (query.q) {
         setDraft((prev) => ({ ...prev, q: undefined }));
         runSearch({ ...query, q: undefined });
@@ -131,7 +137,7 @@ export function CampusBoard({
     setAiBusy(true);
     try {
       const match = async () => {
-        const image = aiFile ? await preparePhoto(aiFile) : undefined;
+        const image = file ? await preparePhoto(file) : undefined;
         return campusApi.searchMatches({ description: trimmed, imageBase64: image });
       };
       const [res] = await Promise.all([match(), scanDuration()]);
@@ -158,10 +164,41 @@ export function CampusBoard({
     }
   }
 
+  async function submitAi(event: FormEvent) {
+    event.preventDefault();
+    await runAiQuery(searchText, aiFile);
+  }
+
+  const openTotal = data ? data.items.filter((item) => item.status === "open" || item.status === "verifying").length : undefined;
+  const resolvedTotal = data ? data.items.filter((item) => item.status === "resolved" || item.status === "claimed").length : undefined;
+
   return (
     <main id="campus-content" className="campus-board" tabIndex={-1}>
-      <section className="campus-width pt-3.5 sm:pt-6" aria-label="AI 找物与广场筛选">
-        <form onSubmit={(e) => { void submitAi(e); }} className="spot-search-wrap">
+      <section className="campus-width editorial-hero" aria-label="AI 找物与广场入口">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="editorial-kicker">
+            <span className="size-1.5 rounded-full bg-campus-brand" aria-hidden="true" />
+            <span>莆田学院校园失物招领</span>
+            <span className="text-campus-line">·</span>
+            <span className="text-campus-ai">✦ 768 维跨模态 AI 检索</span>
+          </div>
+          {data && (
+            <div className="hidden items-center gap-3 text-xs font-medium text-campus-muted sm:flex">
+              <span>待处理 <strong className="font-bold text-campus-ink tabular-nums">{openTotal}</strong></span>
+              <span aria-hidden="true" className="text-campus-line">|</span>
+              <span>已找回 <strong className="font-bold text-campus-brand tabular-nums">{resolvedTotal}</strong></span>
+              <span aria-hidden="true" className="text-campus-line">|</span>
+              <Link href="/stats" className="font-semibold text-campus-ai hover:underline">系统架构与看板 →</Link>
+            </div>
+          )}
+        </div>
+
+        <h1 className="editorial-title">找回每一件校园失物</h1>
+        <p className="editorial-lead">
+          输入描述或上传照片，跨模态 AI 即刻匹配双校区招领与寻物；认领过程由 AI 核验保护拾主隐私。
+        </p>
+
+        <form onSubmit={(e) => { void submitAi(e); }} className="spot-search-wrap mt-5">
           <fieldset disabled={aiBusy} className="min-w-0">
             <div className="spot-search">
               <label className="finder-photo-icon" title="上传照片以图搜图">
@@ -184,7 +221,7 @@ export function CampusBoard({
                     e.preventDefault();
                   }
                 }}
-                placeholder="搜失物、传图或说“捡到…”"
+                placeholder="例如：昨晚在李文正图书馆丢了一把黑色折叠伞，或点击左侧传图…"
               />
               <button className="spot-search-btn" type="submit">
                 <span aria-hidden="true">✦</span> AI 找物
@@ -193,16 +230,35 @@ export function CampusBoard({
           </fieldset>
         </form>
 
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5" aria-label="快捷入口">
-          <Link href="/agent" className="quick-entry-pill quick-entry-pill--ai">
-            <span aria-hidden="true">✦</span> 问小智帮找
-          </Link>
-          <Link href="/publish?type=lost" className="quick-entry-pill">
-            + 发布寻物
-          </Link>
-          <Link href="/publish?type=found" className="quick-entry-pill quick-entry-pill--brand">
-            + 发布招领
-          </Link>
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-1.5" aria-label="快捷入口">
+            <Link href="/agent" className="quick-entry-pill quick-entry-pill--ai">
+              <span aria-hidden="true">✦</span> 小智对话寻物
+            </Link>
+            <Link href="/publish?type=lost" className="quick-entry-pill">
+              + 发布寻物
+            </Link>
+            <Link href="/publish?type=found" className="quick-entry-pill quick-entry-pill--brand">
+              + 发布招领
+            </Link>
+          </div>
+          <div className="hidden flex-wrap items-center gap-1 md:flex" aria-label="一键体验 AI 检索">
+            <span className="text-xs text-campus-muted">试试：</span>
+            {quickAiExamples.map((sample) => (
+              <button
+                key={sample}
+                type="button"
+                className="ai-example"
+                disabled={aiBusy}
+                onClick={() => {
+                  setSearchText(sample);
+                  void runAiQuery(sample, aiFile);
+                }}
+              >
+                {sample}
+              </button>
+            ))}
+          </div>
         </div>
 
         {aiFile && (
@@ -259,10 +315,10 @@ export function CampusBoard({
         )}
       </section>
 
-      <section className="campus-width pt-4 pb-6 sm:pt-5 sm:pb-8" aria-labelledby="board-items-heading">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2">
-            <h1 id="board-items-heading" className="sr-only">智寻校园失物招领广场</h1>
+      <section className="campus-width pt-2 pb-10 sm:pt-4 sm:pb-14" aria-labelledby="board-items-heading">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5 border-b border-campus-line pb-3.5">
+          <div className="flex items-center gap-2.5">
+            <h2 id="board-items-heading" className="sr-only">校园失物招领动态列表</h2>
             <div className="clean-tabs" role="group" aria-label="发布类型">
               {boardTypes.map(({ type, label }) => (
                 <button
@@ -280,8 +336,8 @@ export function CampusBoard({
                 </button>
               ))}
             </div>
-            <span role="status" className="text-xs text-campus-muted">
-              {data ? `${data.total} 条 · 按最新排序` : ""}
+            <span role="status" className="text-xs font-medium text-campus-muted tabular-nums">
+              {data ? `${data.total} 条 · 最新` : ""}
             </span>
           </div>
 
@@ -310,6 +366,14 @@ export function CampusBoard({
             >
               筛选{filterCount > 0 ? ` · ${filterCount}` : ""}
             </button>
+            <div className="notion-view-switch hidden sm:inline-flex" role="group" aria-label="切换视图">
+              <button type="button" aria-pressed={viewMode === "gallery"} onClick={() => setViewMode("gallery")}>
+                画廊
+              </button>
+              <button type="button" aria-pressed={viewMode === "list"} onClick={() => setViewMode("list")}>
+                列表
+              </button>
+            </div>
           </div>
         </div>
 
@@ -463,9 +527,13 @@ export function CampusBoard({
           )}
           {data && (
             data.items.length > 0
-              ? <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="物品列表">
-                  {data.items.map((item) => <li key={item.id}><ItemCard item={item} /></li>)}
-                </ul>
+              ? viewMode === "list"
+                ? <ul className="item-row-list" aria-label="物品列表">
+                    {data.items.map((item) => <li key={item.id}><ItemRow item={item} /></li>)}
+                  </ul>
+                : <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="物品列表">
+                    {data.items.map((item) => <li key={item.id}><ItemCard item={item} /></li>)}
+                  </ul>
               : <div className="campus-panel space-y-3.5 p-7 text-center">
                   <div className="space-y-1">
                     <p className="text-base font-bold text-campus-ink">

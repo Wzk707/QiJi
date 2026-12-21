@@ -400,9 +400,14 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
 
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width agent-page">
-      <header className="agent-heading flex flex-wrap items-center gap-2.5">
-        <h1>小智 AI 助手</h1>
-        <span className="ai-chip">✦ 寻物 · 招领双向匹配</span>
+      <header className="agent-heading flex flex-wrap items-end justify-between gap-2.5 border-b border-campus-line pb-3.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1>小智 AI 助手</h1>
+          <span className="ai-chip">✦ 寻物 · 招领双向匹配</span>
+        </div>
+        <span className="hidden text-xs font-medium text-campus-muted sm:inline">
+          多轮上下文理解 · 768 维跨模态监控推送
+        </span>
       </header>
       <div className="agent-layout">
         <aside className="campus-panel agent-notes" aria-labelledby="agent-notes-title">

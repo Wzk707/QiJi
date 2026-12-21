@@ -150,10 +150,13 @@ export function DemoShell({ children }: { children: ReactNode }) {
       <SwitchRoleContext.Provider value={switchRole}>
         <a href="#campus-content" className="skip-link">跳到正文</a>
         <header className="app-header">
-          <div className="campus-width flex min-h-14 items-center justify-between gap-2 sm:gap-5">
-            <Link href="/" className="flex min-h-11 shrink-0 items-center gap-2 font-bold tracking-tight sm:text-base">
+          <div className="campus-width flex min-h-15 items-center justify-between gap-2 sm:gap-5">
+            <Link href="/" className="flex min-h-11 shrink-0 items-center gap-2.5 font-bold tracking-tight">
               <span className="brand-symbol" aria-hidden="true">寻</span>
-              <span>智寻校园</span>
+              <span className="flex items-baseline gap-2">
+                <span className="text-[15.5px] font-extrabold tracking-tight text-campus-ink sm:text-base">智寻校园</span>
+                <span className="hidden text-xs font-medium text-campus-muted sm:inline">莆田学院</span>
+              </span>
             </Link>
             <nav className="app-nav app-nav--desktop" aria-label="主要导航">
               {navLinks}

@@ -30,7 +30,7 @@ export function ItemCard({ item }: { item: PublicItem }) {
   return (
     <article
       data-closed={closed}
-      className="item-card campus-panel relative flex h-full min-w-0 flex-col justify-between gap-2.5 p-4"
+      className="item-card campus-panel relative flex h-full min-w-0 flex-col justify-between gap-3.5 p-4.5 sm:p-5"
     >
       <div className="flex items-center justify-between gap-2 text-xs">
         <span className="inline-flex items-center gap-1.5 font-semibold" data-type={item.type}>
@@ -41,21 +41,23 @@ export function ItemCard({ item }: { item: PublicItem }) {
           <span className={item.type === "found" ? "text-campus-brand" : "text-amber-700"}>
             {item.type === "found" ? "失物招领" : "寻物启事"}
           </span>
+          <span className="text-campus-muted/70">·</span>
+          <span className="font-medium text-campus-muted">{item.category}</span>
         </span>
         <span className="status-tag status-tag--compact" data-status={item.status}>
           {itemStatusLabel(item.status, item.type)}
         </span>
       </div>
 
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1 space-y-1">
-          <h3 className="text-[15.5px] font-bold leading-snug text-campus-ink">
+      <div className="flex items-start gap-3.5">
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <h3 className="text-[16px] font-bold leading-snug tracking-tight text-campus-ink">
             <Link href={itemHref(item.id)} className="item-card-link line-clamp-2 wrap-break-word">
               {item.title}
             </Link>
           </h3>
           {item.description !== item.title && (
-            <p className="line-clamp-1 text-[13px] leading-relaxed text-campus-muted">
+            <p className="line-clamp-2 text-[13px] leading-relaxed text-campus-muted">
               {item.description}
             </p>
           )}
@@ -63,13 +65,49 @@ export function ItemCard({ item }: { item: PublicItem }) {
         <ItemThumb src={item.imageUrl} alt={item.title} category={item.category} size="card" />
       </div>
 
-      <div className="flex items-center justify-between gap-2 pt-0.5 text-xs text-campus-muted">
+      <footer className="flex items-center justify-between gap-2 border-t border-campus-line/80 pt-2.5 text-xs text-campus-muted">
         <span className="min-w-0 truncate">
           {formatItemLocation(item)} · <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
         </span>
         {item.type === "found" && item.canVerify && !closed && (
-          <span className="shrink-0 text-[11px] font-semibold text-campus-ai">✦ AI 核验</span>
+          <span className="shrink-0 rounded-full bg-campus-ai-soft px-2 py-0.5 text-[11px] font-semibold text-campus-ai">
+            ✦ AI 核验
+          </span>
         )}
+      </footer>
+    </article>
+  );
+}
+
+export function ItemRow({ item }: { item: PublicItem }) {
+  const closed = item.status === "claimed" || item.status === "resolved";
+  return (
+    <article data-closed={closed} className="item-row">
+      <ItemThumb src={item.imageUrl} alt={item.title} category={item.category} size="match" />
+      <div className="min-w-0 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="type-pill" data-type={item.type}>
+            {item.type === "found" ? "招领" : "寻物"}
+          </span>
+          <h3 className="min-w-0 truncate text-sm font-bold text-campus-ink sm:text-[15px]">
+            <Link href={itemHref(item.id)} className="item-card-link hover:text-campus-brand">
+              {item.title}
+            </Link>
+          </h3>
+          {item.type === "found" && item.canVerify && !closed && (
+            <span className="hidden rounded-full bg-campus-ai-soft px-2 py-0.5 text-[11px] font-semibold text-campus-ai sm:inline-flex">
+              ✦ AI 核验
+            </span>
+          )}
+        </div>
+        <p className="truncate text-xs text-campus-muted">
+          {formatItemLocation(item)} · {item.category} · <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
+        </p>
+      </div>
+      <div className="shrink-0">
+        <span className="status-tag status-tag--compact" data-status={item.status}>
+          {itemStatusLabel(item.status, item.type)}
+        </span>
       </div>
     </article>
   );

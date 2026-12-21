@@ -298,31 +298,62 @@ export function ItemDetail({ id, initialItem }: { id: string; initialItem?: Publ
       )}
       {item && (
         <>
-          <article className="campus-panel p-5 sm:p-8">
-            <div className="mb-3 flex flex-wrap items-center gap-2.5">
-              <span className="type-pill" data-type={item.type}>{itemTypeLabels[item.type]}</span>
-              <ItemStatusBadge status={item.status} type={item.type} />
-              {item.type === "found" && item.canVerify && <span className="ai-chip">✦ AI 防冒领核验</span>}
-              {item.isDemo && <span className="rounded-full bg-campus-bg px-2.5 py-0.5 text-xs text-campus-muted">模拟记录</span>}
+          <article className="campus-panel p-6 sm:p-9">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5 border-b border-campus-line/80 pb-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="type-pill" data-type={item.type}>{itemTypeLabels[item.type]}</span>
+                <ItemStatusBadge status={item.status} type={item.type} />
+                {item.type === "found" && item.canVerify && <span className="ai-chip">✦ AI 防冒领核验</span>}
+                {item.isDemo && <span className="rounded-full border border-campus-line bg-campus-bg px-2.5 py-0.5 text-xs text-campus-muted">校园模拟记录</span>}
+              </div>
+              <span className="arch-mono text-campus-muted">ID · {item.id.slice(0, 14)}</span>
             </div>
             <h1 className="app-page-title wrap-break-word">{item.title}</h1>
-            <div className={`mt-5 grid items-start gap-6 ${item.imageUrl ? "md:grid-cols-2" : ""}`}>
+            <div className={`mt-6 grid items-start gap-7 ${item.imageUrl ? "md:grid-cols-[1.05fr_1fr]" : ""}`}>
               {item.imageUrl && <ItemPhotoPreview src={item.imageUrl} title={item.title} />}
-              <div className="min-w-0">
+              <div className="min-w-0 space-y-5">
                 {item.description !== item.title && (
-                  <p className="whitespace-pre-wrap wrap-break-word leading-relaxed text-campus-muted">{item.description}</p>
+                  <p className="whitespace-pre-wrap wrap-break-word text-[15px] leading-relaxed text-campus-muted">
+                    {item.description}
+                  </p>
                 )}
-                <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-campus-line pt-5">
-                  <div className="rounded-xl bg-campus-bg/75 p-3"><dt className="text-xs font-medium text-campus-muted">地点</dt><dd className="mt-1 wrap-break-word text-sm font-semibold">{formatItemLocation(item)}</dd></div>
-                  <div className="rounded-xl bg-campus-bg/75 p-3"><dt className="text-xs font-medium text-campus-muted">发生时间</dt><dd className="mt-1 text-sm font-semibold">
-                    <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
-                  </dd></div>
-                  <div className="rounded-xl bg-campus-bg/75 p-3"><dt className="text-xs font-medium text-campus-muted">类别</dt><dd className="mt-1 text-sm font-semibold">{item.category}</dd></div>
-                  {item.color && <div className="rounded-xl bg-campus-bg/75 p-3"><dt className="text-xs font-medium text-campus-muted">颜色</dt><dd className="mt-1 text-sm font-semibold">{item.color}</dd></div>}
+                <dl className="rounded-2xl border border-campus-line bg-campus-bg/60 px-4 py-1">
+                  <div className="notion-prop-row">
+                    <dt className="text-xs font-semibold text-campus-muted">校园地点</dt>
+                    <dd className="text-right text-sm font-semibold text-campus-ink">{formatItemLocation(item)}</dd>
+                  </div>
+                  <div className="notion-prop-row">
+                    <dt className="text-xs font-semibold text-campus-muted">发生时间</dt>
+                    <dd className="text-right text-sm font-semibold text-campus-ink tabular-nums">
+                      <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
+                    </dd>
+                  </div>
+                  <div className="notion-prop-row">
+                    <dt className="text-xs font-semibold text-campus-muted">物品类别</dt>
+                    <dd className="text-right text-sm font-semibold text-campus-ink">{item.category}</dd>
+                  </div>
+                  {item.color && (
+                    <div className="notion-prop-row">
+                      <dt className="text-xs font-semibold text-campus-muted">外观颜色</dt>
+                      <dd className="text-right text-sm font-semibold text-campus-ink">{item.color}</dd>
+                    </div>
+                  )}
+                  {item.type === "found" && (
+                    <div className="notion-prop-row">
+                      <dt className="text-xs font-semibold text-campus-muted">隐私保护</dt>
+                      <dd className="text-right text-xs font-semibold text-campus-ai">
+                        {item.canVerify ? "✦ 联系方式服务端隔离 · 核验通过解锁" : "人工复核确认后解锁联系方式"}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
                 {item.tags.length > 0 && (
-                  <ul className="mt-5 flex flex-wrap gap-2" aria-label="物品特征">
-                    {item.tags.map((tag) => <li className="rounded-full bg-campus-bg px-3 py-1 text-sm" key={tag}>{tag}</li>)}
+                  <ul className="flex flex-wrap gap-1.5" aria-label="物品特征">
+                    {item.tags.map((tag) => (
+                      <li className="rounded-full border border-campus-line bg-white px-3 py-1 text-xs font-medium text-campus-muted" key={tag}>
+                        # {tag}
+                      </li>
+                    ))}
                   </ul>
                 )}
               </div>
