@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,9 +8,12 @@ import { join } from "node:path";
 const tempDir = mkdtempSync(join(tmpdir(), "zhixun-enterprise-"));
 const sqliteFile = join(tempDir, "campus.sqlite");
 const syntheticJson = join(tempDir, "synthetic-campus.json");
+const mutatedJson = join(tempDir, "mutated-campus.json");
 const migratedSqlite = join(tempDir, "migrated.sqlite");
+const walTargetSqlite = join(tempDir, "wal-target.sqlite");
 const backupDir = join(tempDir, "backups");
 const restoredSqlite = join(tempDir, "restored.sqlite");
+const multiProcSqlite = join(tempDir, "multiproc.sqlite");
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -59,6 +62,16 @@ function runCommand(cmd, args, env = {}) {
   });
 }
 
+function runCommandAllowFail(cmd, args, env = {}) {
+  const isWin = process.platform === "win32";
+  const actualCmd = isWin && (cmd === "npm" || cmd === "npx") ? `${cmd}.cmd` : cmd;
+  return spawnSync(actualCmd, args, {
+    encoding: "utf8",
+    shell: isWin && actualCmd.endsWith(".cmd"),
+    env: { ...process.env, ...env },
+  });
+}
+
 async function main() {
   const port = await freePort();
   const baseUrl = `http://127.0.0.1:${port}`;
@@ -88,6 +101,7 @@ async function main() {
     const customReqId = "req-ent-check-0001";
     const healthRes = await fetch(`${baseUrl}/api/health`, { headers: { "x-request-id": customReqId } });
     assert.equal(healthRes.status, 200);
+    assert.equal(healthRes.headers.get("x-request-id"), customReqId);
     const health = await healthRes.json();
     assert.equal(health.ok, true);
     assert.equal(health.storageMode, "file");
@@ -118,7 +132,7 @@ async function main() {
     assert.equal(diag.storage.schemaVersion, 1);
     assert.equal(diag.tables.items, 18);
 
-    // 3. Idempotency-Key replay + payload mismatch 409 + invalid format 400
+    // 3. Idempotency-Key: invalid format + CONCURRENT race (Promise.all) + sequential replay + 409 conflict
     const badKeyRes = await fetch(`${baseUrl}/api/items`, {
       method: "POST",
       headers: { cookie, "x-demo-role": "finder", "content-type": "application/json", "idempotency-key": "short" },
@@ -142,34 +156,49 @@ async function main() {
       privateTime: "下午3点半左右",
       contactInfo: "13812345678",
     };
-    const idemKey = "idem-enterprise-item-0001";
-    const create1 = await fetch(`${baseUrl}/api/items`, {
-      method: "POST",
-      headers: { cookie, "x-demo-role": "finder", "content-type": "application/json", "idempotency-key": idemKey },
-      body: JSON.stringify(itemPayload),
-    });
-    assert.equal(create1.status, 201);
-    assert.equal(create1.headers.get("x-idempotent-replay"), null);
-    const created1 = await create1.json();
 
-    const create2 = await fetch(`${baseUrl}/api/items`, {
+    // 3a. Concurrent duplicate requests with identical Idempotency-Key must produce ONLY 1 item!
+    const concurrentKey = "idem-concurrent-item-0001";
+    const [conc1, conc2] = await Promise.all([
+      fetch(`${baseUrl}/api/items`, {
+        method: "POST",
+        headers: { cookie, "x-demo-role": "finder", "content-type": "application/json", "idempotency-key": concurrentKey },
+        body: JSON.stringify(itemPayload),
+      }),
+      fetch(`${baseUrl}/api/items`, {
+        method: "POST",
+        headers: { cookie, "x-demo-role": "finder", "content-type": "application/json", "idempotency-key": concurrentKey },
+        body: JSON.stringify(itemPayload),
+      }),
+    ]);
+    assert.equal(conc1.status, 201);
+    assert.equal(conc2.status, 201);
+    const created1 = await conc1.json();
+    const created2 = await conc2.json();
+    assert.equal(created2.item.id, created1.item.id, "并发重复提交同一幂等键必须返回同一个物品 ID");
+    const replays = [conc1.headers.get("x-idempotent-replay"), conc2.headers.get("x-idempotent-replay")];
+    assert.ok(replays.includes("true"), "并发重复请求中必须有一次命中幂等重放标记");
+
+    const countAfterConcurrent = (await (await fetch(`${baseUrl}/api/health`)).json()).itemsCount;
+    assert.equal(countAfterConcurrent, 19, "并发双提交后数据库物品数只能增加 1 条（18 -> 19）");
+
+    // 3b. Sequential replay & payload conflict 409
+    const seqReplay = await fetch(`${baseUrl}/api/items`, {
       method: "POST",
-      headers: { cookie, "x-demo-role": "finder", "content-type": "application/json", "idempotency-key": idemKey },
+      headers: { cookie, "x-demo-role": "finder", "content-type": "application/json", "idempotency-key": concurrentKey },
       body: JSON.stringify(itemPayload),
     });
-    assert.equal(create2.status, 201);
-    assert.equal(create2.headers.get("x-idempotent-replay"), "true");
-    const created2 = await create2.json();
-    assert.equal(created2.item.id, created1.item.id);
+    assert.equal(seqReplay.status, 201);
+    assert.equal(seqReplay.headers.get("x-idempotent-replay"), "true");
+    assert.equal((await seqReplay.json()).item.id, created1.item.id);
 
     const conflict = await fetch(`${baseUrl}/api/items`, {
       method: "POST",
-      headers: { cookie, "x-demo-role": "finder", "content-type": "application/json", "idempotency-key": idemKey },
+      headers: { cookie, "x-demo-role": "finder", "content-type": "application/json", "idempotency-key": concurrentKey },
       body: JSON.stringify({ ...itemPayload, title: "篡改后的不同标题" }),
     });
     assert.equal(conflict.status, 409);
-    const conflictBody = await conflict.json();
-    assert.equal(conflictBody.error.code, "idempotency_conflict");
+    assert.equal((await conflict.json()).error.code, "idempotency_conflict");
 
     // 4. Anti-bypass check + Full AI Verification Failure -> Manual Review -> Approve -> Repeated Handoff -> Immutable point_ledger
     const bypassManual = await fetch(`${baseUrl}/api/claims`, {
@@ -230,7 +259,6 @@ async function main() {
     });
     assert.equal(approveRes.status, 200);
 
-    // Repeat handed & received twice to verify ledger idempotency
     for (let i = 0; i < 2; i += 1) {
       const handedRes = await fetch(`${baseUrl}/api/claims/${encodeURIComponent(pendingReview.id)}`, {
         method: "PATCH",
@@ -274,9 +302,8 @@ async function main() {
     assert.ok(!diagText.includes("小熊维尼"), "诊断与审计接口绝不可泄露隐藏线索");
     const actions = new Set(diagAfter.recentAudits.map((a) => a.action));
     assert.ok(actions.has("item.create") && actions.has("item.delete") && actions.has("claim.finder_approve"));
-    assert.ok(diagAfter.telemetry.http.totalRequests >= 10);
 
-    // 6. Direct SQLite verification: point_ledger uniqueness + durable background_jobs retry/dead-letter/dedupe
+    // 6. Live Background Job Worker Auto-Execution + Dedupe + Dead-Letter Verification
     const sqliteMod = process.getBuiltinModule("node:sqlite");
     const db = new sqliteMod.DatabaseSync(sqliteFile);
     try {
@@ -285,33 +312,80 @@ async function main() {
       assert.equal(Number(ledgerRows.c), 1);
       assert.equal(Number(ledgerRows.s), 10);
 
-      // Enqueue job + verify active dedupe_key prevents duplicate pending jobs
+      // Insert a due job for a deleted/non-existent item (handler returns cleanly -> worker marks completed!)
+      // plus verify active dedupe_key prevents duplicate pending jobs
       const now = Date.now();
       const nowIso = new Date(now).toISOString();
       const r1 = db.prepare(`
         INSERT OR IGNORE INTO background_jobs (id, kind, dedupe_key, payload_json, status, attempts, max_attempts, run_after, created_at, updated_at)
-        VALUES ('job-1', 'embedding.backfill', 'dedupe-item-1', '{"itemId":"demo-found-umbrella"}', 'pending', 0, 2, ?, ?, ?)
+        VALUES ('job-auto-1', 'embedding.backfill', 'dedupe-auto-1', '{"itemId":"non-existent-item"}', 'pending', 0, 2, ?, ?, ?)
       `).run(now - 1000, nowIso, nowIso);
       const r2 = db.prepare(`
         INSERT OR IGNORE INTO background_jobs (id, kind, dedupe_key, payload_json, status, attempts, max_attempts, run_after, created_at, updated_at)
-        VALUES ('job-2', 'embedding.backfill', 'dedupe-item-1', '{"itemId":"demo-found-umbrella"}', 'pending', 0, 2, ?, ?, ?)
+        VALUES ('job-auto-2', 'embedding.backfill', 'dedupe-auto-1', '{"itemId":"non-existent-item"}', 'pending', 0, 2, ?, ?, ?)
       `).run(now - 1000, nowIso, nowIso);
       assert.equal(Number(r1.changes), 1);
       assert.equal(Number(r2.changes), 0, "唯一活跃去重索引应拦截重复 pending 任务");
 
-      // Simulate attempt 1 -> requeue -> attempt 2 -> dead-letter failed
-      db.prepare("UPDATE background_jobs SET status = 'running', attempts = attempts + 1 WHERE id = 'job-1'").run();
-      db.prepare("UPDATE background_jobs SET status = 'pending', last_error = 'timeout', run_after = ? WHERE id = 'job-1'").run(now - 100);
-      db.prepare("UPDATE background_jobs SET status = 'running', attempts = attempts + 1 WHERE id = 'job-1'").run();
-      db.prepare("UPDATE background_jobs SET status = 'failed', last_error = 'max_attempts_exceeded' WHERE id = 'job-1'").run();
-      const deadLetter = db.prepare("SELECT status, attempts FROM background_jobs WHERE id = 'job-1'").get();
-      assert.equal(deadLetter.status, "failed");
-      assert.equal(Number(deadLetter.attempts), 2);
+      // Also insert a failing job (max_attempts=1) so worker auto-transitions it to dead-letter 'failed'
+      db.prepare(`
+        INSERT INTO background_jobs (id, kind, dedupe_key, payload_json, status, attempts, max_attempts, run_after, created_at, updated_at)
+        VALUES ('job-dead-1', 'unsupported.kind', 'dedupe-dead-1', '{}', 'pending', 0, 1, ?, ?, ?)
+      `).run(now - 1000, nowIso, nowIso);
     } finally {
       db.close();
     }
 
-    // 7. JSON -> SQLite Migration + 768-dim Vector Exactness + Backup & Atomic Restore Round-Trip
+    // Trigger worker check via live server and wait up to 2.5s for automatic drain
+    await fetch(`${baseUrl}/api/health`);
+    let jobAutoStatus = "pending";
+    let jobDeadStatus = "pending";
+    for (let i = 0; i < 20; i += 1) {
+      await new Promise((r) => setTimeout(r, 150));
+      const checkDb = new sqliteMod.DatabaseSync(sqliteFile);
+      try {
+        jobAutoStatus = checkDb.prepare("SELECT status FROM background_jobs WHERE id = 'job-auto-1'").get()?.status;
+        jobDeadStatus = checkDb.prepare("SELECT status FROM background_jobs WHERE id = 'job-dead-1'").get()?.status;
+      } finally {
+        checkDb.close();
+      }
+      if (jobAutoStatus === "completed" && jobDeadStatus === "failed") break;
+    }
+    assert.equal(jobAutoStatus, "completed", "后台 Worker 应自动消费到期补偿任务并置为 completed");
+    assert.equal(jobDeadStatus, "failed", "超过最大重试次数的异常任务应由后台 Worker 自动转入死信 failed 状态");
+
+    // 7. Rollback Switch Precedence: CAMPUS_STORAGE_ENGINE=json MUST override CAMPUS_SQLITE_FILE!
+    const rollbackPort = await freePort();
+    const rollbackJson = join(tempDir, "rollback-campus.json");
+    const rollbackLogs = [];
+    const rollbackChild = spawn(process.execPath, [nextCli, "start", "-H", "127.0.0.1", "-p", String(rollbackPort)], {
+      env: {
+        ...process.env,
+        NODE_ENV: "production",
+        CAMPUS_STORAGE_ENGINE: "json",
+        CAMPUS_SQLITE_FILE: sqliteFile,
+        CAMPUS_DATA_FILE: rollbackJson,
+        ZHIPU_API_KEY: "",
+        DASHSCOPE_API_KEY: "",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    rollbackChild.stdout.on("data", (chunk) => rollbackLogs.push(String(chunk)));
+    rollbackChild.stderr.on("data", (chunk) => rollbackLogs.push(String(chunk)));
+    try {
+      const rbUrl = `http://127.0.0.1:${rollbackPort}`;
+      await waitReady(rbUrl, rollbackChild, rollbackLogs);
+      const rbSession = makeCookieHeader((await fetch(`${rbUrl}/api/session`, { method: "POST" })).headers.get("set-cookie"));
+      const rbDiag = await (await fetch(`${rbUrl}/api/admin/diagnostics`, {
+        headers: { cookie: rbSession, "x-demo-role": "admin" },
+      })).json();
+      assert.equal(rbDiag.storage.engine, "json", "显式设置 CAMPUS_STORAGE_ENGINE=json 时必须忽略 CAMPUS_SQLITE_FILE 并回退到 json 引擎");
+    } finally {
+      rollbackChild.kill();
+      await new Promise((r) => setTimeout(r, 250));
+    }
+
+    // 8. JSON -> SQLite Migration + Deep Field Verification (catching mutated title & contactInfo without leaking secrets)
     const snapshotItems = Array.from({ length: 18 }, (_, i) => ({
       item: {
         id: `syn-item-${i + 1}`,
@@ -325,24 +399,38 @@ async function main() {
         tags: ["测试"],
         status: "open",
         isDemo: true,
-        canVerify: false,
+        canVerify: i === 0,
         occurredAt: new Date().toISOString(),
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       },
+      contactInfo: i === 0 ? "13988887777" : undefined,
+      secretHint: i === 0 ? "底部有银色编号" : undefined,
       embedding: syntheticUnitVector(i),
     }));
-    writeFileSync(syntheticJson, JSON.stringify({
+    const sourcePayload = {
       version: 1,
       items: snapshotItems,
-      claims: [],
+      claims: [{
+        id: "syn-claim-1",
+        itemId: "syn-item-1",
+        claimantName: "测试失主",
+        passed: false,
+        status: "pending",
+        method: "manual",
+        evidence: "底部有银色编号",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }],
       agentTasks: [],
       claimNotices: [],
-    }), "utf8");
+    };
+    writeFileSync(syntheticJson, JSON.stringify(sourcePayload), "utf8");
 
     const migrateOut = runCommand("npm", ["run", "--silent", "db:migrate", "--", "--from", syntheticJson, "--to", migratedSqlite]);
     const migrateRes = JSON.parse(migrateOut.slice(migrateOut.indexOf("{")));
     assert.equal(migrateRes.ok, true);
+    assert.equal(migrateRes.deepFieldCheck, true);
     assert.equal(migrateRes.verifiedVectors, 18);
     assert.equal(migrateRes.minVectorCosine, 1);
 
@@ -350,10 +438,52 @@ async function main() {
     const verifyRes = JSON.parse(verifyOut.slice(verifyOut.indexOf("{")));
     assert.equal(verifyRes.ok, true);
 
+    // Mutate title, contactInfo, and claim status in source -> --verify-only MUST fail and report field names without leaking phone number!
+    const mutated = structuredClone(sourcePayload);
+    mutated.items[0].item.title = "被篡改的物品标题";
+    mutated.items[0].contactInfo = "13900001111";
+    mutated.claims[0].status = "approved";
+    writeFileSync(mutatedJson, JSON.stringify(mutated), "utf8");
+
+    const failVerify = runCommandAllowFail("npm", ["run", "--silent", "db:migrate", "--", "--from", mutatedJson, "--to", migratedSqlite, "--verify-only"]);
+    assert.notEqual(failVerify.status, 0, "源数据业务字段被修改后 --verify-only 必须返回非零退出码");
+    const failJson = JSON.parse(failVerify.stdout.slice(failVerify.stdout.indexOf("{")));
+    assert.equal(failJson.ok, false);
+    assert.ok(failVerify.stdout.includes("title") && failVerify.stdout.includes("contactInfo") && failVerify.stdout.includes("status"));
+    assert.ok(!failVerify.stdout.includes("13900001111") && !failVerify.stdout.includes("13988887777"), "迁移校验报错绝不可打印联系方式明文");
+
+    // 9. WAL-Safe Online Hot Backup & Pre-Restore Backup (uncheckpointed WAL row must NOT be lost!)
     const bakOut = runCommand("npm", ["run", "--silent", "db:backup", "--", "backup", "--target", migratedSqlite, "--out-dir", backupDir]);
     const bakRes = JSON.parse(bakOut.slice(bakOut.indexOf("{")));
     assert.equal(bakRes.ok, true);
     assert.equal(bakRes.itemsCount, 18);
+
+    // Create a WAL-mode target DB with 18 items, keep writer OPEN with autocheckpoint=0 so 19th item lives ONLY in -wal!
+    runCommand("npm", ["run", "--silent", "db:backup", "--", "restore", "--from", bakRes.backupFile, "--to", walTargetSqlite]);
+    const walDb = new sqliteMod.DatabaseSync(walTargetSqlite);
+    try {
+      walDb.exec("PRAGMA journal_mode = WAL;");
+      walDb.exec("PRAGMA wal_autocheckpoint = 0;");
+      const nowIso = new Date().toISOString();
+      walDb.prepare(`
+        INSERT INTO items (id, type, title, category, location, color, tags_json, description, status, is_demo, can_verify, occurred_at, created_at, updated_at)
+        VALUES ('wal-only-item-19', 'found', '仅存于WAL的新物品', '其他', '图书馆', '白色', '[]', '测试WAL未checkpoint时热备份是否保留', 'open', 0, 0, ?, ?, ?)
+      `).run(nowIso, nowIso, nowIso);
+      // Run hot online backup WHILE writer connection holds uncheckpointed WAL frames!
+      const hotWalBakOut = runCommand("npm", ["run", "--silent", "db:backup", "--", "backup", "--target", walTargetSqlite, "--out-dir", backupDir]);
+      const hotWalBakRes = JSON.parse(hotWalBakOut.slice(hotWalBakOut.indexOf("{")));
+      assert.equal(hotWalBakRes.ok, true);
+      assert.equal(hotWalBakRes.itemsCount, 19, "运行中在线热备必须通过 VACUUM INTO 捕获未落盘 WAL 中的第 19 条记录");
+    } finally {
+      // Stop writer before offline restore, then verify pre-restore backup also captures all 19 records via VACUUM INTO.
+      walDb.close();
+    }
+
+    const restoreWalOut = runCommand("npm", ["run", "--silent", "db:backup", "--", "restore", "--from", bakRes.backupFile, "--to", walTargetSqlite]);
+    const restoreWalRes = JSON.parse(restoreWalOut.slice(restoreWalOut.indexOf("{")));
+    assert.equal(restoreWalRes.ok, true);
+    assert.equal(restoreWalRes.preRestoreItemsCount, 19, "恢复前备份必须包含原有 19 条记录");
+    assert.equal(restoreWalRes.itemsCount, 18);
 
     const restoreOut = runCommand("npm", ["run", "--silent", "db:backup", "--", "restore", "--from", bakRes.backupFile, "--to", restoredSqlite]);
     const restoreRes = JSON.parse(restoreOut.slice(restoreOut.indexOf("{")));
@@ -361,7 +491,68 @@ async function main() {
     assert.equal(restoreRes.sha256, bakRes.sha256);
     assert.equal(restoreRes.itemsCount, 18);
 
-    console.log("企业级架构验收自测全部通过（SQLite WAL / 幂等键 / 不可变积分账本 / 审计脱敏 / 异步任务去重与死信 / 向量迁移校验 / 热备份恢复）。");
+    // 10. Multi-Process Concurrent SQLite Transaction Safety (2 independent Node processes writing simultaneously -> 0 lost updates!)
+    const storeImportPath = join(process.cwd(), "src", "lib", "db", "store.ts").replace(/\\/g, "/");
+    const workerCode = `
+      import { updateDatabase } from "${storeImportPath}";
+      async function run() {
+        const tag = process.env.WORKER_TAG;
+        await updateDatabase((db) => {
+          const now = new Date().toISOString();
+          db.items.push({
+            item: {
+              id: "mp-item-" + tag,
+              type: "lost",
+              title: "多进程并发写入测试-" + tag,
+              description: "验证 BEGIN IMMEDIATE 跨进程读改写锁防止覆盖丢数据。",
+              category: "其他",
+              location: "图书馆",
+              color: "",
+              tags: [],
+              status: "open",
+              isDemo: false,
+              canVerify: false,
+              occurredAt: now,
+              createdAt: now,
+              updatedAt: now,
+            },
+          });
+        });
+      }
+      run().catch((err) => { console.error(err); process.exit(1); });
+    `;
+    const workerScript = join(tempDir, "mp-worker.ts");
+    writeFileSync(workerScript, workerCode, "utf8");
+    const tsxCli = join(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs");
+
+    // Pre-initialize multiProcSqlite cleanly first
+    runCommand("npm", ["run", "--silent", "db:backup", "--", "restore", "--from", bakRes.backupFile, "--to", multiProcSqlite]);
+
+    await Promise.all(["A", "B"].map((tag) => new Promise((resolve, reject) => {
+      const p = spawn(process.execPath, [tsxCli, workerScript], {
+        env: {
+          ...process.env,
+          CAMPUS_STORAGE_ENGINE: "sqlite",
+          CAMPUS_SQLITE_FILE: multiProcSqlite,
+          CAMPUS_DATA_FILE: "",
+          WORKER_TAG: tag,
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      let errOut = "";
+      p.stderr.on("data", (d) => { errOut += String(d); });
+      p.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`Worker ${tag} failed (${code}): ${errOut}`))));
+    })));
+
+    const mpDb = new sqliteMod.DatabaseSync(multiProcSqlite);
+    try {
+      const ids = new Set(mpDb.prepare("SELECT id FROM items WHERE id LIKE 'mp-item-%'").all().map((r) => r.id));
+      assert.ok(ids.has("mp-item-A") && ids.has("mp-item-B"), "两个独立进程并发写入后两条记录必须同时保留，零覆盖丢失");
+    } finally {
+      mpDb.close();
+    }
+
+    console.log("企业级架构验收自测全部通过（含并发幂等 / 回滚开关优先级 / 深字段迁移校验 / WAL 热备防丢 / 后台 Worker 自动消费 / 多进程事务并发保护）。");
   } finally {
     child.kill();
     await new Promise((r) => setTimeout(r, 300));

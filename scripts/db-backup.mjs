@@ -19,6 +19,21 @@ function getSqliteModule() {
   return typeof process.getBuiltinModule === "function" ? process.getBuiltinModule("node:sqlite") : undefined;
 }
 
+function vacuumBackupSqlite(sourcePath, destPath) {
+  const mod = getSqliteModule();
+  if (!mod) throw new Error("当前 Node.js 运行时不支持 node:sqlite");
+  mkdirSync(dirname(destPath), { recursive: true });
+  const db = new mod.DatabaseSync(sourcePath);
+  try {
+    db.exec("PRAGMA busy_timeout = 5000;");
+    const escaped = destPath.replace(/'/g, "''");
+    // VACUUM INTO creates a self-contained snapshot that merges all committed WAL frames.
+    db.exec(`VACUUM INTO '${escaped}';`);
+  } finally {
+    db.close();
+  }
+}
+
 function verifySqlite(filePath) {
   const mod = getSqliteModule();
   if (!mod) throw new Error("当前 Node.js 运行时不支持 node:sqlite");
@@ -59,15 +74,7 @@ function runBackup() {
 
   let itemsCount = 0;
   if (isSqliteFile(target)) {
-    const mod = getSqliteModule();
-    if (!mod) throw new Error("当前 Node.js 运行时不支持 node:sqlite");
-    const db = new mod.DatabaseSync(target);
-    try {
-      const escaped = dest.replace(/'/g, "''");
-      db.exec(`VACUUM INTO '${escaped}';`);
-    } finally {
-      db.close();
-    }
+    vacuumBackupSqlite(target, dest);
     itemsCount = verifySqlite(dest);
   } else {
     copyFileSync(target, dest);
@@ -107,21 +114,32 @@ function runRestore() {
   mkdirSync(dirname(target), { recursive: true });
 
   let preRestoreBackup = null;
+  let preRestoreItemsCount = null;
   if (existsSync(target)) {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     preRestoreBackup = `${target}.${stamp}.pre-restore.bak`;
-    copyFileSync(target, preRestoreBackup);
+    if (isSqliteFile(target)) {
+      // Merge uncheckpointed WAL frames via VACUUM INTO before replacing the target file.
+      vacuumBackupSqlite(target, preRestoreBackup);
+      preRestoreItemsCount = verifySqlite(preRestoreBackup);
+    } else {
+      copyFileSync(target, preRestoreBackup);
+      preRestoreItemsCount = verifyJson(preRestoreBackup);
+    }
   }
 
   const tempTarget = join(dirname(target), `.restore-${Date.now()}-${basename(target)}`);
   copyFileSync(source, tempTarget);
   renameSync(tempTarget, target);
-  // Remove stale WAL/SHM sidecars if restoring a SQLite database offline.
+  // Remove stale WAL/SHM sidecars when restoring a SQLite database offline, then re-verify restored file.
   if (isSqliteFile(target)) {
     for (const suffix of ["-wal", "-shm"]) {
       const sidecar = `${target}${suffix}`;
       if (existsSync(sidecar)) unlinkSync(sidecar);
     }
+    verifySqlite(target);
+  } else {
+    verifyJson(target);
   }
 
   console.log(JSON.stringify({
@@ -129,6 +147,7 @@ function runRestore() {
     ok: true,
     restoredTo: target,
     preRestoreBackup,
+    preRestoreItemsCount,
     itemsCount,
     sha256: sha256(target),
   }, null, 2));

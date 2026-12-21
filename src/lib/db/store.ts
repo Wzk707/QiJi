@@ -47,9 +47,12 @@ const requestedEngine = process.env.CAMPUS_STORAGE_ENGINE?.trim().toLowerCase();
 function resolveStorageConfig() {
   const defaultDir = process.env.VERCEL ? join(tmpdir(), "zhixun-campus") : "data";
   const isSqlitePath = (value?: string) => Boolean(value && /\.(?:sqlite|sqlite3|db)$/i.test(value));
-  const wantSqlite = requestedEngine === "sqlite"
-    || Boolean(rawSqliteFile)
-    || (requestedEngine !== "json" && isSqlitePath(rawDataFile));
+  // Explicit CAMPUS_STORAGE_ENGINE always takes highest precedence (enabling instant json rollback).
+  const wantSqlite = requestedEngine === "json"
+    ? false
+    : requestedEngine === "sqlite"
+      || Boolean(rawSqliteFile)
+      || isSqlitePath(rawDataFile);
   const useSqlite = wantSqlite && isNodeSqliteAvailable();
 
   if (useSqlite) {
@@ -288,6 +291,31 @@ export function storageMode(): "file" | "memory" {
 
 export function updateDatabase<T>(change: (database: Database) => T): Promise<T> {
   return serialize(async () => {
+    if (config.mode === "sqlite" && !storage.memoryOnly) {
+      const engine = getOrOpenSqlite();
+      if (engine) {
+        // Ensure initial seeding / legacy JSON import has completed before entering the write transaction.
+        if (!engine.hasItems()) await load();
+        try {
+          const { result, snapshot } = engine.inTransaction(() => {
+            // Read latest committed state AFTER acquiring BEGIN IMMEDIATE lock so concurrent processes never lose updates.
+            const database = restoreClaimState(engine.readSnapshot());
+            const outcome = change(database);
+            trimHistories(database);
+            engine.writeSnapshotLocked(database);
+            return { result: outcome, snapshot: database };
+          });
+          storage.snapshot = structuredClone(snapshot);
+          await syncSeedEmbeddings(config.seedCacheFile, snapshot.items);
+          return result;
+        } catch (error) {
+          // Re-throw business errors (e.g. ApiError) without falling back to memory; only degrade on SQLite I/O faults.
+          if (error instanceof Error && "status" in error) throw error;
+          switchToMemory("SQLite");
+        }
+      }
+    }
+
     const database = await load();
     const result = change(database);
     await syncSeedEmbeddings(config.seedCacheFile, database.items);

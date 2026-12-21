@@ -32,7 +32,10 @@ const rawDataFile = process.env.CAMPUS_DATA_FILE?.trim();
 const rawSqliteFile = process.env.CAMPUS_SQLITE_FILE?.trim();
 const requestedEngine = process.env.CAMPUS_STORAGE_ENGINE?.trim().toLowerCase();
 const isSqlitePath = (value) => Boolean(value && /\.(?:sqlite|sqlite3|db)$/i.test(value));
-const useSqlite = requestedEngine === "sqlite" || Boolean(rawSqliteFile) || (requestedEngine !== "json" && isSqlitePath(rawDataFile));
+// Explicit CAMPUS_STORAGE_ENGINE always takes highest precedence.
+const useSqlite = requestedEngine === "json"
+  ? false
+  : requestedEngine === "sqlite" || Boolean(rawSqliteFile) || isSqlitePath(rawDataFile);
 
 const file = resolve(useSqlite
   ? (rawSqliteFile || (isSqlitePath(rawDataFile) ? rawDataFile : "data/campus.sqlite"))

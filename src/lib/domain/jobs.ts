@@ -10,8 +10,67 @@ export interface JobSummary {
   failed: number;
 }
 
-const g = globalThis as typeof globalThis & { campusMemoryJobs?: BackgroundJobRecord[] };
+const PERIODIC_SWEEP_MS = 30_000;
+
+interface WorkerState {
+  draining: boolean;
+  timer?: ReturnType<typeof setTimeout>;
+  interval?: ReturnType<typeof setInterval>;
+}
+
+const g = globalThis as typeof globalThis & {
+  campusMemoryJobs?: BackgroundJobRecord[];
+  campusJobWorker?: WorkerState;
+};
 const memoryJobs = (g.campusMemoryJobs ??= []);
+const worker = (g.campusJobWorker ??= { draining: false });
+
+function nextMemoryRunAfter(): number | undefined {
+  let min: number | undefined;
+  for (const job of memoryJobs) {
+    if (job.status === "pending" && (min === undefined || job.runAfter < min)) {
+      min = job.runAfter;
+    }
+  }
+  return min;
+}
+
+export function scheduleJobDrain(delayMs = 1000): void {
+  if (worker.timer) clearTimeout(worker.timer);
+  const clamped = Math.max(50, Math.min(delayMs, 60_000));
+  worker.timer = setTimeout(() => {
+    worker.timer = undefined;
+    void drainJobsInBackground();
+  }, clamped);
+  worker.timer.unref?.();
+}
+
+export function ensureJobWorkerStarted(): void {
+  if (worker.interval) return;
+  worker.interval = setInterval(() => {
+    void drainJobsInBackground();
+  }, PERIODIC_SWEEP_MS);
+  worker.interval.unref?.();
+  // Kick off an initial non-blocking check so jobs persisted before restart are picked up promptly.
+  scheduleJobDrain(500);
+}
+
+async function drainJobsInBackground(): Promise<void> {
+  if (worker.draining) return;
+  worker.draining = true;
+  try {
+    await processDueJobs({ limit: 5 });
+  } catch (error) {
+    console.warn("[jobs] Background drain error:", error instanceof Error ? error.message : String(error));
+  } finally {
+    worker.draining = false;
+    const engine = activeSqliteEngine();
+    const nextRun = engine ? engine.nextPendingRunAfter() : nextMemoryRunAfter();
+    if (nextRun !== undefined) {
+      scheduleJobDrain(Math.max(100, nextRun - Date.now()));
+    }
+  }
+}
 
 export function enqueueJob(input: {
   kind: string;
@@ -24,6 +83,10 @@ export function enqueueJob(input: {
   const engine = activeSqliteEngine();
   if (engine) {
     const enqueued = engine.enqueueJob({ id, ...input });
+    if (enqueued) {
+      ensureJobWorkerStarted();
+      scheduleJobDrain(input.delayMs ?? 200);
+    }
     return { enqueued, id };
   }
   if (input.dedupeKey && memoryJobs.some((job) => job.dedupeKey === input.dedupeKey && (job.status === "pending" || job.status === "running"))) {
@@ -44,6 +107,8 @@ export function enqueueJob(input: {
     updatedAt: nowIso,
   });
   if (memoryJobs.length > 200) memoryJobs.shift();
+  ensureJobWorkerStarted();
+  scheduleJobDrain(input.delayMs ?? 200);
   return { enqueued: true, id };
 }
 
@@ -140,6 +205,7 @@ export async function processDueJobs(options?: {
 }
 
 export function getJobQueueSummary(): JobSummary {
+  ensureJobWorkerStarted();
   const engine = activeSqliteEngine();
   if (engine) return engine.jobSummary();
   const summary: JobSummary = { pending: 0, running: 0, completed: 0, failed: 0 };

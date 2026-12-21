@@ -100,11 +100,12 @@ export class SqliteEngine {
     }
     this.filePath = filePath;
     this.db = new mod.DatabaseSync(filePath);
+    // Set busy_timeout FIRST so concurrent processes opening the DB never fail on WAL mode switch or migrations.
+    this.db.exec("PRAGMA busy_timeout = 5000;");
     const modeRow = this.db.prepare("PRAGMA journal_mode = WAL;").get() as { journal_mode?: string } | undefined;
     this.journalMode = String(modeRow?.journal_mode ?? "wal");
     this.db.exec("PRAGMA synchronous = NORMAL;");
     this.db.exec("PRAGMA foreign_keys = ON;");
-    this.db.exec("PRAGMA busy_timeout = 5000;");
     this.applyMigrations();
   }
 
@@ -263,6 +264,11 @@ export class SqliteEngine {
 
   public writeSnapshot(database: Database): void {
     this.inTransaction(() => {
+      this.writeSnapshotLocked(database);
+    });
+  }
+
+  public writeSnapshotLocked(database: Database): void {
       const nextItemIds = new Set(database.items.map(({ item }) => item.id));
       const nextClaimIds = new Set(
         database.claims.filter((claim) => nextItemIds.has(claim.itemId)).map((claim) => claim.id),
@@ -419,7 +425,13 @@ export class SqliteEngine {
       (database.claimNotices ?? []).forEach((entry, seq) => {
         insertNotice.run(entry.id, entry.recipient, entry.itemId, entry.title, entry.text, entry.createdAt, seq);
       });
-    });
+  }
+
+  public nextPendingRunAfter(): number | undefined {
+    const row = this.db.prepare(
+      "SELECT MIN(run_after) AS next_run FROM background_jobs WHERE status = 'pending'",
+    ).get() as { next_run?: number | null } | undefined;
+    return typeof row?.next_run === "number" ? row.next_run : undefined;
   }
 
   public getActorLedgerPoints(actorId: string): number {
