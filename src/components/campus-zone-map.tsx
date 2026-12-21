@@ -5,8 +5,8 @@ import { useState } from "react";
 import type { ZonePlaceStat } from "@/lib/campus-dashboard";
 
 const zones = [
-  { id: "central" as const, label: "林庐 / 渭庄（中区）" },
-  { id: "east" as const, label: "东区校区" },
+  { id: "central" as const, short: "林庐 / 渭庄", extra: "（中区）" },
+  { id: "east" as const, short: "东区校区", extra: "" },
 ];
 
 export function CampusZoneMap({
@@ -46,14 +46,19 @@ export function CampusZoneMap({
               aria-pressed={zone === item.id}
               onClick={() => setZone(item.id)}
             >
-              {item.label}
+              {item.short}
+              {item.extra && <span className="hidden sm:inline">{item.extra}</span>}
               <span className="ml-1.5 text-xs opacity-75">{zoneTotal(item.id)}</span>
             </button>
           ))}
         </div>
       </div>
 
-      <ul className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+      <p className="mt-3 text-xs text-campus-muted">
+        提示：色块越深代表该地标记录越集中，点击任意地标卡片可直接前往广场查看该处物品。
+      </p>
+
+      <ul className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
         {current.map((place) => {
           const heat = place.count === 0 ? "none" : place.count >= max * 0.7 ? "hot" : "warm";
           return (

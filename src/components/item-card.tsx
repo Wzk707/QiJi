@@ -39,10 +39,10 @@ export function ItemCard({ item }: { item: PublicItem }) {
             className={`size-1.5 rounded-full ${item.type === "found" ? "bg-campus-brand" : "bg-amber-600"}`}
           />
           <span className={item.type === "found" ? "text-campus-brand" : "text-amber-700"}>
-            {item.type === "found" ? "招领" : "寻物"}
+            {item.type === "found" ? "失物招领" : "寻物启事"}
           </span>
         </span>
-        <span className={`text-xs font-medium ${closed ? "text-campus-muted/75" : item.status === "verifying" ? "text-amber-700" : "text-campus-muted"}`}>
+        <span className="status-tag status-tag--compact" data-status={item.status}>
           {itemStatusLabel(item.status, item.type)}
         </span>
       </div>

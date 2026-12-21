@@ -14,13 +14,21 @@
   --color-campus-ai-soft: #f4f1fc;
 }
 
+html {
+  scroll-padding-block-start: calc(4.5rem + env(safe-area-inset-top));
+}
+
 body {
   margin: 0;
   background: var(--color-campus-bg);
   color: var(--color-campus-ink);
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
 }
+
+h1, h2, h3 { text-wrap: balance; }
+p { text-wrap: pretty; }
 
 :root { accent-color: var(--color-campus-brand); }
 
@@ -56,6 +64,10 @@ body {
 }
 
 .campus-control:hover:not(:disabled) { border-color: #9cb8ac; }
+.campus-control:user-invalid {
+  border-color: #dc2626;
+  background-color: #fef2f2;
+}
 
 .campus-button {
   display: inline-flex;
@@ -317,6 +329,12 @@ body {
   padding: 0.22rem 0.65rem;
   font-size: 0.73rem;
   font-weight: 650;
+  white-space: nowrap;
+}
+
+.status-tag--compact {
+  padding: 0.14rem 0.52rem;
+  font-size: 0.7rem;
 }
 
 .status-tag[data-status="verifying"] {
@@ -436,6 +454,44 @@ body {
   transition: background-color 140ms ease;
 }
 .spot-search-btn:hover { background: var(--color-campus-ai-hover); }
+
+.quick-entry-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2.1rem;
+  padding: 0.24rem 0.78rem;
+  border-radius: 999px;
+  border: 1px solid #dde6e1;
+  background: white;
+  color: var(--color-campus-ink);
+  font-size: 0.78rem;
+  font-weight: 650;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+.quick-entry-pill:hover {
+  border-color: #b4cabe;
+  background: #f5f9f7;
+}
+.quick-entry-pill--ai {
+  border-color: #d8cbf5;
+  background: var(--color-campus-ai-soft);
+  color: var(--color-campus-ai);
+}
+.quick-entry-pill--ai:hover {
+  border-color: var(--color-campus-ai);
+  background: #ece6fb;
+}
+.quick-entry-pill--brand {
+  border-color: #bfe0d3;
+  background: var(--color-campus-soft);
+  color: var(--color-campus-deep);
+}
+.quick-entry-pill--brand:hover {
+  border-color: var(--color-campus-brand);
+  background: #dceddf;
+}
 
 .clean-tabs {
   display: inline-flex;
@@ -726,6 +782,64 @@ body {
 .claim-panel--ai {
   border-color: #dfd6f6;
   background: white;
+}
+
+.claim-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.35rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.9rem;
+  border: 1px solid #ebe5f8;
+  background: #faf8ff;
+}
+.claim-stepper li {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32rem;
+  min-width: 0;
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--color-campus-muted);
+  text-align: center;
+}
+.claim-stepper li[data-state="current"] {
+  color: var(--color-campus-ai);
+  font-weight: 750;
+}
+.claim-stepper li[data-state="done"] {
+  color: var(--color-campus-deep);
+}
+.claim-step-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  background: white;
+  border: 1px solid #d5c7f2;
+  color: var(--color-campus-muted);
+}
+.claim-stepper li[data-state="current"] .claim-step-dot {
+  background: var(--color-campus-ai);
+  border-color: var(--color-campus-ai);
+  color: white;
+}
+.claim-stepper li[data-state="done"] .claim-step-dot {
+  background: var(--color-campus-brand);
+  border-color: var(--color-campus-brand);
+  color: white;
+}
+@media (max-width: 520px) {
+  .claim-stepper li {
+    flex-direction: column;
+    gap: 0.2rem;
+    font-size: 0.68rem;
+  }
 }
 
 .claim-progress {
@@ -1205,6 +1319,21 @@ dialog.photo-lightbox::backdrop {
   border-radius: 0.9rem;
   border: 1px solid var(--color-campus-line);
   background: #ebf2ee;
+}
+@media (max-width: 520px) {
+  .zone-tabs {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (pointer: coarse) {
+  .clean-pill,
+  .quick-entry-pill,
+  .clean-tabs button,
+  .agent-mini-btn {
+    min-height: 2.5rem;
+  }
 }
 .zone-tabs button {
   min-height: 2.35rem;

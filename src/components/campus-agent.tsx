@@ -186,8 +186,10 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
   const [waiting, setWaiting] = useState<{ text: string; photoUrl?: string }>();
   const [error, setError] = useState("");
   const [monitorError, setMonitorError] = useState("");
+  const [statusFeedback, setStatusFeedback] = useState("");
   const [task, setTask] = useState<AgentTask>();
   const [notesExpanded, setNotesExpanded] = useState(false);
+  const feedbackTimer = useRef<number | undefined>(undefined);
   const inFlight = useRef(false);
   const turnRevision = useRef(0);
   const log = useRef<HTMLOListElement>(null);
@@ -279,6 +281,14 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [conversation?.id, turns.length, waiting, views?.initial.length, views?.updates.length]);
 
+  useEffect(() => () => window.clearTimeout(feedbackTimer.current), []);
+
+  function announce(msg: string) {
+    setStatusFeedback(msg);
+    window.clearTimeout(feedbackTimer.current);
+    feedbackTimer.current = window.setTimeout(() => setStatusFeedback(""), 2400);
+  }
+
   function select(id?: string) {
     setText("");
     setPhoto(undefined);
@@ -286,7 +296,14 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
     setError("");
     setMonitorError("");
     setNotesExpanded(false);
-    saveHistory({ ...readHistory(snapshot()), activeId: id });
+    const latest = readHistory(snapshot());
+    saveHistory({ ...latest, activeId: id });
+    if (id) {
+      const target = latest.conversations.find(item => item.id === id);
+      announce(`已切换至历史对话${target?.draft.details.item ? `「${target.draft.details.item}」` : ""}`);
+    } else if (conversation) {
+      announce("已开启新对话，可直接描述物品或发照片");
+    }
   }
 
   function switchIntent(next: PostType) {
@@ -353,6 +370,10 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
       const nextHistory = readHistory(snapshot());
       saveHistory({ ...nextHistory, conversations: nextHistory.conversations.map(item => item.id === current.id ? updated : item) });
       if (result.task) setTask(result.task);
+      const changedFields = AGENT_FIELDS.filter(field => result.draft.details[field] && result.draft.details[field] !== current.draft.details[field]);
+      if (changedFields.length) {
+        announce(`已记录更新：${changedFields.map(field => labels[field]).join("、")}`);
+      }
     } catch (error) {
       setError(getErrorMessage(error));
       setText(message);
@@ -420,6 +441,11 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
             <div className="agent-notes-bar" aria-hidden="true">
               <i style={{ width: `${(filledCount / AGENT_FIELDS.length) * 100}%` }} />
             </div>
+            {filledCount > 0 && (
+              <p className="mt-2 text-[11px] text-campus-muted">
+                说错了可直接发消息纠正（如“不对，是蓝色的”），线索会自动更新。
+              </p>
+            )}
             <dl className="agent-field-list" aria-live="polite">
               {AGENT_FIELDS.map(field => {
                 const filled = Boolean(details[field]);
@@ -574,6 +600,11 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
           </ol>
 
           <form className="agent-composer" onSubmit={submit}>
+            {statusFeedback && (
+              <p className="rounded-lg bg-campus-ai-soft/80 px-2.5 py-1 text-xs font-medium text-campus-ai" role="status" aria-live="polite">
+                ✓ {statusFeedback}
+              </p>
+            )}
             {error && <p className="text-xs text-red-800" role="alert">{error}</p>}
             {monitorError && <p className="text-xs text-campus-muted" role="status">{monitorError}</p>}
             {conversation?.started && (
@@ -628,7 +659,13 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
                   disabled={Boolean(waiting) || photoBusy} onChange={event => void pickPhoto(event.target.files?.[0])} />
               </label>
               <input ref={input} className="campus-control" aria-label="给小智发消息" value={text}
-                onChange={event => setText(event.target.value)} disabled={Boolean(waiting)}
+                onChange={event => setText(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) {
+                    event.preventDefault();
+                  }
+                }}
+                disabled={Boolean(waiting)}
                 placeholder={photoBusy
                   ? "正在处理照片…"
                   : conversation?.started

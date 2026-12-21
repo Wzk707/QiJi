@@ -14,6 +14,16 @@ const statusText: Partial<Record<ClaimProgress["phase"], string>> = {
   unavailable: "这件物品已有认领结果，暂不可再申请。",
 };
 
+const claimSteps = ["发起核验", "答题 / 复核", "解锁联系", "双方交接"] as const;
+
+function currentClaimStep(phase?: ClaimProgress["phase"], manualOpen?: boolean): number {
+  if (!phase || phase === "ready") return manualOpen ? 1 : 0;
+  if (phase === "answering" || phase === "manual" || phase === "pending" || phase === "rejected") return 1;
+  if (phase === "approved") return 2;
+  if (phase === "resolved") return 4;
+  return 0;
+}
+
 export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (status: ItemStatus) => void }) {
   const router = useRouter();
   const switchRole = useSwitchDemoRole();
@@ -107,6 +117,8 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
   const showManualForm = current === "manual" || (canSwitchManual && manualOpen);
   const canStartAuto = current === "ready" && !showManualForm;
   const waitingFinder = current === "pending" || (current === "approved" && Boolean(progress?.claimantConfirmed) && !progress?.finderConfirmed);
+  const activeStep = currentClaimStep(current, showManualForm);
+  const unlocked = current === "approved" || current === "resolved";
 
   function goAsFinder() {
     switchRole("finder");
@@ -126,6 +138,27 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
           </span>
         )}
       </div>
+
+      {progress && current !== "unavailable" && (
+        <ol className="claim-stepper" aria-label="认领流程步骤">
+          {claimSteps.map((label, idx) => {
+            const state = idx < activeStep ? "done" : idx === activeStep ? "current" : "todo";
+            return (
+              <li key={label} data-state={state} aria-current={state === "current" ? "step" : undefined}>
+                <span className="claim-step-dot" aria-hidden="true">{state === "done" ? "✓" : idx + 1}</span>
+                <span>{label}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      {progress && !unlocked && current !== "unavailable" && (
+        <p className="flex items-center gap-1.5 rounded-xl bg-campus-bg/85 px-3 py-2 text-xs text-campus-muted">
+          <span aria-hidden="true">🔒</span>
+          <span>拾主私密联系方式已隐藏，仅在你通过核验或人工复核后自动解锁。</span>
+        </p>
+      )}
 
       {!progress && !error && <p role="status" className="text-sm text-campus-muted">正在读取认领进度…</p>}
       {error && <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-800">{error}</p>}
@@ -175,6 +208,11 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
               <span>{question.text}</span>
               <input ref={answerInput} className="campus-control bg-white font-normal" name="answer" maxLength={240} required
                 disabled={busy} value={text} onChange={event => setText(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) {
+                    event.preventDefault();
+                  }
+                }}
                 placeholder="写下你记得的具体细节…" />
             </label>
           </div>
@@ -267,21 +305,28 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
           )}
 
           {current === "approved" && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-campus-line pt-4">
-              <div className="flex flex-wrap gap-2 text-xs">
-                <span className={`handoff-pill ${progress?.claimantConfirmed ? "handoff-pill--done" : ""}`}>
-                  {progress?.claimantConfirmed ? "✓ 失主已确认收到" : "○ 等待你确认收到"}
-                </span>
-                <span className={`handoff-pill ${progress?.finderConfirmed ? "handoff-pill--done" : ""}`}>
-                  {progress?.finderConfirmed ? "✓ 拾主已确认交接" : "○ 等待拾主确认"}
-                </span>
+            <div className="space-y-3 border-t border-campus-line pt-4">
+              <p className="text-xs font-semibold text-campus-deep">
+                {progress?.claimantConfirmed
+                  ? "下一步：你已确认收到物品，等待拾主在「我的」点击确认交接后即完成结案。"
+                  : "下一步：请联系拾主约定见面地点（也可留一条交接留言），拿到物品后点击「确认已收到物品」。"}
+              </p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span className={`handoff-pill ${progress?.claimantConfirmed ? "handoff-pill--done" : ""}`}>
+                    {progress?.claimantConfirmed ? "✓ 失主已确认收到" : "○ 等待你确认收到"}
+                  </span>
+                  <span className={`handoff-pill ${progress?.finderConfirmed ? "handoff-pill--done" : ""}`}>
+                    {progress?.finderConfirmed ? "✓ 拾主已确认交接" : "○ 等待拾主确认"}
+                  </span>
+                </div>
+                {!progress?.claimantConfirmed && (
+                  <button type="button" className="campus-button" disabled={busy}
+                    onClick={() => void send({ action: "received", itemId: item.id })}>
+                    {busy ? "确认中…" : "确认已收到物品"}
+                  </button>
+                )}
               </div>
-              {!progress?.claimantConfirmed && (
-                <button type="button" className="campus-button" disabled={busy}
-                  onClick={() => void send({ action: "received", itemId: item.id })}>
-                  {busy ? "确认中…" : "确认已收到物品"}
-                </button>
-              )}
             </div>
           )}
         </div>

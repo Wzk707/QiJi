@@ -179,14 +179,31 @@ export function CampusBoard({
                 maxLength={1000}
                 value={searchText}
                 onChange={e => setSearchText(e.target.value)}
-                placeholder="搜失物、发照片或说“捡到…”"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && (e.nativeEvent.isComposing || e.keyCode === 229)) {
+                    e.preventDefault();
+                  }
+                }}
+                placeholder="搜失物、传图或说“捡到…”"
               />
               <button className="spot-search-btn" type="submit">
-                <span aria-hidden="true">✦</span> 找物
+                <span aria-hidden="true">✦</span> AI 找物
               </button>
             </div>
           </fieldset>
         </form>
+
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5" aria-label="快捷入口">
+          <Link href="/agent" className="quick-entry-pill quick-entry-pill--ai">
+            <span aria-hidden="true">✦</span> 问小智帮找
+          </Link>
+          <Link href="/publish?type=lost" className="quick-entry-pill">
+            + 发布寻物
+          </Link>
+          <Link href="/publish?type=found" className="quick-entry-pill quick-entry-pill--brand">
+            + 发布招领
+          </Link>
+        </div>
 
         {aiFile && (
           <div className="mt-2 flex items-center gap-2 px-1 text-xs">
@@ -449,9 +466,22 @@ export function CampusBoard({
               ? <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="物品列表">
                   {data.items.map((item) => <li key={item.id}><ItemCard item={item} /></li>)}
                 </ul>
-              : <div className="campus-panel space-y-3 p-8 text-center">
-                  <p className="text-sm text-campus-muted">暂无符合条件的{query.type ? itemTypeLabels[query.type] : "物品"}</p>
-                  <button type="button" className="campus-button campus-button--secondary" onClick={clearAll}>查看全部</button>
+              : <div className="campus-panel space-y-3.5 p-7 text-center">
+                  <div className="space-y-1">
+                    <p className="text-base font-bold text-campus-ink">
+                      暂无符合当前条件的{query.type ? itemTypeLabels[query.type] : "物品"}
+                    </p>
+                    <p className="text-xs text-campus-muted">
+                      可以放宽筛选条件，或交给小智持续留意新发布的校园记录。
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button type="button" className="campus-button" onClick={clearAll}>清除筛选，查看全部</button>
+                    <Link href="/agent" className="campus-button ai-button">✦ 交给小智持续找</Link>
+                    <Link href={query.type === "found" ? "/publish?type=found" : "/publish?type=lost"} className="campus-button campus-button--secondary">
+                      去发布信息
+                    </Link>
+                  </div>
                 </div>
           )}
         </div>

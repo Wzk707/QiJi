@@ -146,15 +146,17 @@ function MyCampusView({ role }: { role: DemoRole }) {
 
   const info = roleLabels[role];
   const pendingCount = data?.reviews.filter((entry) => entry.phase === "pending" || (entry.phase === "approved" && !entry.finderConfirmed)).length ?? 0;
+  const loserPendingCount = data?.myClaims.filter((entry) => entry.phase === "approved" && !entry.claimantConfirmed).length ?? 0;
 
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width space-y-6 py-5 sm:py-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-campus-soft px-3 py-1 text-xs font-semibold text-campus-deep">
-            {role === "loser" ? "失主" : role === "finder" ? "拾主" : "管理员"}
+            {role === "loser" ? "失主视角" : role === "finder" ? "拾主视角" : "管理员视角"}
           </span>
           <h1 className="app-page-title mt-1.5">{info.title}</h1>
+          <p className="mt-1 text-xs text-campus-muted sm:text-sm">{info.subtitle}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           {role === "finder" && (
@@ -303,40 +305,6 @@ function MyCampusView({ role }: { role: DemoRole }) {
             </section>
           )}
 
-          <section className="campus-panel p-5 sm:p-6" aria-labelledby="me-notices-heading">
-            <div className="flex items-center justify-between gap-3">
-              <h2 id="me-notices-heading" className="text-lg font-bold sm:text-xl">
-                站内通知
-                {data.notifications.length > 0 && (
-                  <span className="ml-2 rounded-full bg-campus-ai-soft px-2.5 py-0.5 text-xs font-semibold text-campus-ai">
-                    {data.notifications.length}
-                  </span>
-                )}
-              </h2>
-            </div>
-            {data.notifications.length > 0 ? (
-              <ul className="mt-4 divide-y divide-campus-line">
-                {data.notifications.map((notice) => (
-                  <li key={notice.id} className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0">
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="text-sm font-semibold">
-                        <Link href={itemHref(notice.itemId)} className="text-campus-brand hover:underline">
-                          「{notice.title}」
-                        </Link>
-                      </p>
-                      <p className="text-sm text-campus-muted">{notice.text}</p>
-                    </div>
-                    <time className="shrink-0 text-xs text-campus-muted" dateTime={notice.createdAt}>
-                      {formatCampusDate(notice.createdAt)}
-                    </time>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-3 text-sm text-campus-muted">暂无新通知。</p>
-            )}
-          </section>
-
           {role === "finder" && (
             <section className="campus-panel p-5 sm:p-6" aria-labelledby="me-reviews-heading">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -361,7 +329,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                             <Link href={itemHref(entry.item.id)} className="font-bold hover:text-campus-brand hover:underline">
                               {entry.item.title}
                             </Link>
-                            <ItemStatusBadge status={entry.item.status} />
+                            <ItemStatusBadge status={entry.item.status} type={entry.item.type} />
                           </div>
                           <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-campus-muted border border-campus-line">
                             {reviewPhaseLabel[entry.phase]}
@@ -426,7 +394,16 @@ function MyCampusView({ role }: { role: DemoRole }) {
 
           {role === "loser" && (
             <section className="campus-panel p-5 sm:p-6" aria-labelledby="me-claims-heading">
-              <h2 id="me-claims-heading" className="text-lg font-bold sm:text-xl">我的认领进度</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="me-claims-heading" className="text-lg font-bold sm:text-xl">
+                  我的认领进度
+                  {loserPendingCount > 0 && (
+                    <span className="ml-2 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                      {loserPendingCount} 条待确认收货
+                    </span>
+                  )}
+                </h2>
+              </div>
               {data.myClaims.length > 0 ? (
                 <ul className="mt-4 space-y-3">
                   {data.myClaims.map((entry) => (
@@ -436,24 +413,59 @@ function MyCampusView({ role }: { role: DemoRole }) {
                           <Link href={itemHref(entry.item.id)} className="font-bold hover:text-campus-brand hover:underline">
                             {entry.item.title}
                           </Link>
-                          <ItemStatusBadge status={entry.item.status} />
+                          <ItemStatusBadge status={entry.item.status} type={entry.item.type} />
                         </div>
                         <p className="text-xs text-campus-muted">
                           {reviewPhaseLabel[entry.phase]}
-                          {entry.phase === "approved" && " · 点击查看联系方式并确认收货"}
+                          {entry.phase === "approved" && !entry.claimantConfirmed && " · 点击查看联系方式并确认已收到"}
+                          {entry.phase === "approved" && entry.claimantConfirmed && " · 已确认收货，等待拾主确认交接"}
                         </p>
                       </div>
-                      <Link href={itemHref(entry.item.id)} className="campus-button campus-button--secondary">
-                        查看详情 →
+                      <Link href={itemHref(entry.item.id)} className={entry.phase === "approved" && !entry.claimantConfirmed ? "campus-button" : "campus-button campus-button--secondary"}>
+                        {entry.phase === "approved" && !entry.claimantConfirmed ? "去确认收货 →" : "查看详情 →"}
                       </Link>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="mt-3 text-sm text-campus-muted">暂无认领记录。</p>
+                <p className="mt-3 text-sm text-campus-muted">暂无认领记录，去广场或找小智搜索可能属于你的物品吧。</p>
               )}
             </section>
           )}
+
+          <section className="campus-panel p-5 sm:p-6" aria-labelledby="me-notices-heading">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="me-notices-heading" className="text-lg font-bold sm:text-xl">
+                {role === "admin" ? "异常预警通知" : "站内通知"}
+                {data.notifications.length > 0 && (
+                  <span className="ml-2 rounded-full bg-campus-ai-soft px-2.5 py-0.5 text-xs font-semibold text-campus-ai">
+                    {data.notifications.length}
+                  </span>
+                )}
+              </h2>
+            </div>
+            {data.notifications.length > 0 ? (
+              <ul className="mt-4 divide-y divide-campus-line">
+                {data.notifications.map((notice) => (
+                  <li key={notice.id} className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-sm font-semibold">
+                        <Link href={itemHref(notice.itemId)} className="text-campus-brand hover:underline">
+                          「{notice.title}」
+                        </Link>
+                      </p>
+                      <p className="text-sm text-campus-muted">{notice.text}</p>
+                    </div>
+                    <time className="shrink-0 text-xs text-campus-muted" dateTime={notice.createdAt}>
+                      {formatCampusDate(notice.createdAt)}
+                    </time>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-sm text-campus-muted">暂无新通知。</p>
+            )}
+          </section>
 
           {(role === "loser" || role === "finder") && (
             <section className="campus-panel space-y-3 p-5" aria-labelledby="me-tasks-heading">

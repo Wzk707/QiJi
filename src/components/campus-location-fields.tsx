@@ -29,6 +29,8 @@ interface CampusLocationFieldsProps {
   initialOccurredAt?: string;
   location: CampusLocation | "";
   placeId?: CampusPlaceId;
+  locationDetail?: string;
+  onLocationDetail?: (value: string) => void;
   onLocation: (location: CampusLocation | "", placeId?: CampusPlaceId) => void;
 }
 
@@ -37,6 +39,8 @@ export function CampusLocationFields({
   initialOccurredAt = "",
   location,
   placeId,
+  locationDetail,
+  onLocationDetail,
   onLocation,
 }: CampusLocationFieldsProps) {
   const [occurredAt, setOccurredAt] = useState(initialOccurredAt);
@@ -62,11 +66,11 @@ export function CampusLocationFields({
   return (
     <section className="campus-panel min-w-0 space-y-4 p-4 sm:p-5" aria-labelledby="publish-location-title">
       <h2 id="publish-location-title" className="text-base font-bold text-campus-ink">
-        {isFound ? "拾到地点与时间" : "遗失地点与时间"}
+        2. {isFound ? "拾到地点与时间" : "遗失地点与时间"}
       </h2>
       <div className="grid gap-1.5">
-        <label htmlFor="publish-place" className="text-xs font-semibold text-campus-muted">
-          {isFound ? "拾到地点 *" : "遗失地点 *"}
+        <label htmlFor="publish-place" className="text-xs font-semibold text-campus-ink">
+          {isFound ? "拾到地点" : "遗失地点"} <span className="text-red-700" aria-hidden="true">*</span>
         </label>
         <select id="publish-place" name="place" className="campus-control w-full" required
           value={placeId ?? (location ? `category:${location}` : "")}
@@ -87,12 +91,14 @@ export function CampusLocationFields({
         </select>
       </div>
       <label className="grid gap-1.5 text-xs font-semibold text-campus-muted">
-        具体位置
+        具体位置（选填）
         <input name="locationDetail" maxLength={100} className="campus-control font-normal"
+          value={locationDetail ?? ""}
+          onChange={(event) => onLocationDetail?.(event.target.value)}
           placeholder={isFound ? "如：二楼靠窗第三张桌" : "如：二楼靠窗自习区"} />
       </label>
       <div className="grid gap-2">
-        <span className="text-xs font-semibold text-campus-muted">{isFound ? "拾到时间" : "遗失时间"}</span>
+        <span className="text-xs font-semibold text-campus-muted">{isFound ? "拾到时间（选填）" : "遗失时间（选填）"}</span>
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="快捷时间选择">
           {([
             ["now", "刚刚"],

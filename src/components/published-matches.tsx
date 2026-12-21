@@ -58,11 +58,21 @@ export function PublishedMatches({ id }: { id: string }) {
       </h1>
       {!matches && !error && <MatchScan lookingForLost={item?.type === "found"}/>}
       {error && <div role="alert">{error} <button className="ai-example" onClick={()=>{setError("");retry(n=>n+1);}}>重试匹配</button></div>}
-      {matches && (matches.length ? <MatchCards matches={matches}/> : <p role="status" className="text-sm text-campus-muted">
-        {item?.type === "found" ? "当前暂无相近寻物启事，后续有新发布时会自动比对提醒。" : "当前暂无相近招领记录，后续有新招领发布时会自动比对提醒。"}
+      {matches && (matches.length ? (
+        <div className="space-y-3">
+          <p className="text-xs text-campus-muted">
+            {item?.type === "found"
+              ? "已自动向高匹配失主发出站内提醒；你也可以点开下方寻物详情进一步核对，或在「我的」等待失主发起认领。"
+              : "点击下方相近招领的「去核验认领」即可答题验证归属并解锁拾主联系方式。"}
+          </p>
+          <MatchCards matches={matches}/>
+        </div>
+      ) : <p role="status" className="text-sm text-campus-muted">
+        {item?.type === "found" ? "当前暂无相近寻物启事，后续有新发布时会自动比对提醒，可在「我的」查看认领动态。" : "当前暂无相近招领记录，后续有新招领发布时会自动比对提醒。"}
       </p>)}
       <div className="flex flex-wrap gap-3 pt-1">
         <Link href={itemHref(id)} className="campus-button">查看已发布物品</Link>
+        <Link href="/me" className="campus-button campus-button--secondary">去「我的」查看进度</Link>
         <Link href="/" className="campus-button campus-button--secondary">返回物品广场</Link>
       </div>
     </div>
