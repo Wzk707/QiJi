@@ -274,8 +274,34 @@ try {
   } });
   const contextRound = await step(needsContext.id, "start");
   assert.equal(contextRound.question.total, 2);
-  const timeQuestion = await reply(needsContext.id, contextRound.question, "三楼靠窗第4个座位");
+  assert.equal(contextRound.question.options?.length, 4, "place question should offer 4 shuffled options");
+  assert.ok(contextRound.question.options.includes("三楼靠窗第4个座位"));
+  const timeQuestion = await reply(needsContext.id, contextRound.question, "可能是三楼靠窗第四个座位");
+  assert.equal(timeQuestion.question.options?.length, 4, "time question should offer 4 shuffled options");
+  assert.ok(timeQuestion.question.options.includes("周三晚自习结束前"));
   assert.equal((await reply(needsContext.id, timeQuestion.question, "周三晚自习结束前")).phase, "approved");
+
+  // Hybrid verification: 2 MCQ (place + time) + 1 open feature question with natural fuzzy paraphrase grading.
+  const { item: hybridItem } = await api("/api/items", { method: "POST", status: 201, body: {
+    ...fixture,
+    title: "测试黑色晴雨伞",
+    location: "图书馆",
+    secretHint: "红色五角星贴纸",
+    privatePlace: "靠近西侧书架第3排",
+    privateTime: "昨晚闭馆前约9点半",
+  } });
+  const h1 = await step(hybridItem.id, "start");
+  assert.equal(h1.question.options?.length, 4);
+  assert.ok(h1.question.options.includes("靠近西侧书架第3排"));
+  const h2 = await reply(hybridItem.id, h1.question, "西边书架第三排");
+  assert.equal(h2.question.options?.length, 4);
+  assert.ok(h2.question.options.includes("昨晚闭馆前约9点半"));
+  const h3 = await reply(hybridItem.id, h2.question, "可能是昨晚9点半");
+  assert.equal(h3.question.options, undefined, "3rd question (hidden feature) should be open-ended");
+  const hDone = await reply(hybridItem.id, h3.question, "伞内有红五角星");
+  assert.equal(hDone.score, 3);
+  assert.equal(hDone.phase, "approved");
+  assert.equal(hDone.contactInfo, fixture.contactInfo);
 
   const { item: needsReview } = await api("/api/items", { method: "POST", status: 201, body: {
     ...fixture, title: "人工复核测试笔袋", secretHint: undefined,

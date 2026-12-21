@@ -44,7 +44,15 @@ function progress(record: StoredItem, claim?: StoredClaim): ClaimProgress {
   const approved = current === "approved" || current === "resolved";
   return {
     phase: current, itemStatus: record.item.status, failures, remaining: MAX_CLAIM_FAILURES - failures, score: claim?.score,
-    question: question && round ? { text: question.prompt, number: round.answers.length + 1, total: round.questions.length, round: round.id } : undefined,
+    question: question && round
+      ? {
+          text: question.prompt,
+          ...(question.options?.length ? { options: question.options } : {}),
+          number: round.answers.length + 1,
+          total: round.questions.length,
+          round: round.id,
+        }
+      : undefined,
     contactInfo: approved ? record.contactInfo : undefined,
     note: approved ? claim?.note : undefined,
     claimantConfirmed: approved ? Boolean(claim?.claimantConfirmed) : undefined,

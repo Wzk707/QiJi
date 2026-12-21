@@ -8,7 +8,7 @@ export interface ClaimProgress {
   itemStatus: ItemStatus;
   failures: number;
   score?: number;
-  question?: { text: string; number: number; total: number; round: string };
+  question?: { text: string; options?: string[]; number: number; total: number; round: string };
   remaining?: number;
   contactInfo?: string;
   note?: string;

@@ -31,6 +31,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
+  const [customChoiceKey, setCustomChoiceKey] = useState("");
   const [manualOpen, setManualOpen] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const [refresh, setRefresh] = useState(0);
@@ -48,14 +49,17 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
 
   const current = progress?.phase;
   const question = progress?.question;
+  const questionKey = question ? `${question.round}:${question.number}` : "";
+  const isChoice = Boolean(question?.options?.length);
+  const usingCustomInput = isChoice && customChoiceKey === questionKey;
   useEffect(() => {
     if (!question || busy) return;
-    if (window.matchMedia?.("(pointer: fine)").matches) {
+    if (!isChoice && window.matchMedia?.("(pointer: fine)").matches) {
       answerInput.current?.focus();
     } else {
       questionCard.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }
-  }, [question, busy]);
+  }, [question, busy, isChoice]);
 
   async function send(command: ClaimInput) {
     if (sending.current) return;
@@ -66,6 +70,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
       const value = await campusApi.claim(command);
       setProgress(value);
       setText("");
+      setCustomChoiceKey("");
       setManualOpen(false);
       onStatus(value.itemStatus);
     } catch (error) {
@@ -173,7 +178,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
         <div className="space-y-3">
           <p className="text-xs text-campus-muted">
             {item.canVerify
-              ? "AI 将根据拾主留下的私密线索出 3 道核验题，答对至少 2 题即可自动解锁联系方式；记不清细节也可转拾主人工复核。"
+              ? "AI 将结合隐藏线索为你定制 3 道核验题（含快捷选择题与细节题），答对至少 2 题即可自动解锁联系方式；记不清也可转拾主人工复核。"
               : "拾主未填写足够自动出题线索，提交归属细节后将由拾主人工复核。"}
           </p>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -203,18 +208,79 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
               <i style={{ width: `${(question.number / question.total) * 100}%` }} />
             </div>
           </div>
-          <div ref={questionCard} className="rounded-2xl border border-[#d9cfea] bg-campus-ai-soft/65 p-4">
-            <label className="grid gap-2.5 text-sm font-semibold text-campus-ink">
-              <span>{question.text}</span>
-              <input ref={answerInput} className="campus-control bg-white font-normal" name="answer" maxLength={240} required
-                disabled={busy} value={text} onChange={event => setText(event.target.value)}
-                onKeyDown={event => {
-                  if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) {
-                    event.preventDefault();
-                  }
-                }}
-                placeholder="写下你记得的具体细节…" />
-            </label>
+          <div ref={questionCard} className="rounded-2xl border border-[#d9cfea] bg-campus-ai-soft/65 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-campus-ink">{question.text}</p>
+              <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-campus-ai border border-[#dcd1f6]">
+                {isChoice ? "单选题" : "细节简答"}
+              </span>
+            </div>
+            {isChoice && !usingCustomInput && question.options ? (
+              <div className="space-y-2.5">
+                <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={question.text}>
+                  {question.options.map((option, idx) => {
+                    const letter = String.fromCharCode(65 + idx);
+                    const selected = text === option;
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        disabled={busy}
+                        className="claim-option-card"
+                        data-selected={selected}
+                        onClick={() => setText(option)}
+                      >
+                        <span className="claim-option-badge" aria-hidden="true">{letter}</span>
+                        <span className="min-w-0 flex-1 text-left wrap-break-word">{option}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-0.5 text-xs">
+                  <span className="text-campus-muted">点击最符合印象的一项即可</span>
+                  <button
+                    type="button"
+                    className="font-semibold text-campus-ai hover:underline"
+                    disabled={busy}
+                    onClick={() => {
+                      setText("");
+                      setCustomChoiceKey(questionKey);
+                    }}
+                  >
+                    以上都不符？自己填写 →
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <label className="grid gap-1.5 text-xs text-campus-muted">
+                  <span>用自己的话描述即可，无需与拾主原文一字不差</span>
+                  <input ref={answerInput} className="campus-control bg-white text-sm font-normal text-campus-ink" name="answer" maxLength={240} required
+                    disabled={busy} value={text} onChange={event => setText(event.target.value)}
+                    onKeyDown={event => {
+                      if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) {
+                        event.preventDefault();
+                      }
+                    }}
+                    placeholder="写下你记得的具体细节…" />
+                </label>
+                {isChoice && (
+                  <button
+                    type="button"
+                    className="text-xs font-semibold text-campus-ai hover:underline"
+                    disabled={busy}
+                    onClick={() => {
+                      setText("");
+                      setCustomChoiceKey("");
+                    }}
+                  >
+                    ← 返回选项选择
+                  </button>
+                )}
+              </div>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <button type="submit" className="campus-button ai-button" disabled={busy || !text.trim()}>

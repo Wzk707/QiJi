@@ -858,6 +858,51 @@ p { text-wrap: pretty; }
   transition: width 240ms ease;
 }
 
+.claim-option-card {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.9rem;
+  border: 1.5px solid #dfd6f6;
+  background: white;
+  color: var(--color-campus-ink);
+  font-size: 0.88rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+.claim-option-card:hover:not(:disabled) {
+  border-color: var(--color-campus-ai);
+  background: #faf8ff;
+}
+.claim-option-card[data-selected="true"] {
+  border-color: var(--color-campus-ai);
+  background: #f3edff;
+  box-shadow: 0 0 0 2px rgb(91 63 196 / 14%);
+  font-weight: 650;
+}
+.claim-option-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 1.55rem;
+  height: 1.55rem;
+  flex: none;
+  border-radius: 999px;
+  border: 1px solid #d5c7f2;
+  background: #f8f5ff;
+  color: var(--color-campus-ai);
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+.claim-option-card[data-selected="true"] .claim-option-badge {
+  border-color: var(--color-campus-ai);
+  background: var(--color-campus-ai);
+  color: white;
+}
+
 .me-summary-bar {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(7.8rem, 1fr));
