@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { activeSqliteEngine, readDatabase, updateDatabase } from "@/lib/db/store";
-import type { BackgroundJobRecord } from "@/lib/db/sqlite-engine";
+import type { BackgroundJobRecord, SqliteEngine } from "@/lib/db/sqlite-engine";
 import { embed, hasEmbedding, itemEmbeddingText } from "@/lib/ai/embedding";
 
 export interface JobSummary {
@@ -11,6 +11,7 @@ export interface JobSummary {
 }
 
 const PERIODIC_SWEEP_MS = 30_000;
+const MAX_JOBS_PER_DRAIN = 5;
 
 interface WorkerState {
   draining: boolean;
@@ -51,7 +52,6 @@ export function ensureJobWorkerStarted(): void {
     void drainJobsInBackground();
   }, PERIODIC_SWEEP_MS);
   worker.interval.unref?.();
-  // Kick off an initial non-blocking check so jobs persisted before restart are picked up promptly.
   scheduleJobDrain(500);
 }
 
@@ -59,7 +59,11 @@ async function drainJobsInBackground(): Promise<void> {
   if (worker.draining) return;
   worker.draining = true;
   try {
-    await processDueJobs({ limit: 5 });
+    // Claim and process 1 job at a time so later jobs never burn their lease waiting behind earlier ones.
+    for (let i = 0; i < MAX_JOBS_PER_DRAIN; i += 1) {
+      const batch = await processDueJobs({ limit: 1 });
+      if (batch.processed === 0) break;
+    }
   } catch (error) {
     console.warn("[jobs] Background drain error:", error instanceof Error ? error.message : String(error));
   } finally {
@@ -112,45 +116,85 @@ export function enqueueJob(input: {
   return { enqueued: true, id };
 }
 
-export function enqueueEmbeddingBackfill(itemId: string): { enqueued: boolean; id: string } {
-  return enqueueJob({
+export function enqueueEmbeddingBackfillLocked(engine: SqliteEngine, itemId: string, expectedUpdatedAt: string): boolean {
+  return engine.enqueueJobLocked({
+    id: randomUUID(),
     kind: "embedding.backfill",
     dedupeKey: `embedding.backfill:${itemId}`,
-    payload: { itemId },
+    payload: { itemId, expectedUpdatedAt },
     maxAttempts: 3,
     delayMs: 2000,
   });
 }
 
-async function defaultJobHandler(job: BackgroundJobRecord): Promise<void> {
-  if (job.kind === "embedding.backfill") {
-    const itemId = typeof job.payload.itemId === "string" ? job.payload.itemId : "";
-    if (!itemId) return;
-    const { items } = await readDatabase();
-    const record = items.find(({ item }) => item.id === itemId);
-    if (!record || hasEmbedding(record.embedding)) return;
-    const vector = await embed({ description: itemEmbeddingText(record.item), image: record.item.imageUrl });
-    if (!hasEmbedding(vector)) {
-      throw new Error("Embedding provider returned empty vector");
-    }
-    await updateDatabase((database) => {
-      const target = database.items.find(({ item }) => item.id === itemId);
-      if (target) target.embedding = vector;
-    });
-    return;
+export function enqueueEmbeddingBackfill(itemId: string, expectedUpdatedAt?: string): { enqueued: boolean; id: string } {
+  return enqueueJob({
+    kind: "embedding.backfill",
+    dedupeKey: `embedding.backfill:${itemId}`,
+    payload: expectedUpdatedAt ? { itemId, expectedUpdatedAt } : { itemId },
+    maxAttempts: 3,
+    delayMs: 2000,
+  });
+}
+
+export async function runEmbeddingBackfillJob(
+  job: BackgroundJobRecord,
+  options?: {
+    engine?: SqliteEngine;
+    embedFn?: (input: { description?: string; image?: string }) => Promise<number[] | undefined>;
+  },
+): Promise<"completed" | "stale_lease" | "stale_item"> {
+  const itemId = typeof job.payload.itemId === "string" ? job.payload.itemId : "";
+  const engine = options?.engine ?? activeSqliteEngine();
+  if (!itemId) {
+    if (engine) return engine.completeJob(job.id, job.claimToken) ? "completed" : "stale_lease";
+    return "completed";
   }
-  throw new Error(`Unsupported background job kind: ${job.kind}`);
+
+  const snapshot = engine ? engine.readSnapshot() : await readDatabase();
+  const record = snapshot.items.find(({ item }) => item.id === itemId);
+  if (!record || hasEmbedding(record.embedding)) {
+    if (engine) return engine.completeJob(job.id, job.claimToken) ? "completed" : "stale_lease";
+    return "completed";
+  }
+
+  const expectedUpdatedAt = typeof job.payload.expectedUpdatedAt === "string"
+    ? job.payload.expectedUpdatedAt
+    : record.item.updatedAt;
+  const computeEmbed = options?.embedFn ?? embed;
+  const vector = await computeEmbed({ description: itemEmbeddingText(record.item), image: record.item.imageUrl });
+  if (!hasEmbedding(vector)) {
+    throw new Error("Embedding provider returned empty vector");
+  }
+
+  if (engine) {
+    // Atomically verify claim_token + lease_until + item updated_at, write vector, AND complete job in ONE transaction!
+    return engine.completeEmbeddingBackfillIfOwned({
+      jobId: job.id,
+      claimToken: job.claimToken,
+      itemId,
+      expectedUpdatedAt,
+      vector: vector!,
+    });
+  }
+
+  await updateDatabase((database) => {
+    const target = database.items.find(({ item }) => item.id === itemId);
+    if (target && target.item.updatedAt === expectedUpdatedAt) target.embedding = vector;
+  });
+  return "completed";
 }
 
 export async function processDueJobs(options?: {
   limit?: number;
+  leaseMs?: number;
   retryDelayMs?: number;
   handlers?: Record<string, (job: BackgroundJobRecord) => Promise<void>>;
 }): Promise<{ processed: number; completed: number; requeued: number; failed: number }> {
-  const limit = options?.limit ?? 5;
+  const limit = options?.limit ?? 1;
   const engine = activeSqliteEngine();
   const claimed: BackgroundJobRecord[] = engine
-    ? engine.claimDueJobs(limit)
+    ? engine.claimDueJobs(limit, options?.leaseMs)
     : (() => {
         const now = Date.now();
         const due = memoryJobs.filter((job) => job.status === "pending" && job.runAfter <= now).slice(0, limit);
@@ -169,16 +213,28 @@ export async function processDueJobs(options?: {
   for (const job of claimed) {
     try {
       const custom = options?.handlers?.[job.kind];
-      if (custom) await custom(job);
-      else await defaultJobHandler(job);
-
-      if (engine) {
-        if (engine.completeJob(job.id, job.claimToken)) completed += 1;
+      if (custom) {
+        await custom(job);
+        if (engine) {
+          if (engine.completeJob(job.id, job.claimToken)) completed += 1;
+        } else {
+          job.status = "completed";
+          job.lastError = undefined;
+          job.updatedAt = new Date().toISOString();
+          completed += 1;
+        }
+      } else if (job.kind === "embedding.backfill") {
+        const outcome = await runEmbeddingBackfillJob(job, { engine });
+        if (outcome === "completed" || outcome === "stale_item") {
+          if (!engine) {
+            job.status = "completed";
+            job.lastError = undefined;
+            job.updatedAt = new Date().toISOString();
+          }
+          completed += 1;
+        }
       } else {
-        job.status = "completed";
-        job.lastError = undefined;
-        job.updatedAt = new Date().toISOString();
-        completed += 1;
+        throw new Error(`Unsupported background job kind: ${job.kind}`);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

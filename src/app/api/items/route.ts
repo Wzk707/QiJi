@@ -8,7 +8,12 @@ import { readDatabase, updateDatabase } from "@/lib/db/store";
 import { isPublicVerificationAnswer, privateVerification, verificationDetails } from "@/lib/db/verification";
 import { recordAudit } from "@/lib/domain/audit";
 import { withIdempotency } from "@/lib/domain/idempotency";
-import { enqueueEmbeddingBackfill } from "@/lib/domain/jobs";
+import {
+  enqueueEmbeddingBackfill,
+  enqueueEmbeddingBackfillLocked,
+  ensureJobWorkerStarted,
+  scheduleJobDrain,
+} from "@/lib/domain/jobs";
 import {
   CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, POST_TYPES, campusPlace,
   type Item, type ItemListResponse, type ItemResponse, type ItemsQuery, type StoredItem,
@@ -122,6 +127,8 @@ export function POST(request: Request): Promise<Response> {
         const ownerId = viewer.session + (type === "found" ? ":finder" : ":loser");
         const record: StoredItem = { item, ownerId, secretHint, contactInfo, privatePlace, privateTime, embedding, hasReportedTime: Boolean(date) };
         item.canVerify = privateVerification(record).length >= 2;
+        const needBackfill = !embedding && Boolean(process.env.DASHSCOPE_API_KEY?.trim());
+        let outboxEnqueuedInTx = false;
         await updateDatabase(database => {
           const { items, agentTasks } = database;
           const hits = recordFoundMatches(record, items);
@@ -141,11 +148,21 @@ export function POST(request: Request): Promise<Response> {
           notifyAgentTasks(agentTasks, record);
           items.push(record);
         }, {
-          afterWriteLocked: (engine) => idempotency.commitInTx(engine, 201, { item }),
+          afterWriteLocked: (engine) => {
+            idempotency.commitInTx(engine, 201, { item });
+            // True transactional outbox: enqueue embedding backfill inside the SAME BEGIN IMMEDIATE transaction as item creation.
+            if (needBackfill) {
+              outboxEnqueuedInTx = enqueueEmbeddingBackfillLocked(engine, item.id, item.updatedAt);
+            }
+          },
         });
-        // If DashScope is configured but embedding failed transiently, enqueue durable async backfill job.
-        if (!embedding && process.env.DASHSCOPE_API_KEY?.trim()) {
-          enqueueEmbeddingBackfill(item.id);
+        if (needBackfill) {
+          if (outboxEnqueuedInTx) {
+            ensureJobWorkerStarted();
+            scheduleJobDrain(2000);
+          } else {
+            enqueueEmbeddingBackfill(item.id, item.updatedAt);
+          }
         }
         recordAudit({
           requestId,

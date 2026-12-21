@@ -52,22 +52,20 @@ function syntheticUnitVector(seed) {
   return vec.map((v) => Number((v / norm).toFixed(6)));
 }
 
-function runCommand(cmd, args, env = {}) {
-  const isWin = process.platform === "win32";
-  const actualCmd = isWin && (cmd === "npm" || cmd === "npx") ? `${cmd}.cmd` : cmd;
-  return execFileSync(actualCmd, args, {
+const tsxCli = join(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs");
+const migrateScript = join(process.cwd(), "scripts", "migrate-json-to-sqlite.ts");
+const backupScript = join(process.cwd(), "scripts", "db-backup.mjs");
+
+function runNode(args, env = {}) {
+  return execFileSync(process.execPath, args, {
     encoding: "utf8",
-    shell: isWin && actualCmd.endsWith(".cmd"),
     env: { ...process.env, ...env },
   });
 }
 
-function runCommandAllowFail(cmd, args, env = {}) {
-  const isWin = process.platform === "win32";
-  const actualCmd = isWin && (cmd === "npm" || cmd === "npx") ? `${cmd}.cmd` : cmd;
-  return spawnSync(actualCmd, args, {
+function runNodeAllowFail(args, env = {}) {
+  return spawnSync(process.execPath, args, {
     encoding: "utf8",
-    shell: isWin && actualCmd.endsWith(".cmd"),
     env: { ...process.env, ...env },
   });
 }
@@ -441,14 +439,14 @@ async function main() {
     };
     writeFileSync(syntheticJson, JSON.stringify(sourcePayload), "utf8");
 
-    const migrateOut = runCommand("npm", ["run", "--silent", "db:migrate", "--", "--from", syntheticJson, "--to", migratedSqlite]);
+    const migrateOut = runNode([tsxCli, migrateScript, "--from", syntheticJson, "--to", migratedSqlite]);
     const migrateRes = JSON.parse(migrateOut.slice(migrateOut.indexOf("{")));
     assert.equal(migrateRes.ok, true);
     assert.equal(migrateRes.deepFieldCheck, true);
     assert.equal(migrateRes.verifiedVectors, 18);
     assert.equal(migrateRes.minVectorCosine, 1);
 
-    const verifyOut = runCommand("npm", ["run", "--silent", "db:migrate", "--", "--from", syntheticJson, "--to", migratedSqlite, "--verify-only"]);
+    const verifyOut = runNode([tsxCli, migrateScript, "--from", syntheticJson, "--to", migratedSqlite, "--verify-only"]);
     const verifyRes = JSON.parse(verifyOut.slice(verifyOut.indexOf("{")));
     assert.equal(verifyRes.ok, true);
 
@@ -459,7 +457,7 @@ async function main() {
     mutated.claims[0].status = "approved";
     writeFileSync(mutatedJson, JSON.stringify(mutated), "utf8");
 
-    const failVerify = runCommandAllowFail("npm", ["run", "--silent", "db:migrate", "--", "--from", mutatedJson, "--to", migratedSqlite, "--verify-only"]);
+    const failVerify = runNodeAllowFail([tsxCli, migrateScript, "--from", mutatedJson, "--to", migratedSqlite, "--verify-only"]);
     assert.notEqual(failVerify.status, 0, "源数据业务字段被修改后 --verify-only 必须返回非零退出码");
     const failJson = JSON.parse(failVerify.stdout.slice(failVerify.stdout.indexOf("{")));
     assert.equal(failJson.ok, false);
@@ -467,13 +465,13 @@ async function main() {
     assert.ok(!failVerify.stdout.includes("13900001111") && !failVerify.stdout.includes("13988887777"), "迁移校验报错绝不可打印联系方式明文");
 
     // 9. WAL-Safe Online Hot Backup & Pre-Restore Backup (uncheckpointed WAL row must NOT be lost!)
-    const bakOut = runCommand("npm", ["run", "--silent", "db:backup", "--", "backup", "--target", migratedSqlite, "--out-dir", backupDir]);
+    const bakOut = runNode([backupScript, "backup", "--target", migratedSqlite, "--out-dir", backupDir]);
     const bakRes = JSON.parse(bakOut.slice(bakOut.indexOf("{")));
     assert.equal(bakRes.ok, true);
     assert.equal(bakRes.itemsCount, 18);
 
     // Create a WAL-mode target DB with 18 items, keep writer OPEN with autocheckpoint=0 so 19th item lives ONLY in -wal!
-    runCommand("npm", ["run", "--silent", "db:backup", "--", "restore", "--from", bakRes.backupFile, "--to", walTargetSqlite]);
+    runNode([backupScript, "restore", "--from", bakRes.backupFile, "--to", walTargetSqlite]);
     const walDb = new sqliteMod.DatabaseSync(walTargetSqlite);
     try {
       walDb.exec("PRAGMA journal_mode = WAL;");
@@ -484,7 +482,7 @@ async function main() {
         VALUES ('wal-only-item-19', 'found', '仅存于WAL的新物品', '其他', '图书馆', '白色', '[]', '测试WAL未checkpoint时热备份是否保留', 'open', 0, 0, ?, ?, ?)
       `).run(nowIso, nowIso, nowIso);
       // Run hot online backup WHILE writer connection holds uncheckpointed WAL frames!
-      const hotWalBakOut = runCommand("npm", ["run", "--silent", "db:backup", "--", "backup", "--target", walTargetSqlite, "--out-dir", backupDir]);
+      const hotWalBakOut = runNode([backupScript, "backup", "--target", walTargetSqlite, "--out-dir", backupDir]);
       const hotWalBakRes = JSON.parse(hotWalBakOut.slice(hotWalBakOut.indexOf("{")));
       assert.equal(hotWalBakRes.ok, true);
       assert.equal(hotWalBakRes.itemsCount, 19, "运行中在线热备必须通过 VACUUM INTO 捕获未落盘 WAL 中的第 19 条记录");
@@ -493,13 +491,13 @@ async function main() {
       walDb.close();
     }
 
-    const restoreWalOut = runCommand("npm", ["run", "--silent", "db:backup", "--", "restore", "--from", bakRes.backupFile, "--to", walTargetSqlite]);
+    const restoreWalOut = runNode([backupScript, "restore", "--from", bakRes.backupFile, "--to", walTargetSqlite]);
     const restoreWalRes = JSON.parse(restoreWalOut.slice(restoreWalOut.indexOf("{")));
     assert.equal(restoreWalRes.ok, true);
     assert.equal(restoreWalRes.preRestoreItemsCount, 19, "恢复前备份必须包含原有 19 条记录");
     assert.equal(restoreWalRes.itemsCount, 18);
 
-    const restoreOut = runCommand("npm", ["run", "--silent", "db:backup", "--", "restore", "--from", bakRes.backupFile, "--to", restoredSqlite]);
+    const restoreOut = runNode([backupScript, "restore", "--from", bakRes.backupFile, "--to", restoredSqlite]);
     const restoreRes = JSON.parse(restoreOut.slice(restoreOut.indexOf("{")));
     assert.equal(restoreRes.ok, true);
     assert.equal(restoreRes.sha256, bakRes.sha256);
@@ -537,10 +535,9 @@ async function main() {
     `;
     const workerScript = join(tempDir, "mp-worker.ts");
     writeFileSync(workerScript, workerCode, "utf8");
-    const tsxCli = join(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs");
 
     // Pre-initialize multiProcSqlite cleanly first
-    runCommand("npm", ["run", "--silent", "db:backup", "--", "restore", "--from", bakRes.backupFile, "--to", multiProcSqlite]);
+    runNode([backupScript, "restore", "--from", bakRes.backupFile, "--to", multiProcSqlite]);
 
     await Promise.all(["A", "B"].map((tag) => new Promise((resolve, reject) => {
       const p = spawn(process.execPath, [tsxCli, workerScript], {
@@ -648,7 +645,7 @@ async function main() {
       }
       run().catch((err) => { console.error(err); process.exit(1); });
     `, "utf8");
-    runCommand(process.execPath, [tsxCli, errTestScript], {
+    runNode([tsxCli, errTestScript], {
       CAMPUS_STORAGE_ENGINE: "sqlite",
       CAMPUS_SQLITE_FILE: errTestSqlite,
       CAMPUS_DATA_FILE: "",
@@ -685,16 +682,18 @@ async function main() {
       assert.equal(summary.running, 0);
       e3.close();
     `, "utf8");
-    runCommand(process.execPath, [tsxCli, jobRecScript]);
+    runNode([tsxCli, jobRecScript]);
 
     // 14. Idempotency Lease-Expiry Split-Brain Fencing: expired owner MUST roll back its business write and NOT create duplicate items!
     const fenceSqlite = join(tempDir, "fencing.sqlite");
     const fenceScript = join(tempDir, "fencing-test.ts");
     const idempImportPath = join(process.cwd(), "src", "lib", "domain", "idempotency.ts").replace(/\\/g, "/");
+    const jobsImportPath = join(process.cwd(), "src", "lib", "domain", "jobs.ts").replace(/\\/g, "/");
     writeFileSync(fenceScript, `
       import assert from "node:assert/strict";
       import { activeSqliteEngine, readDatabase, updateDatabase } from "${storeImportPath}";
       import { IdempotencyLeaseLostError } from "${idempImportPath}";
+      import { enqueueEmbeddingBackfillLocked, runEmbeddingBackfillJob } from "${jobsImportPath}";
       import { SqliteEngine } from "${engineImportPath}";
 
       async function run() {
@@ -801,16 +800,115 @@ async function main() {
 
         je1.close();
         je2.close();
+
+        // 16. Stale Backfill Worker MUST NOT overwrite newer vector OR stale item content version + Transactional Outbox atomicity!
+        const vecDbPath = ${JSON.stringify(join(tempDir, "vec-fencing.sqlite"))};
+        const ve1 = new SqliteEngine(vecDbPath);
+        const ve2 = new SqliteEngine(vecDbPath);
+        const t0 = new Date().toISOString();
+        ve1.writeSnapshot({
+          version: 1,
+          items: [
+            {
+              item: {
+                id: "vec-item-1", type: "found", title: "向量栅栏测试物品", description: "测试旧执行者不得覆盖新向量",
+                category: "生活用品", location: "图书馆", color: "黑色", tags: [], status: "open", isDemo: false, canVerify: false,
+                occurredAt: t0, createdAt: t0, updatedAt: t0,
+              },
+            },
+            {
+              item: {
+                id: "vec-item-2", type: "found", title: "内容变更版本测试物品", description: "测试内容变更后旧向量不得写入",
+                category: "生活用品", location: "图书馆", color: "白色", tags: [], status: "open", isDemo: false, canVerify: false,
+                occurredAt: t0, createdAt: t0, updatedAt: t0,
+              },
+            },
+          ],
+          claims: [],
+        });
+
+        assert.equal(ve1.enqueueJob({ id: "vjob-1", kind: "embedding.backfill", payload: { itemId: "vec-item-1", expectedUpdatedAt: t0 }, maxAttempts: 3, delayMs: -100 }), true);
+        const vc1 = ve1.claimDueJobs(1, 30);
+        assert.equal(vc1.length, 1);
+
+        const oldVec = Array.from({ length: 768 }, (_, i) => (i === 0 ? 1 : 0));
+        const newVec = Array.from({ length: 768 }, (_, i) => (i === 1 ? 1 : 0));
+
+        // Start slow stale Worker 1 (resolves after 90ms)
+        const slowWorker1 = runEmbeddingBackfillJob(vc1[0], {
+          engine: ve1,
+          embedFn: async () => {
+            await new Promise((r) => setTimeout(r, 90));
+            return oldVec;
+          },
+        });
+
+        // Wait 50ms -> lease expires -> Worker 2 reclaims and immediately writes newVec!
+        await new Promise((r) => setTimeout(r, 50));
+        const vc2 = ve2.claimDueJobs(1, 30_000);
+        assert.equal(vc2.length, 1);
+        const res2 = await runEmbeddingBackfillJob(vc2[0], { engine: ve2, embedFn: async () => newVec });
+        assert.equal(res2, "completed");
+
+        // Slow Worker 1 returns late -> MUST get stale_lease and MUST NOT overwrite newVec with oldVec!
+        const res1 = await slowWorker1;
+        assert.equal(res1, "stale_lease", "租约过期后旧执行者写向量必须返回 stale_lease");
+        const stored1 = ve2.readSnapshot().items.find(({ item }) => item.id === "vec-item-1");
+        assert.deepEqual(stored1?.embedding, newVec, "旧执行者绝不可覆盖新执行者已写入的向量");
+
+        // Content-version check: mutate updated_at before backfill finishes -> must skip writing stale vector!
+        assert.equal(ve1.enqueueJob({ id: "vjob-2", kind: "embedding.backfill", payload: { itemId: "vec-item-2", expectedUpdatedAt: t0 }, maxAttempts: 3, delayMs: -100 }), true);
+        const vc3 = ve1.claimDueJobs(1, 30_000);
+        const t1 = new Date(Date.now() + 5000).toISOString();
+        const res3 = await runEmbeddingBackfillJob(vc3[0], {
+          engine: ve1,
+          embedFn: async () => {
+            const snapNow = ve2.readSnapshot();
+            const target = snapNow.items.find(({ item }) => item.id === "vec-item-2")!;
+            target.item.updatedAt = t1;
+            ve2.writeSnapshot(snapNow);
+            return oldVec;
+          },
+        });
+        assert.equal(res3, "stale_item", "物品内容版本变更后不得写入过期向量");
+        const stored2 = ve2.readSnapshot().items.find(({ item }) => item.id === "vec-item-2");
+        assert.equal(stored2?.embedding, undefined, "内容版本变更时物品向量应保持未覆盖状态");
+
+        // Transactional outbox rollback check: aborting tx rolls back BOTH item and outbox job!
+        let aborted = false;
+        try {
+          ve1.inTransaction(() => {
+            const snap = ve1.readSnapshot();
+            snap.items.push({
+              item: {
+                id: "tx-rollback-item", type: "found", title: "回滚测试", description: "测试事务型Outbox原子回滚",
+                category: "其他", location: "图书馆", color: "", tags: [], status: "open", isDemo: false, canVerify: false,
+                occurredAt: t0, createdAt: t0, updatedAt: t0,
+              },
+            });
+            ve1.writeSnapshotLocked(snap);
+            enqueueEmbeddingBackfillLocked(ve1, "tx-rollback-item", t0);
+            throw new Error("simulated_crash_before_commit");
+          });
+        } catch {
+          aborted = true;
+        }
+        assert.equal(aborted, true);
+        assert.equal(ve1.readSnapshot().items.some(({ item }) => item.id === "tx-rollback-item"), false);
+        assert.equal(ve1.jobSummary().pending, 0, "事务回滚后 Outbox 补偿任务必须同步回滚，零孤立任务");
+
+        ve1.close();
+        ve2.close();
       }
       run().catch((err) => { console.error(err); process.exit(1); });
     `, "utf8");
-    runCommand(process.execPath, [tsxCli, fenceScript], {
+    runNode([tsxCli, fenceScript], {
       CAMPUS_STORAGE_ENGINE: "sqlite",
       CAMPUS_SQLITE_FILE: fenceSqlite,
       CAMPUS_DATA_FILE: "",
     });
 
-    console.log("企业级架构验收自测全部通过（含幂等/任务租约过期 Fencing Token 防脑裂 / 跨进程并发幂等 / 私有字段幂等防篡改 / 回调异常不降级 / 中断任务重启恢复 / 回滚开关 / 深字段迁移 / WAL 热备 / 多进程事务）。");
+    console.log("企业级架构验收自测全部通过（含向量写栅栏与版本校验 / 事务型Outbox原子提交 / 幂等与任务租约Fencing / 跨进程并发幂等 / 回调异常隔离 / 中断任务恢复 / 回滚开关 / 深字段迁移 / WAL热备 / 多进程事务）。");
   } finally {
     child.kill();
     await new Promise((r) => setTimeout(r, 300));

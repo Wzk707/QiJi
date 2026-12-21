@@ -76,7 +76,7 @@ type SqliteModule = { DatabaseSync: new (path: string) => SqliteDatabase };
 
 export const EMBEDDING_MODEL_NAME = "tongyi-embedding-vision-flash";
 export const EMBEDDING_DIMENSION = 768;
-const DEFAULT_JOB_LEASE_MS = 15_000;
+const DEFAULT_JOB_LEASE_MS = 30_000;
 
 const g = globalThis as typeof globalThis & { campusActiveSqliteEngines?: Set<string> };
 const activeEngineIds = (g.campusActiveSqliteEngines ??= new Set<string>());
@@ -586,7 +586,7 @@ export class SqliteEngine {
     ).run(scope, keyHash);
   }
 
-  public enqueueJob(job: { id: string; kind: string; dedupeKey?: string; payload: Record<string, unknown>; maxAttempts?: number; delayMs?: number }): boolean {
+  public enqueueJobLocked(job: { id: string; kind: string; dedupeKey?: string; payload: Record<string, unknown>; maxAttempts?: number; delayMs?: number }): boolean {
     const now = Date.now();
     const nowIso = new Date(now).toISOString();
     const res = this.db.prepare(`
@@ -597,6 +597,61 @@ export class SqliteEngine {
       job.maxAttempts ?? 3, now + (job.delayMs ?? 0), nowIso, nowIso,
     );
     return Number(res.changes) > 0;
+  }
+
+  public enqueueJob(job: { id: string; kind: string; dedupeKey?: string; payload: Record<string, unknown>; maxAttempts?: number; delayMs?: number }): boolean {
+    return this.enqueueJobLocked(job);
+  }
+
+  public completeEmbeddingBackfillIfOwned(input: {
+    jobId: string;
+    claimToken?: string;
+    itemId: string;
+    expectedUpdatedAt?: string;
+    vector: number[];
+  }): "completed" | "stale_lease" | "stale_item" {
+    if (!input.claimToken || !hasEmbedding(input.vector)) return "stale_lease";
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    return this.inTransaction(() => {
+      // 1. Fencing check: verify caller STILL holds an unexpired running claim for this job.
+      const job = this.db.prepare(`
+        SELECT 1 FROM background_jobs
+        WHERE id = ? AND status = 'running' AND claim_token = ? AND lease_until > ?
+      `).get(input.jobId, input.claimToken, now);
+      if (!job) return "stale_lease";
+
+      // 2. Verify item still exists and its content version (updated_at) matches expectedUpdatedAt.
+      const itemRow = this.db.prepare("SELECT updated_at FROM items WHERE id = ?").get(input.itemId) as
+        | { updated_at: string }
+        | undefined;
+      if (itemRow) {
+        if (input.expectedUpdatedAt && itemRow.updated_at !== input.expectedUpdatedAt) {
+          // Item content changed after vector generation began: do NOT overwrite with stale vector.
+          this.db.prepare(`
+            UPDATE background_jobs
+            SET status = 'completed', last_error = 'skipped_stale_item_version', worker_pid = NULL, worker_id = NULL, lease_until = NULL, claim_token = NULL, updated_at = ?
+            WHERE id = ? AND status = 'running' AND claim_token = ?
+          `).run(nowIso, input.jobId, input.claimToken);
+          return "stale_item";
+        }
+        this.db.prepare(`
+          UPDATE items
+          SET embedding_json = ?, embedding_model = ?, embedding_dim = ?, embedding_updated_at = ?
+          WHERE id = ?
+        `).run(
+          JSON.stringify(input.vector), EMBEDDING_MODEL_NAME, EMBEDDING_DIMENSION, nowIso, input.itemId,
+        );
+      }
+
+      // 3. Complete the job in the EXACT SAME BEGIN IMMEDIATE transaction as the vector update!
+      const res = this.db.prepare(`
+        UPDATE background_jobs
+        SET status = 'completed', last_error = NULL, worker_pid = NULL, worker_id = NULL, lease_until = NULL, claim_token = NULL, updated_at = ?
+        WHERE id = ? AND status = 'running' AND claim_token = ?
+      `).run(nowIso, input.jobId, input.claimToken);
+      return Number(res.changes) === 1 ? "completed" : "stale_lease";
+    });
   }
 
   private reclaimStaleJobsLocked(now: number): number {
