@@ -24,6 +24,12 @@ interface Conversation {
 }
 interface History { version?: number; activeId?: string; conversations: Conversation[] }
 
+interface MonitorStatus {
+  taskId: string;
+  state: "active" | "temporary_error" | "invalid";
+  message?: string;
+}
+
 interface CampusAgentProps {
   initialQuery?: string;
   initialIntent?: PostType;
@@ -185,7 +191,8 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
   const [photoPreviews, setPhotoPreviews] = useState<Record<string, string>>({});
   const [waiting, setWaiting] = useState<{ text: string; photoUrl?: string }>();
   const [error, setError] = useState("");
-  const [monitorError, setMonitorError] = useState("");
+  const [monitorStatus, setMonitorStatus] = useState<MonitorStatus>();
+  const [monitorRevision, setMonitorRevision] = useState(0);
   const [statusFeedback, setStatusFeedback] = useState("");
   const [task, setTask] = useState<AgentTask>();
   const [notesExpanded, setNotesExpanded] = useState(false);
@@ -196,6 +203,9 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
   const input = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const activeTaskId = conversation?.started ? conversation.id : undefined;
+  const activeMonitor = activeTaskId && monitorStatus?.taskId === activeTaskId ? monitorStatus : undefined;
+  const monitorState = activeMonitor?.state ?? "active";
+  const monitorMessage = activeMonitor?.message;
   const liveTask = task?.id === activeTaskId ? task : undefined;
   const views = liveTask ?? (activeTaskId && conversation?.cachedMatches
     ? {
@@ -245,7 +255,7 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
         const state = await campusApi.agentTask(activeTaskId, controller.signal);
         if (!controller.signal.aborted && revision === turnRevision.current) {
           setTask(state);
-          setMonitorError("");
+          setMonitorStatus({ taskId: activeTaskId, state: "active" });
           const latest = readHistory(snapshot());
           const cachedMatches: CachedTaskView = {
             initial: compactForCache(state.initial),
@@ -260,7 +270,11 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
       } catch (error) {
         if (controller.signal.aborted || revision !== turnRevision.current) return;
         missing = error instanceof CampusApiError && error.status === 404;
-        setMonitorError(missing ? "这条监控任务已失效，可以新建一条。" : "暂时无法检查新动态，连接恢复后会继续。");
+        setMonitorStatus(
+          missing
+            ? { taskId: activeTaskId, state: "invalid", message: "这条监控任务已失效，可以新建一条。" }
+            : { taskId: activeTaskId, state: "temporary_error", message: "暂时无法检查新动态，连接恢复后会继续。" },
+        );
       } finally {
         checking = false;
       }
@@ -275,7 +289,7 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [activeTaskId]);
+  }, [activeTaskId, monitorRevision]);
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
@@ -294,7 +308,7 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
     setPhoto(undefined);
     if (fileInput.current) fileInput.current.value = "";
     setError("");
-    setMonitorError("");
+    setMonitorStatus(undefined);
     setNotesExpanded(false);
     const latest = readHistory(snapshot());
     saveHistory({ ...latest, activeId: id });
@@ -369,7 +383,11 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
       };
       const nextHistory = readHistory(snapshot());
       saveHistory({ ...nextHistory, conversations: nextHistory.conversations.map(item => item.id === current.id ? updated : item) });
-      if (result.task) setTask(result.task);
+      if (result.task) {
+        setTask(result.task);
+        setMonitorStatus({ taskId: current.id, state: "active" });
+        setMonitorRevision(r => r + 1);
+      }
       const changedFields = AGENT_FIELDS.filter(field => result.draft.details[field] && result.draft.details[field] !== current.draft.details[field]);
       if (changedFields.length) {
         announce(`已记录更新：${changedFields.map(field => labels[field]).join("、")}`);
@@ -398,6 +416,16 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
     ? quickRepliesByField[conversation.draft.pending]
     : undefined;
 
+  const stagePill = conversation?.started
+    ? monitorState === "invalid"
+      ? { stage: "invalid", label: "任务已失效" }
+      : monitorState === "temporary_error"
+        ? { stage: "warning", label: "暂时无法检查" }
+        : { stage: "monitoring", label: "● 持续监控中" }
+    : views?.initial.length
+      ? { stage: "matched", label: `✦ 已匹配 ${views.initial.length} 条` }
+      : { stage: "collecting", label: "收集线索中" };
+
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width agent-page">
       <header className="agent-heading flex flex-wrap items-center justify-between gap-2">
@@ -405,15 +433,8 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
           <h1>小智 AI 助手</h1>
           <span className="ai-chip">✦ {isFound ? "帮找失主" : "帮找失物"}</span>
         </div>
-        <span
-          className="agent-stage-pill"
-          data-stage={conversation?.started ? "monitoring" : views?.initial.length ? "matched" : "collecting"}
-        >
-          {conversation?.started
-            ? "● 持续监控中"
-            : views?.initial.length
-              ? `✦ 已匹配 ${views.initial.length} 条`
-              : "收集线索中"}
+        <span className="agent-stage-pill" data-stage={stagePill.stage}>
+          {stagePill.label}
         </span>
       </header>
       <div className="agent-layout">
@@ -503,9 +524,15 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
               小智
             </span>
             {conversation?.started ? (
-              <span className="text-xs font-semibold text-campus-ai">
-                ✦ {isFound ? "寻主持续监控中" : "寻物持续监控中"}
-              </span>
+              monitorState === "invalid" ? (
+                <span className="text-xs font-semibold text-red-700">任务已失效</span>
+              ) : monitorState === "temporary_error" ? (
+                <span className="text-xs font-semibold text-amber-800">暂时无法检查</span>
+              ) : (
+                <span className="text-xs font-semibold text-campus-ai">
+                  ✦ {isFound ? "寻主持续监控中" : "寻物持续监控中"}
+                </span>
+              )
             ) : !turns.length ? (
               <div className="agent-mode-switch" role="group" aria-label="对话模式">
                 <button type="button" aria-pressed={!isFound} onClick={() => switchIntent("lost")}>
@@ -618,13 +645,19 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
               </p>
             )}
             {error && <p className="text-xs text-red-800" role="alert">{error}</p>}
-            {monitorError && <p className="text-xs text-campus-muted" role="status">{monitorError}</p>}
+            {monitorMessage && (
+              <p className={monitorState === "invalid" ? "text-xs font-medium text-red-800" : "text-xs text-amber-800"} role="status">
+                {monitorMessage}
+              </p>
+            )}
             {conversation?.started && (
               <div className="flex items-center justify-between gap-2">
-                <p className="agent-task-status truncate" role="status">
-                  {monitorError
-                    ? "暂时无法检查新动态"
-                    : isFound ? "✦ 监控新寻物中" : "✦ 监控新招领中"}
+                <p className="agent-task-status truncate" data-state={monitorState} role="status">
+                  {monitorState === "invalid"
+                    ? "任务已失效"
+                    : monitorState === "temporary_error"
+                      ? "暂时无法检查"
+                      : isFound ? "✦ 监控新寻物中" : "✦ 监控新招领中"}
                 </p>
                 <div className="flex shrink-0 items-center gap-1.5">
                   {publishHref && (

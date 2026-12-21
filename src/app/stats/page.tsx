@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { CampusZoneMap } from "@/components/campus-zone-map";
 import { formatCampusDate } from "@/components/item-card";
+import { StatsAdminLink } from "@/components/stats-admin-link";
 import { hasEmbedding } from "@/lib/ai/embedding-vector.mjs";
 import { campusDashboard, type CampusDashboard } from "@/lib/campus-dashboard";
 import { readDatabase, storageEngineInfo } from "@/lib/db/store";
@@ -81,9 +81,9 @@ export default async function StatsPage() {
             {data.month} · 共 {data.totalItems} 条 · 更新于 <time dateTime={data.updatedAt}>{formatCampusDate(data.updatedAt)}</time>
           </p>
         </div>
-        <Link href="/me" className="text-xs font-semibold text-campus-muted hover:text-campus-brand hover:underline">
-          {storage.engine === "sqlite" ? `SQLite WAL v${storage.schemaVersion}` : "本地存储"} · 管理台 →
-        </Link>
+        <StatsAdminLink
+          storageLabel={storage.engine === "sqlite" ? `SQLite WAL v${storage.schemaVersion}` : "本地存储"}
+        />
       </header>
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">

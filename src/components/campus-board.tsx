@@ -172,7 +172,7 @@ export function CampusBoard({
 
   return (
     <main id="campus-content" className="campus-board" tabIndex={-1}>
-      <section className="campus-width space-y-3 pt-4 pb-2 sm:pt-6" aria-label="寻找失物与发布入口">
+      <section className="campus-width space-y-2.5 pt-3 pb-1.5 sm:space-y-3 sm:pt-6 sm:pb-2" aria-label="寻找失物与发布入口">
         <h1 className="sr-only">智寻校园失物招领广场</h1>
         <form onSubmit={(e) => { void submitAi(e); }} className="spot-search-wrap">
           <fieldset disabled={aiBusy} className="min-w-0">

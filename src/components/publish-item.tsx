@@ -156,7 +156,7 @@ export function PublishItem({
     }
     const trimmedContact = contactInfo.trim() || undefined;
     if (type === "found" && (!trimmedContact || !/^(?:1[0-9]{10}|[A-Za-z][A-Za-z0-9_-]{5,19})$/.test(trimmedContact))) {
-      setError("请填写有效的 11 位手机号或 6–20 位微信号（仅在核验通过后展示给失主）。");
+      setError("请填写有效的 11 位手机号，或字母开头的 6–20 位微信号（仅支持字母、数字、下划线和短横线）。");
       return;
     }
     const input: CreateItemInput = {
@@ -298,7 +298,7 @@ export function PublishItem({
                       </button>
                     </div>
                     <p id="publish-contact-hint" className="text-[11px] text-campus-muted">
-                      11 位手机号或 6–20 位微信号，核验通过后才展示
+                      11 位手机号，或字母开头的 6–20 位微信号（仅支持字母、数字、下划线和短横线），核验通过后才展示
                     </p>
                     <input id="publish-contact" className="campus-control" name="contactInfo"
                       type={showContact ? "text" : "password"} autoComplete="off" required maxLength={25}
@@ -307,12 +307,18 @@ export function PublishItem({
                       onChange={(event) => setContactInfo(event.target.value)}
                       pattern="(?:1[0-9]{10}|[A-Za-z][A-Za-z0-9_\x2D]{5,19})" placeholder="手机号或微信号" />
                   </div>
-                  <label className="grid gap-1 text-xs font-semibold text-campus-muted">
-                    <span>隐藏核验线索（选填，分号隔开）</span>
-                    <textarea name="secretHint" className="campus-control font-normal" maxLength={400} rows={2}
+                  <div className="grid gap-1">
+                    <label htmlFor="publish-secret" className="text-xs font-semibold text-campus-muted">
+                      隐藏核验线索（选填，分号隔开）
+                    </label>
+                    <p id="publish-secret-hint" className="text-[11px] text-campus-muted">
+                      填写照片和公开描述中看不到的细节
+                    </p>
+                    <textarea id="publish-secret" name="secretHint" className="campus-control font-normal" maxLength={400} rows={2}
+                      aria-describedby="publish-secret-hint"
                       value={secretHintValue} onChange={(event) => setSecretHintValue(event.target.value)}
                       placeholder="如：伞内有红色五角星贴纸；拉链头轻微掉漆" />
-                  </label>
+                  </div>
                   {hint && <p className="text-xs text-campus-ai">✦ {hint}</p>}
                   {leakedClues.length > 0 && (
                     <p role="status" className="rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-amber-950">
