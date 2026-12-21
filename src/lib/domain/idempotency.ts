@@ -9,6 +9,13 @@ const WAIT_TIMEOUT_MS = 8_000;
 const WAIT_POLL_MS = 35;
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/;
 
+export class IdempotencyLeaseLostError extends Error {
+  constructor() {
+    super("Idempotency lease expired or taken over by another worker");
+    this.name = "IdempotencyLeaseLostError";
+  }
+}
+
 interface InFlightEntry {
   payloadHash: string;
   promise: Promise<{ status: number; body: unknown }>;
@@ -73,7 +80,6 @@ async function waitForCrossProcessCompletion<T>(
     await new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS));
     const current = engine.lookupIdempotency(scope, keyHash);
     if (!current) {
-      // Original process failed and released its reservation; caller can try to acquire now.
       return undefined;
     }
     if (current.payloadHash !== payloadHash) {
@@ -125,7 +131,6 @@ export async function withIdempotency<T>(
 
   const engine = activeSqliteEngine();
   if (engine) {
-    // Cross-process atomic reservation in SQLite (BEGIN IMMEDIATE).
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const reserved = engine.reserveIdempotency(scope, keyHash, payloadHash, IN_PROGRESS_LEASE_MS);
       if (reserved.state === "conflict") {
@@ -144,19 +149,21 @@ export async function withIdempotency<T>(
         continue;
       }
 
-      // Acquired DB reservation! Register in-process single-flight promise synchronously.
+      const { ownerToken } = reserved;
       let committedInTx = false;
       const ctx: IdempotencyContext<T> = {
         commitInTx(txEngine, status, body) {
           if (status >= 500) return;
-          txEngine.saveIdempotencyLocked({
+          const ok = txEngine.saveIdempotencyIfOwnedLocked({
             scope,
             keyHash,
             payloadHash,
             statusCode: status,
             responseJson: JSON.stringify(body),
             expiresAt: Date.now() + IDEMPOTENCY_TTL_MS,
-          });
+          }, ownerToken);
+          // Throwing inside the BEGIN IMMEDIATE transaction rolls back the business mutation automatically!
+          if (!ok) throw new IdempotencyLeaseLostError();
           committedInTx = true;
         },
       };
@@ -165,22 +172,23 @@ export async function withIdempotency<T>(
         try {
           const result = await execute(ctx);
           if (!committedInTx && result.status < 500) {
-            engine.saveIdempotency({
+            const ok = engine.saveIdempotencyIfOwned({
               scope,
               keyHash,
               payloadHash,
               statusCode: result.status,
               responseJson: JSON.stringify(result.body),
               expiresAt: Date.now() + IDEMPOTENCY_TTL_MS,
-            });
+            }, ownerToken);
+            if (!ok) throw new IdempotencyLeaseLostError();
           } else if (result.status >= 500 && !committedInTx) {
-            engine.releaseIdempotency(scope, keyHash);
+            engine.releaseIdempotency(scope, keyHash, ownerToken);
           }
           return result;
         } catch (error) {
           if (!committedInTx) {
             try {
-              engine.releaseIdempotency(scope, keyHash);
+              engine.releaseIdempotency(scope, keyHash, ownerToken);
             } catch {
               // Ignore secondary release error.
             }
@@ -193,6 +201,27 @@ export async function withIdempotency<T>(
       try {
         const result = await workPromise;
         return { ...result, replayed: false };
+      } catch (error) {
+        if (error instanceof IdempotencyLeaseLostError) {
+          // Our business transaction was cleanly rolled back; return the authoritative takeover result if available.
+          const current = engine.lookupIdempotency(scope, keyHash);
+          if (current) {
+            if (current.payloadHash !== payloadHash) {
+              throw new ApiError(409, "idempotency_conflict", "同一幂等键不能用于不同的请求参数。");
+            }
+            if (current.statusCode > 0) {
+              return {
+                status: current.statusCode,
+                body: JSON.parse(current.responseJson) as T,
+                replayed: true,
+              };
+            }
+            const awaited = await waitForCrossProcessCompletion<T>(engine, scope, keyHash, payloadHash);
+            if (awaited) return awaited;
+          }
+          throw new ApiError(409, "idempotency_lease_expired", "幂等请求处理超时且租约已失效，请重新发起。");
+        }
+        throw error;
       } finally {
         inFlightStore.delete(composite);
       }

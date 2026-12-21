@@ -129,7 +129,7 @@ async function main() {
     const diag = await diagRes.json();
     assert.equal(diag.storage.engine, "sqlite");
     assert.equal(diag.storage.journalMode, "wal");
-    assert.equal(diag.storage.schemaVersion, 2);
+    assert.equal(diag.storage.schemaVersion, 3);
     assert.equal(diag.tables.items, 18);
 
     // 3. Idempotency-Key: invalid format + CONCURRENT race (Promise.all) + sequential replay + 409 conflict
@@ -687,7 +687,130 @@ async function main() {
     `, "utf8");
     runCommand(process.execPath, [tsxCli, jobRecScript]);
 
-    console.log("企业级架构验收自测全部通过（含跨进程并发幂等 / 私有字段幂等防篡改 / 回调异常不降级 / 中断任务重启恢复 / 回滚开关 / 深字段迁移 / WAL 热备 / 多进程事务）。");
+    // 14. Idempotency Lease-Expiry Split-Brain Fencing: expired owner MUST roll back its business write and NOT create duplicate items!
+    const fenceSqlite = join(tempDir, "fencing.sqlite");
+    const fenceScript = join(tempDir, "fencing-test.ts");
+    const idempImportPath = join(process.cwd(), "src", "lib", "domain", "idempotency.ts").replace(/\\/g, "/");
+    writeFileSync(fenceScript, `
+      import assert from "node:assert/strict";
+      import { activeSqliteEngine, readDatabase, updateDatabase } from "${storeImportPath}";
+      import { IdempotencyLeaseLostError } from "${idempImportPath}";
+      import { SqliteEngine } from "${engineImportPath}";
+
+      async function run() {
+        await readDatabase();
+        const engine = activeSqliteEngine()!;
+        const scope = "items:create:fence";
+        const keyHash = "key-hash-fence-1";
+        const payloadHash = "payload-hash-fence-1";
+
+        // 1) Worker 1 reserves idempotency lease
+        const r1 = engine.reserveIdempotency(scope, keyHash, payloadHash, 30_000);
+        assert.equal(r1.state, "acquired");
+        const owner1 = r1.ownerToken;
+
+        // 2) Simulate lease expiry by accelerating expires_at in SQLite
+        const rawMod = (process as unknown as { getBuiltinModule: (m: string) => { DatabaseSync: new (p: string) => { prepare: (s: string) => { run: (...a: unknown[]) => void }; close: () => void } } }).getBuiltinModule("node:sqlite");
+        const rawDb = new rawMod.DatabaseSync(${JSON.stringify(fenceSqlite)});
+        rawDb.prepare("UPDATE idempotency_keys SET expires_at = ? WHERE scope = ? AND key_hash = ?").run(Date.now() - 1000, scope, keyHash);
+        rawDb.close();
+
+        // 3) Worker 2 legitimately takes over the expired key and atomically commits item-owner-2
+        const r2 = engine.reserveIdempotency(scope, keyHash, payloadHash, 30_000);
+        assert.equal(r2.state, "acquired");
+        const owner2 = r2.ownerToken;
+        assert.notEqual(owner2, owner1);
+        const now = new Date().toISOString();
+        await updateDatabase((db) => {
+          db.items.push({
+            item: {
+              id: "item-owner-2", type: "found", title: "接管者写入的帖子", description: "测试租约接管",
+              category: "其他", location: "图书馆", color: "", tags: [], status: "open", isDemo: false, canVerify: false,
+              occurredAt: now, createdAt: now, updatedAt: now,
+            },
+          });
+        }, {
+          afterWriteLocked(txEngine) {
+            const ok = txEngine.saveIdempotencyIfOwnedLocked({
+              scope, keyHash, payloadHash, statusCode: 201,
+              responseJson: JSON.stringify({ item: { id: "item-owner-2" } }),
+              expiresAt: Date.now() + 60_000,
+            }, owner2);
+            assert.equal(ok, true);
+          },
+        });
+
+        // 4) Stale Worker 1 attempts to commit item-owner-1 with expired owner1 -> MUST fail fencing check and ROLL BACK item-owner-1!
+        let fenceCaught = false;
+        try {
+          await updateDatabase((db) => {
+            db.items.push({
+              item: {
+                id: "item-owner-1", type: "found", title: "过期持有者试图写入的重复帖子", description: "必须被回滚",
+                category: "其他", location: "图书馆", color: "", tags: [], status: "open", isDemo: false, canVerify: false,
+                occurredAt: now, createdAt: now, updatedAt: now,
+              },
+            });
+          }, {
+            afterWriteLocked(txEngine) {
+              const ok = txEngine.saveIdempotencyIfOwnedLocked({
+                scope, keyHash, payloadHash, statusCode: 201,
+                responseJson: JSON.stringify({ item: { id: "item-owner-1" } }),
+                expiresAt: Date.now() + 60_000,
+              }, owner1);
+              if (!ok) throw new IdempotencyLeaseLostError();
+            },
+          });
+        } catch (err) {
+          fenceCaught = err instanceof IdempotencyLeaseLostError;
+        }
+        assert.equal(fenceCaught, true, "过期占位者在提交事务时必须触发 IdempotencyLeaseLostError");
+
+        const snap = await readDatabase();
+        const ids = new Set(snap.items.map(({ item }) => item.id));
+        assert.equal(ids.has("item-owner-2"), true, "接管者的帖子必须保留");
+        assert.equal(ids.has("item-owner-1"), false, "过期占位者的重复帖子必须被 SQLite 事务回滚");
+
+        // 15. Background Job Lease-Expiry Ownership Fencing: stale worker MUST NOT overwrite new worker's running state!
+        const jobDbPath = ${JSON.stringify(join(tempDir, "job-fencing.sqlite"))};
+        const je1 = new SqliteEngine(jobDbPath);
+        const je2 = new SqliteEngine(jobDbPath);
+        assert.equal(je1.enqueueJob({ id: "job-fence-1", kind: "embedding.backfill", payload: { itemId: "y" }, maxAttempts: 3, delayMs: -100 }), true);
+
+        const c1 = je1.claimDueJobs(5, 30);
+        assert.equal(c1.length, 1);
+        const token1 = c1[0].claimToken;
+        assert.ok(token1);
+
+        // Wait for lease to expire, then je2 reclaims with a fresh fencing claimToken2
+        await new Promise((r) => setTimeout(r, 60));
+        const c2 = je2.claimDueJobs(5, 30_000);
+        assert.equal(c2.length, 1);
+        const token2 = c2[0].claimToken;
+        assert.ok(token2 && token2 !== token1);
+        assert.equal(c2[0].attempts, 2);
+
+        // Stale je1 tries to mark completed or failed using old token1 -> MUST be rejected (false / "stale")!
+        assert.equal(je1.completeJob("job-fence-1", token1), false, "过期旧执行者绝不可将已接管任务标为 completed");
+        assert.equal(je1.failJob("job-fence-1", "stale error", 0, token1), "stale", "过期旧执行者绝不可将已接管任务改写为失败/重入队");
+        assert.equal(je2.jobSummary().running, 1, "新执行者的 running 状态必须保持完好");
+
+        // Current owner je2 completes with valid token2 -> succeeds!
+        assert.equal(je2.completeJob("job-fence-1", token2), true, "当前有效持有者应成功完成任务");
+        assert.equal(je2.jobSummary().completed, 1);
+
+        je1.close();
+        je2.close();
+      }
+      run().catch((err) => { console.error(err); process.exit(1); });
+    `, "utf8");
+    runCommand(process.execPath, [tsxCli, fenceScript], {
+      CAMPUS_STORAGE_ENGINE: "sqlite",
+      CAMPUS_SQLITE_FILE: fenceSqlite,
+      CAMPUS_DATA_FILE: "",
+    });
+
+    console.log("企业级架构验收自测全部通过（含幂等/任务租约过期 Fencing Token 防脑裂 / 跨进程并发幂等 / 私有字段幂等防篡改 / 回调异常不降级 / 中断任务重启恢复 / 回滚开关 / 深字段迁移 / WAL 热备 / 多进程事务）。");
   } finally {
     child.kill();
     await new Promise((r) => setTimeout(r, 300));

@@ -174,4 +174,12 @@ export const SQLITE_MIGRATIONS: readonly SqlMigration[] = [
       CREATE INDEX IF NOT EXISTS idx_jobs_running_lease ON background_jobs(status, lease_until);
     `,
   },
+  {
+    version: 3,
+    name: "003_fencing_tokens",
+    sql: `
+      ALTER TABLE idempotency_keys ADD COLUMN owner_token TEXT;
+      ALTER TABLE background_jobs ADD COLUMN claim_token TEXT;
+    `,
+  },
 ];

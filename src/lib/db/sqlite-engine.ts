@@ -32,6 +32,7 @@ export interface BackgroundJobRecord {
   status: "pending" | "running" | "completed" | "failed";
   attempts: number;
   maxAttempts: number;
+  claimToken?: string;
   lastError?: string;
   runAfter: number;
   createdAt: string;
@@ -45,10 +46,11 @@ export interface IdempotencyRecord {
   statusCode: number;
   responseJson: string;
   expiresAt: number;
+  ownerToken?: string;
 }
 
 export type IdempotencyReserveResult =
-  | { state: "acquired" }
+  | { state: "acquired"; ownerToken: string }
   | { state: "in_progress" }
   | { state: "conflict" }
   | { state: "completed"; record: IdempotencyRecord };
@@ -497,6 +499,7 @@ export class SqliteEngine {
     leaseMs = 30_000,
   ): IdempotencyReserveResult {
     const now = Date.now();
+    const ownerToken = randomUUID();
     return this.inTransaction(() => {
       this.db.prepare("DELETE FROM idempotency_keys WHERE expires_at <= ?").run(now);
       const row = this.db.prepare(
@@ -519,10 +522,10 @@ export class SqliteEngine {
         };
       }
       this.db.prepare(`
-        INSERT INTO idempotency_keys (scope, key_hash, payload_hash, status_code, response_json, created_at, expires_at)
-        VALUES (?, ?, ?, 0, '', ?, ?)
-      `).run(scope, keyHash, payloadHash, new Date(now).toISOString(), now + leaseMs);
-      return { state: "acquired" };
+        INSERT INTO idempotency_keys (scope, key_hash, payload_hash, status_code, response_json, created_at, expires_at, owner_token)
+        VALUES (?, ?, ?, 0, '', ?, ?, ?)
+      `).run(scope, keyHash, payloadHash, new Date(now).toISOString(), now + leaseMs, ownerToken);
+      return { state: "acquired", ownerToken };
     });
   }
 
@@ -539,24 +542,45 @@ export class SqliteEngine {
       statusCode: Number(row.status_code),
       responseJson: String(row.response_json),
       expiresAt: Number(row.expires_at),
+      ownerToken: row.owner_token ? String(row.owner_token) : undefined,
     };
   }
 
-  public saveIdempotencyLocked(record: IdempotencyRecord): void {
+  public saveIdempotencyIfOwnedLocked(record: IdempotencyRecord, ownerToken: string): boolean {
+    const now = Date.now();
+    // Fencing check: only commit if this caller STILL holds an unexpired in-progress reservation!
+    const res = this.db.prepare(`
+      UPDATE idempotency_keys
+      SET status_code = ?, response_json = ?, expires_at = ?, owner_token = NULL
+      WHERE scope = ? AND key_hash = ? AND status_code = 0 AND owner_token = ? AND expires_at > ?
+    `).run(
+      record.statusCode, record.responseJson, record.expiresAt,
+      record.scope, record.keyHash, ownerToken, now,
+    );
+    return Number(res.changes) === 1;
+  }
+
+  public saveIdempotencyIfOwned(record: IdempotencyRecord, ownerToken: string): boolean {
+    return this.inTransaction(() => this.saveIdempotencyIfOwnedLocked(record, ownerToken));
+  }
+
+  public saveIdempotency(record: IdempotencyRecord): void {
     this.db.prepare(`
-      INSERT OR REPLACE INTO idempotency_keys (scope, key_hash, payload_hash, status_code, response_json, created_at, expires_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT OR REPLACE INTO idempotency_keys (scope, key_hash, payload_hash, status_code, response_json, created_at, expires_at, owner_token)
+      VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
     `).run(
       record.scope, record.keyHash, record.payloadHash, record.statusCode,
       record.responseJson, new Date().toISOString(), record.expiresAt,
     );
   }
 
-  public saveIdempotency(record: IdempotencyRecord): void {
-    this.saveIdempotencyLocked(record);
-  }
-
-  public releaseIdempotency(scope: string, keyHash: string): void {
+  public releaseIdempotency(scope: string, keyHash: string, ownerToken?: string): void {
+    if (ownerToken) {
+      this.db.prepare(
+        "DELETE FROM idempotency_keys WHERE scope = ? AND key_hash = ? AND status_code = 0 AND owner_token = ?",
+      ).run(scope, keyHash, ownerToken);
+      return;
+    }
     this.db.prepare(
       "DELETE FROM idempotency_keys WHERE scope = ? AND key_hash = ? AND status_code = 0",
     ).run(scope, keyHash);
@@ -593,13 +617,13 @@ export class SqliteEngine {
     let recovered = 0;
     const toPending = this.db.prepare(`
       UPDATE background_jobs
-      SET status = 'pending', run_after = ?, worker_pid = NULL, worker_id = NULL, lease_until = NULL,
+      SET status = 'pending', run_after = ?, worker_pid = NULL, worker_id = NULL, lease_until = NULL, claim_token = NULL,
           last_error = 'recovered_interrupted_worker', updated_at = ?
       WHERE id = ?
     `);
     const toFailed = this.db.prepare(`
       UPDATE background_jobs
-      SET status = 'failed', worker_pid = NULL, worker_id = NULL, lease_until = NULL,
+      SET status = 'failed', worker_pid = NULL, worker_id = NULL, lease_until = NULL, claim_token = NULL,
           last_error = 'interrupted_max_attempts_exceeded', updated_at = ?
       WHERE id = ?
     `);
@@ -643,12 +667,13 @@ export class SqliteEngine {
       `).all(now, limit) as Array<Record<string, unknown>>;
       const update = this.db.prepare(`
         UPDATE background_jobs
-        SET status = 'running', attempts = attempts + 1, worker_pid = ?, worker_id = ?, lease_until = ?, updated_at = ?
+        SET status = 'running', attempts = attempts + 1, worker_pid = ?, worker_id = ?, lease_until = ?, claim_token = ?, updated_at = ?
         WHERE id = ?
       `);
       return rows.map((row) => {
         const id = String(row.id);
-        update.run(process.pid, this.engineId, leaseUntil, nowIso, id);
+        const claimToken = randomUUID();
+        update.run(process.pid, this.engineId, leaseUntil, claimToken, nowIso, id);
         return {
           id,
           kind: String(row.kind),
@@ -657,6 +682,7 @@ export class SqliteEngine {
           status: "running",
           attempts: Number(row.attempts) + 1,
           maxAttempts: Number(row.max_attempts),
+          claimToken,
           lastError: row.last_error ? String(row.last_error) : undefined,
           runAfter: Number(row.run_after),
           createdAt: String(row.created_at),
@@ -666,36 +692,41 @@ export class SqliteEngine {
     });
   }
 
-  public completeJob(id: string): void {
-    this.db.prepare(`
+  public completeJob(id: string, claimToken?: string): boolean {
+    if (!claimToken) return false;
+    const res = this.db.prepare(`
       UPDATE background_jobs
-      SET status = 'completed', last_error = NULL, worker_pid = NULL, worker_id = NULL, lease_until = NULL, updated_at = ?
-      WHERE id = ?
-    `).run(new Date().toISOString(), id);
+      SET status = 'completed', last_error = NULL, worker_pid = NULL, worker_id = NULL, lease_until = NULL, claim_token = NULL, updated_at = ?
+      WHERE id = ? AND status = 'running' AND claim_token = ?
+    `).run(new Date().toISOString(), id, claimToken);
+    return Number(res.changes) === 1;
   }
 
-  public failJob(id: string, errorMessage: string, retryDelayMs?: number): "requeued" | "failed" {
+  public failJob(id: string, errorMessage: string, retryDelayMs?: number, claimToken?: string): "requeued" | "failed" | "stale" {
+    if (!claimToken) return "stale";
     const now = Date.now();
     const nowIso = new Date(now).toISOString();
-    const row = this.db.prepare("SELECT attempts, max_attempts FROM background_jobs WHERE id = ?").get(id) as
-      | { attempts: number; max_attempts: number }
-      | undefined;
-    if (!row) return "failed";
-    if (row.attempts < row.max_attempts) {
-      const backoff = retryDelayMs ?? Math.min(60_000, 1500 * 2 ** (row.attempts - 1));
+    return this.inTransaction(() => {
+      const row = this.db.prepare(
+        "SELECT attempts, max_attempts FROM background_jobs WHERE id = ? AND status = 'running' AND claim_token = ?",
+      ).get(id, claimToken) as { attempts: number; max_attempts: number } | undefined;
+      if (!row) return "stale";
+      if (row.attempts < row.max_attempts) {
+        const backoff = retryDelayMs ?? Math.min(60_000, 1500 * 2 ** (row.attempts - 1));
+        this.db.prepare(`
+          UPDATE background_jobs
+          SET status = 'pending', last_error = ?, run_after = ?, worker_pid = NULL, worker_id = NULL, lease_until = NULL, claim_token = NULL, updated_at = ?
+          WHERE id = ? AND status = 'running' AND claim_token = ?
+        `).run(errorMessage.slice(0, 300), now + backoff, nowIso, id, claimToken);
+        return "requeued";
+      }
       this.db.prepare(`
         UPDATE background_jobs
-        SET status = 'pending', last_error = ?, run_after = ?, worker_pid = NULL, worker_id = NULL, lease_until = NULL, updated_at = ?
-        WHERE id = ?
-      `).run(errorMessage.slice(0, 300), now + backoff, nowIso, id);
-      return "requeued";
-    }
-    this.db.prepare(`
-      UPDATE background_jobs
-      SET status = 'failed', last_error = ?, worker_pid = NULL, worker_id = NULL, lease_until = NULL, updated_at = ?
-      WHERE id = ?
-    `).run(errorMessage.slice(0, 300), nowIso, id);
-    return "failed";
+        SET status = 'failed', last_error = ?, worker_pid = NULL, worker_id = NULL, lease_until = NULL, claim_token = NULL, updated_at = ?
+        WHERE id = ? AND status = 'running' AND claim_token = ?
+      `).run(errorMessage.slice(0, 300), nowIso, id, claimToken);
+      return "failed";
+    });
   }
 
   public nextPendingRunAfter(): number | undefined {

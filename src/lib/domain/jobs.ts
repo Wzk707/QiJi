@@ -172,19 +172,20 @@ export async function processDueJobs(options?: {
       if (custom) await custom(job);
       else await defaultJobHandler(job);
 
-      if (engine) engine.completeJob(job.id);
-      else {
+      if (engine) {
+        if (engine.completeJob(job.id, job.claimToken)) completed += 1;
+      } else {
         job.status = "completed";
         job.lastError = undefined;
         job.updatedAt = new Date().toISOString();
+        completed += 1;
       }
-      completed += 1;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (engine) {
-        const next = engine.failJob(job.id, message, options?.retryDelayMs);
+        const next = engine.failJob(job.id, message, options?.retryDelayMs, job.claimToken);
         if (next === "requeued") requeued += 1;
-        else failed += 1;
+        else if (next === "failed") failed += 1;
       } else if (job.attempts < job.maxAttempts) {
         const backoff = options?.retryDelayMs ?? Math.min(60_000, 1500 * 2 ** (job.attempts - 1));
         job.status = "pending";
