@@ -289,28 +289,52 @@ export function storageMode(): "file" | "memory" {
   return storage.memoryOnly ? "memory" : "file";
 }
 
-export function updateDatabase<T>(change: (database: Database) => T): Promise<T> {
+export interface UpdateDatabaseOptions<T> {
+  afterWriteLocked?: (engine: SqliteEngine, result: T) => void;
+}
+
+function isStorageIoError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const code = (error as NodeJS.ErrnoException).code;
+  if (typeof code === "string" && /^(?:ERR_SQLITE_|SQLITE_|EACCES|EROFS|ENOSPC|EIO|ENOENT|EPERM|EMFILE)/i.test(code)) {
+    return true;
+  }
+  return /sqlite|database is locked|readonly database|disk i\/o|no space left/i.test(error.message);
+}
+
+export function updateDatabase<T>(
+  change: (database: Database) => T,
+  options?: UpdateDatabaseOptions<T>,
+): Promise<T> {
   return serialize(async () => {
     if (config.mode === "sqlite" && !storage.memoryOnly) {
       const engine = getOrOpenSqlite();
       if (engine) {
         // Ensure initial seeding / legacy JSON import has completed before entering the write transaction.
         if (!engine.hasItems()) await load();
+        let callbackThrew = false;
         try {
           const { result, snapshot } = engine.inTransaction(() => {
             // Read latest committed state AFTER acquiring BEGIN IMMEDIATE lock so concurrent processes never lose updates.
             const database = restoreClaimState(engine.readSnapshot());
-            const outcome = change(database);
+            let outcome: T;
+            try {
+              outcome = change(database);
+            } catch (err) {
+              callbackThrew = true;
+              throw err;
+            }
             trimHistories(database);
             engine.writeSnapshotLocked(database);
+            options?.afterWriteLocked?.(engine, outcome);
             return { result: outcome, snapshot: database };
           });
           storage.snapshot = structuredClone(snapshot);
           await syncSeedEmbeddings(config.seedCacheFile, snapshot.items);
           return result;
         } catch (error) {
-          // Re-throw business errors (e.g. ApiError) without falling back to memory; only degrade on SQLite I/O faults.
-          if (error instanceof Error && "status" in error) throw error;
+          // Business or ordinary callback errors MUST roll back and propagate verbatim — never degrade to memory or re-run!
+          if (callbackThrew || !isStorageIoError(error)) throw error;
           switchToMemory("SQLite");
         }
       }

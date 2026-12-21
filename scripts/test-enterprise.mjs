@@ -129,7 +129,7 @@ async function main() {
     const diag = await diagRes.json();
     assert.equal(diag.storage.engine, "sqlite");
     assert.equal(diag.storage.journalMode, "wal");
-    assert.equal(diag.storage.schemaVersion, 1);
+    assert.equal(diag.storage.schemaVersion, 2);
     assert.equal(diag.tables.items, 18);
 
     // 3. Idempotency-Key: invalid format + CONCURRENT race (Promise.all) + sequential replay + 409 conflict
@@ -199,6 +199,20 @@ async function main() {
     });
     assert.equal(conflict.status, 409);
     assert.equal((await conflict.json()).error.code, "idempotency_conflict");
+
+    // 3c. Modifying private fields (contactInfo / secretHint) with the same Idempotency-Key MUST also return 409!
+    const privateContactConflict = await fetch(`${baseUrl}/api/items`, {
+      method: "POST",
+      headers: { cookie, "x-demo-role": "finder", "content-type": "application/json", "idempotency-key": concurrentKey },
+      body: JSON.stringify({ ...itemPayload, contactInfo: "13899990000" }),
+    });
+    assert.equal(privateContactConflict.status, 409, "修改联系方式后复用同一幂等键必须返回 409");
+    const privateHintConflict = await fetch(`${baseUrl}/api/items`, {
+      method: "POST",
+      headers: { cookie, "x-demo-role": "finder", "content-type": "application/json", "idempotency-key": concurrentKey },
+      body: JSON.stringify({ ...itemPayload, secretHint: "篡改后的不同隐藏线索" }),
+    });
+    assert.equal(privateHintConflict.status, 409, "修改隐藏线索后复用同一幂等键必须返回 409");
 
     // 4. Anti-bypass check + Full AI Verification Failure -> Manual Review -> Approve -> Repeated Handoff -> Immutable point_ledger
     const bypassManual = await fetch(`${baseUrl}/api/claims`, {
@@ -552,7 +566,128 @@ async function main() {
       mpDb.close();
     }
 
-    console.log("企业级架构验收自测全部通过（含并发幂等 / 回滚开关优先级 / 深字段迁移校验 / WAL 热备防丢 / 后台 Worker 自动消费 / 多进程事务并发保护）。");
+    // 11. Multi-Process Concurrent Idempotency: 2 independent Next.js servers sharing sqliteFile receive same Idempotency-Key simultaneously!
+    const peerPort = await freePort();
+    const peerLogs = [];
+    const peerChild = spawn(process.execPath, [nextCli, "start", "-H", "127.0.0.1", "-p", String(peerPort)], {
+      env: {
+        ...process.env,
+        NODE_ENV: "production",
+        CAMPUS_STORAGE_ENGINE: "sqlite",
+        CAMPUS_SQLITE_FILE: sqliteFile,
+        CAMPUS_DATA_FILE: "",
+        ZHIPU_API_KEY: "",
+        DASHSCOPE_API_KEY: "",
+        CAMPUS_RESET_TOKEN: "",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    peerChild.stdout.on("data", (chunk) => peerLogs.push(String(chunk)));
+    peerChild.stderr.on("data", (chunk) => peerLogs.push(String(chunk)));
+    try {
+      const peerUrl = `http://127.0.0.1:${peerPort}`;
+      await waitReady(peerUrl, peerChild, peerLogs);
+      const beforeCrossProc = (await (await fetch(`${baseUrl}/api/health`)).json()).itemsCount;
+      const crossKey = "idem-cross-process-0001";
+      const crossPayload = {
+        type: "found",
+        title: "跨进程幂等测试银色U盘",
+        description: "用于验证两个独立服务进程同时收到同一幂等键时仅执行一次。",
+        category: "电子数码",
+        location: "教学楼",
+        campusPlaceId: "hongwen",
+        contactInfo: "13700001111",
+      };
+      const [cp1, cp2] = await Promise.all([
+        fetch(`${baseUrl}/api/items`, {
+          method: "POST",
+          headers: { cookie, "x-demo-role": "finder", "content-type": "application/json", "idempotency-key": crossKey },
+          body: JSON.stringify(crossPayload),
+        }),
+        fetch(`${peerUrl}/api/items`, {
+          method: "POST",
+          headers: { cookie, "x-demo-role": "finder", "content-type": "application/json", "idempotency-key": crossKey },
+          body: JSON.stringify(crossPayload),
+        }),
+      ]);
+      assert.equal(cp1.status, 201);
+      assert.equal(cp2.status, 201);
+      const body1 = await cp1.json();
+      const body2 = await cp2.json();
+      assert.equal(body1.item.id, body2.item.id, "跨进程并发幂等必须返回同一物品 ID");
+      const crossReplays = [cp1.headers.get("x-idempotent-replay"), cp2.headers.get("x-idempotent-replay")];
+      assert.equal(crossReplays.filter((v) => v === "true").length, 1, "跨进程并发幂等必须有且仅有 1 次重放");
+      const afterCrossProc = (await (await fetch(`${baseUrl}/api/health`)).json()).itemsCount;
+      assert.equal(afterCrossProc, beforeCrossProc + 1, "跨进程并发提交同一幂等键只能新增 1 条帖子");
+    } finally {
+      peerChild.kill();
+      await new Promise((r) => setTimeout(r, 250));
+    }
+
+    // 12. Ordinary callback exception in updateDatabase MUST NOT degrade to memory or execute callback twice!
+    const errTestSqlite = join(tempDir, "err-test.sqlite");
+    const errTestScript = join(tempDir, "err-test.ts");
+    writeFileSync(errTestScript, `
+      import assert from "node:assert/strict";
+      import { storageEngineInfo, storageMode, updateDatabase } from "${storeImportPath}";
+      async function run() {
+        let calls = 0;
+        let caught: unknown;
+        try {
+          await updateDatabase(() => {
+            calls += 1;
+            throw new Error("ordinary_business_exception");
+          });
+        } catch (err) {
+          caught = err;
+        }
+        assert.ok(caught instanceof Error && caught.message === "ordinary_business_exception", "应原样抛出业务异常");
+        assert.equal(calls, 1, "回调异常后绝不可重试执行第二次");
+        assert.equal(storageMode(), "file", "普通业务异常绝不可触发内存降级");
+        assert.equal(storageEngineInfo().engine, "sqlite", "存储引擎必须保持 sqlite");
+      }
+      run().catch((err) => { console.error(err); process.exit(1); });
+    `, "utf8");
+    runCommand(process.execPath, [tsxCli, errTestScript], {
+      CAMPUS_STORAGE_ENGINE: "sqlite",
+      CAMPUS_SQLITE_FILE: errTestSqlite,
+      CAMPUS_DATA_FILE: "",
+    });
+
+    // 13. Interrupted running background job MUST recover on close/reopen and dead-letter once attempts exhausted!
+    const engineImportPath = join(process.cwd(), "src", "lib", "db", "sqlite-engine.ts").replace(/\\/g, "/");
+    const jobRecSqlite = join(tempDir, "job-recovery.sqlite");
+    const jobRecScript = join(tempDir, "job-recovery.ts");
+    writeFileSync(jobRecScript, `
+      import assert from "node:assert/strict";
+      import { SqliteEngine } from "${engineImportPath}";
+      const e1 = new SqliteEngine(${JSON.stringify(jobRecSqlite)});
+      assert.equal(e1.enqueueJob({ id: "job-crash-1", kind: "embedding.backfill", payload: { itemId: "x" }, maxAttempts: 2, delayMs: -100 }), true);
+      const claimed1 = e1.claimDueJobs(5);
+      assert.equal(claimed1.length, 1);
+      assert.equal(claimed1[0].attempts, 1);
+      // Close without completing -> simulates crash while running!
+      e1.close();
+
+      const e2 = new SqliteEngine(${JSON.stringify(jobRecSqlite)});
+      const claimed2 = e2.claimDueJobs(5);
+      assert.equal(claimed2.length, 1, "重启/重开后中断的 running 任务必须立即恢复并可再次领取");
+      assert.equal(claimed2[0].id, "job-crash-1");
+      assert.equal(claimed2[0].attempts, 2);
+      // Crash a second time (attempts === maxAttempts === 2) -> next reopen must mark failed (dead-letter)!
+      e2.close();
+
+      const e3 = new SqliteEngine(${JSON.stringify(jobRecSqlite)});
+      const claimed3 = e3.claimDueJobs(5);
+      assert.equal(claimed3.length, 0);
+      const summary = e3.jobSummary();
+      assert.equal(summary.failed, 1, "超过最大重试次数的中断任务必须转入死信 failed");
+      assert.equal(summary.running, 0);
+      e3.close();
+    `, "utf8");
+    runCommand(process.execPath, [tsxCli, jobRecScript]);
+
+    console.log("企业级架构验收自测全部通过（含跨进程并发幂等 / 私有字段幂等防篡改 / 回调异常不降级 / 中断任务重启恢复 / 回滚开关 / 深字段迁移 / WAL 热备 / 多进程事务）。");
   } finally {
     child.kill();
     await new Promise((r) => setTimeout(r, 300));

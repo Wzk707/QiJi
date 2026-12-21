@@ -4,7 +4,7 @@ import { findItem } from "@/app/api/_items";
 import { gradeClaim, makeClaimQuestions } from "@/lib/ai/claim-verification";
 import { MAX_CLAIM_FAILURES, type ClaimInput, type ClaimProgress, type FinderAction, type MyCampus } from "@/types/claim";
 import type { StoredItem } from "@/types/api";
-import { getActorPointsFromLedger, readDatabase, updateDatabase, type Database, type StoredClaim } from "./store";
+import { getActorPointsFromLedger, readDatabase, updateDatabase, type Database, type StoredClaim, type UpdateDatabaseOptions } from "./store";
 import { privateVerification } from "./verification";
 
 function sessionOf(actorId: string) {
@@ -123,7 +123,12 @@ export async function readClaim(itemId: string, applicantId: string) {
   return progress(findItem(database.items, itemId), ownedClaim(database, itemId, applicantId));
 }
 
-export async function applyClaim(input: ClaimInput, applicantId: string, session: string) {
+export async function applyClaim(
+  input: ClaimInput,
+  applicantId: string,
+  session: string,
+  txOptions?: UpdateDatabaseOptions<ClaimProgress>,
+) {
   const snapshot = await readDatabase();
   const record = findItem(snapshot.items, input.itemId);
   const previous = ownedClaim(snapshot, input.itemId, applicantId);
@@ -204,10 +209,15 @@ export async function applyClaim(input: ClaimInput, applicantId: string, session
       }
     }
     return progress(recordNow, claim);
-  });
+  }, txOptions);
 }
 
-export async function finderUpdate(claimId: string, operation: FinderAction, finderId: string) {
+export async function finderUpdate(
+  claimId: string,
+  operation: FinderAction,
+  finderId: string,
+  txOptions?: UpdateDatabaseOptions<{ item: StoredItem["item"] }>,
+) {
   return updateDatabase(database => {
     const claim = database.claims.find(candidate =>
       candidate.id === claimId && (candidate.finderId === finderId || candidate.finderId === "demo:finder"));
@@ -236,7 +246,7 @@ export async function finderUpdate(claimId: string, operation: FinderAction, fin
       }
     }
     return { item: record.item };
-  });
+  }, txOptions);
 }
 
 export async function myCampus(id: string, role: string): Promise<MyCampus> {

@@ -19,8 +19,10 @@ export function PATCH(request: Request, { params }: { params: Promise<{ id: stri
       request,
       `claims:patch:${viewer.id}:${claimId}`,
       { claimId, action },
-      async () => {
-        const updated = await finderUpdate(claimId, action, viewer.id);
+      async (idempotency) => {
+        const updated = await finderUpdate(claimId, action, viewer.id, {
+          afterWriteLocked: (engine, committed) => idempotency.commitInTx(engine, 200, committed),
+        });
         recordAudit({
           requestId,
           actorId: viewer.id,

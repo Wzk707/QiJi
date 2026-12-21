@@ -1,14 +1,21 @@
 import { createHash } from "node:crypto";
 import { activeSqliteEngine } from "@/lib/db/store";
-import type { IdempotencyRecord } from "@/lib/db/sqlite-engine";
+import type { IdempotencyRecord, SqliteEngine } from "@/lib/db/sqlite-engine";
 import { ApiError } from "@/app/api/_http";
 
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
+const IN_PROGRESS_LEASE_MS = 30_000;
+const WAIT_TIMEOUT_MS = 8_000;
+const WAIT_POLL_MS = 35;
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/;
 
 interface InFlightEntry {
   payloadHash: string;
   promise: Promise<{ status: number; body: unknown }>;
+}
+
+export interface IdempotencyContext<T> {
+  commitInTx: (engine: SqliteEngine, status: number, body: T) => void;
 }
 
 const g = globalThis as typeof globalThis & {
@@ -35,9 +42,7 @@ function sha256(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
-function lookup(scope: string, keyHash: string): IdempotencyRecord | undefined {
-  const engine = activeSqliteEngine();
-  if (engine) return engine.lookupIdempotency(scope, keyHash);
+function lookupMemory(scope: string, keyHash: string): IdempotencyRecord | undefined {
   const now = Date.now();
   const composite = `${scope}:${keyHash}`;
   const entry = memoryStore.get(composite);
@@ -49,12 +54,7 @@ function lookup(scope: string, keyHash: string): IdempotencyRecord | undefined {
   return entry;
 }
 
-function save(record: IdempotencyRecord): void {
-  const engine = activeSqliteEngine();
-  if (engine) {
-    engine.saveIdempotency(record);
-    return;
-  }
+function saveMemory(record: IdempotencyRecord): void {
   if (memoryStore.size >= 500) {
     const oldestKey = memoryStore.keys().next().value;
     if (oldestKey) memoryStore.delete(oldestKey);
@@ -62,15 +62,43 @@ function save(record: IdempotencyRecord): void {
   memoryStore.set(`${record.scope}:${record.keyHash}`, record);
 }
 
+async function waitForCrossProcessCompletion<T>(
+  engine: SqliteEngine,
+  scope: string,
+  keyHash: string,
+  payloadHash: string,
+): Promise<{ status: number; body: T; replayed: boolean } | undefined> {
+  const deadline = Date.now() + WAIT_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS));
+    const current = engine.lookupIdempotency(scope, keyHash);
+    if (!current) {
+      // Original process failed and released its reservation; caller can try to acquire now.
+      return undefined;
+    }
+    if (current.payloadHash !== payloadHash) {
+      throw new ApiError(409, "idempotency_conflict", "同一幂等键不能用于不同的请求参数。");
+    }
+    if (current.statusCode > 0) {
+      return {
+        status: current.statusCode,
+        body: JSON.parse(current.responseJson) as T,
+        replayed: true,
+      };
+    }
+  }
+  throw new ApiError(409, "idempotency_in_progress", "相同幂等请求正在处理中，请稍后重试。");
+}
+
 export async function withIdempotency<T>(
   request: Request,
   scope: string,
   payload: unknown,
-  execute: () => Promise<{ status: number; body: T }>,
+  execute: (ctx: IdempotencyContext<T>) => Promise<{ status: number; body: T }>,
 ): Promise<{ status: number; body: T; replayed: boolean }> {
   const rawKey = request.headers.get("idempotency-key")?.trim();
   if (!rawKey) {
-    const result = await execute();
+    const result = await execute({ commitInTx: () => undefined });
     return { ...result, replayed: false };
   }
   if (!KEY_PATTERN.test(rawKey)) {
@@ -81,20 +109,7 @@ export async function withIdempotency<T>(
   const payloadHash = sha256(JSON.stringify(canonicalize(payload)));
   const composite = `${scope}:${keyHash}`;
 
-  // 1. Check persisted/cached completed idempotency record first.
-  const existing = lookup(scope, keyHash);
-  if (existing) {
-    if (existing.payloadHash !== payloadHash) {
-      throw new ApiError(409, "idempotency_conflict", "同一幂等键不能用于不同的请求参数。");
-    }
-    return {
-      status: existing.statusCode,
-      body: JSON.parse(existing.responseJson) as T,
-      replayed: true,
-    };
-  }
-
-  // 2. Single-flight lock: coalesce concurrent requests carrying the same idempotency key.
+  // Fast path: in-process single-flight coalescing.
   const running = inFlightStore.get(composite);
   if (running) {
     if (running.payloadHash !== payloadHash) {
@@ -108,11 +123,100 @@ export async function withIdempotency<T>(
     };
   }
 
-  // 3. Register in-flight promise synchronously BEFORE awaiting execute() to close the concurrency window.
+  const engine = activeSqliteEngine();
+  if (engine) {
+    // Cross-process atomic reservation in SQLite (BEGIN IMMEDIATE).
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const reserved = engine.reserveIdempotency(scope, keyHash, payloadHash, IN_PROGRESS_LEASE_MS);
+      if (reserved.state === "conflict") {
+        throw new ApiError(409, "idempotency_conflict", "同一幂等键不能用于不同的请求参数。");
+      }
+      if (reserved.state === "completed") {
+        return {
+          status: reserved.record.statusCode,
+          body: JSON.parse(reserved.record.responseJson) as T,
+          replayed: true,
+        };
+      }
+      if (reserved.state === "in_progress") {
+        const awaited = await waitForCrossProcessCompletion<T>(engine, scope, keyHash, payloadHash);
+        if (awaited) return awaited;
+        continue;
+      }
+
+      // Acquired DB reservation! Register in-process single-flight promise synchronously.
+      let committedInTx = false;
+      const ctx: IdempotencyContext<T> = {
+        commitInTx(txEngine, status, body) {
+          if (status >= 500) return;
+          txEngine.saveIdempotencyLocked({
+            scope,
+            keyHash,
+            payloadHash,
+            statusCode: status,
+            responseJson: JSON.stringify(body),
+            expiresAt: Date.now() + IDEMPOTENCY_TTL_MS,
+          });
+          committedInTx = true;
+        },
+      };
+
+      const workPromise = (async () => {
+        try {
+          const result = await execute(ctx);
+          if (!committedInTx && result.status < 500) {
+            engine.saveIdempotency({
+              scope,
+              keyHash,
+              payloadHash,
+              statusCode: result.status,
+              responseJson: JSON.stringify(result.body),
+              expiresAt: Date.now() + IDEMPOTENCY_TTL_MS,
+            });
+          } else if (result.status >= 500 && !committedInTx) {
+            engine.releaseIdempotency(scope, keyHash);
+          }
+          return result;
+        } catch (error) {
+          if (!committedInTx) {
+            try {
+              engine.releaseIdempotency(scope, keyHash);
+            } catch {
+              // Ignore secondary release error.
+            }
+          }
+          throw error;
+        }
+      })();
+
+      inFlightStore.set(composite, { payloadHash, promise: workPromise });
+      try {
+        const result = await workPromise;
+        return { ...result, replayed: false };
+      } finally {
+        inFlightStore.delete(composite);
+      }
+    }
+    throw new ApiError(409, "idempotency_in_progress", "相同幂等请求正在处理中，请稍后重试。");
+  }
+
+  // Fallback for JSON / memory storage mode.
+  const existing = lookupMemory(scope, keyHash);
+  if (existing) {
+    if (existing.payloadHash !== payloadHash) {
+      throw new ApiError(409, "idempotency_conflict", "同一幂等键不能用于不同的请求参数。");
+    }
+    return {
+      status: existing.statusCode,
+      body: JSON.parse(existing.responseJson) as T,
+      replayed: true,
+    };
+  }
+
   const workPromise = (async () => {
-    const result = await execute();
+    const result = await execute({ commitInTx: () => undefined });
     if (result.status < 500) {
-      save({
+      saveMemory({
         scope,
         keyHash,
         payloadHash,

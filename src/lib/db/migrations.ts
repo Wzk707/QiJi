@@ -164,4 +164,14 @@ export const SQLITE_MIGRATIONS: readonly SqlMigration[] = [
       CREATE INDEX IF NOT EXISTS idx_audit_logs_resource ON audit_logs(resource_type, resource_id);
     `,
   },
+  {
+    version: 2,
+    name: "002_job_worker_lease",
+    sql: `
+      ALTER TABLE background_jobs ADD COLUMN worker_pid INTEGER;
+      ALTER TABLE background_jobs ADD COLUMN worker_id TEXT;
+      ALTER TABLE background_jobs ADD COLUMN lease_until INTEGER;
+      CREATE INDEX IF NOT EXISTS idx_jobs_running_lease ON background_jobs(status, lease_until);
+    `,
+  },
 ];

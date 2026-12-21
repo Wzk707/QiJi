@@ -49,8 +49,10 @@ export function POST(request: Request) {
       request,
       `claims:post:${viewer.id}`,
       input,
-      async () => {
-        const progress = await applyClaim(input, viewer.id, viewer.session);
+      async (idempotency) => {
+        const progress = await applyClaim(input, viewer.id, viewer.session, {
+          afterWriteLocked: (engine, committed) => idempotency.commitInTx(engine, 200, committed),
+        });
         recordAudit({
           requestId,
           actorId: viewer.id,

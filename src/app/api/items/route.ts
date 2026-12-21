@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { notifyAgentTasks } from "@/lib/ai/agent-tasks";
 import { recordFoundMatches } from "@/lib/ai/discovery";
 import { embed, itemEmbeddingText } from "@/lib/ai/embedding";
@@ -79,6 +79,7 @@ export function POST(request: Request): Promise<Response> {
       if (details.length === 0 || details.length > 3) invalid("请填写至多三项有效隐藏线索。");
     }
 
+    const digest = (value?: string) => (value ? createHash("sha256").update(value).digest("hex") : null);
     const idempotencyPayload = {
       session: viewer.session,
       type,
@@ -90,15 +91,19 @@ export function POST(request: Request): Promise<Response> {
       category,
       color,
       tags,
-      hasImage: Boolean(imageUrl),
+      imageDigest: digest(imageUrl),
       occurredAt: date ?? null,
+      contactDigest: digest(contactInfo),
+      secretHintDigest: digest(secretHint),
+      privatePlaceDigest: digest(privatePlace),
+      privateTimeDigest: digest(privateTime),
     };
 
     const result = await withIdempotency<ItemResponse>(
       request,
       `items:create:${viewer.session}`,
       idempotencyPayload,
-      async () => {
+      async (idempotency) => {
         const now = new Date().toISOString();
         const item: Item = {
           id: randomUUID(), type, title, description, location, campusPlaceId: place?.id, locationDetail,
@@ -135,6 +140,8 @@ export function POST(request: Request): Promise<Response> {
           }
           notifyAgentTasks(agentTasks, record);
           items.push(record);
+        }, {
+          afterWriteLocked: (engine) => idempotency.commitInTx(engine, 201, { item }),
         });
         // If DashScope is configured but embedding failed transiently, enqueue durable async backfill job.
         if (!embedding && process.env.DASHSCOPE_API_KEY?.trim()) {
