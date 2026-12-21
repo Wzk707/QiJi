@@ -3,17 +3,14 @@ import { recentAuditLogs } from "@/lib/domain/audit";
 import { getJobQueueSummary } from "@/lib/domain/jobs";
 import { snapshotTelemetry } from "@/lib/domain/telemetry";
 import type { AdminDiagnostics } from "@/types/api";
-import { ApiError, json, respond } from "../../_http";
-import { actor, hasAdminCredential } from "../../_session";
+import { json, respond } from "../../_http";
+import { actor } from "../../_session";
 
 export const runtime = "nodejs";
 
 export function GET(request: Request): Promise<Response> {
   return respond(async () => {
     await actor(request, "admin");
-    if (!hasAdminCredential(request)) {
-      throw new ApiError(403, "admin_required", "仅已授权管理员可查看运行诊断信息。");
-    }
     const database = await readDatabase();
     const engine = activeSqliteEngine();
     const tables: Record<string, number> = engine
