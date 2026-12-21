@@ -59,14 +59,17 @@ export function ItemCard({ item }: { item: PublicItem }) {
         </div>
 
         <footer className="flex items-center justify-between gap-2 border-t border-campus-line/70 pt-2 text-xs text-campus-muted">
-          <span className="min-w-0 truncate">
-            {formatItemLocation(item)} · <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
-          </span>
-          {item.type === "found" && item.canVerify && !closed && (
-            <span className="shrink-0 rounded-full bg-campus-ai-soft px-2 py-0.5 text-[11px] font-semibold text-campus-ai">
-              ✦ 核验
-            </span>
-          )}
+          <span className="min-w-0 truncate">{formatItemLocation(item)}</span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <time dateTime={item.occurredAt} className="whitespace-nowrap text-[11px] tabular-nums">
+              {formatCampusDate(item.occurredAt)}
+            </time>
+            {item.type === "found" && item.canVerify && !closed && (
+              <span className="rounded-full bg-campus-ai-soft px-2 py-0.5 text-[11px] font-semibold text-campus-ai">
+                ✦ 核验
+              </span>
+            )}
+          </div>
         </footer>
       </div>
     </article>
@@ -94,8 +97,12 @@ export function ItemRow({ item }: { item: PublicItem }) {
             </span>
           )}
         </div>
-        <p className="truncate text-xs text-campus-muted">
-          {formatItemLocation(item)} · {item.category} · <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
+        <p className="flex items-center gap-1.5 text-xs text-campus-muted">
+          <span className="min-w-0 truncate">{formatItemLocation(item)} · {item.category}</span>
+          <span aria-hidden="true" className="shrink-0">·</span>
+          <time dateTime={item.occurredAt} className="shrink-0 whitespace-nowrap tabular-nums">
+            {formatCampusDate(item.occurredAt)}
+          </time>
         </p>
       </div>
       <div className="shrink-0">
