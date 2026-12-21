@@ -24,6 +24,18 @@ function currentClaimStep(phase?: ClaimProgress["phase"], manualOpen?: boolean):
   return 0;
 }
 
+const demoOwnerMemories: Record<string, { place: string; time: string; detail: string }> = {
+  "demo-found-umbrella": { place: "靠近西侧书架第3排", time: "昨晚闭馆前约9点半", detail: "伞内有红色五角星贴纸" },
+  "demo-found-earbuds": { place: "二楼靠窗第三张餐桌", time: "午饭高峰后1点左右", detail: "充电盒底部有蓝色圆点" },
+  "demo-found-card": { place: "204教室门口饮水机旁", time: "上午第二节下课后", detail: "卡套夹层里有猫咪贴纸" },
+  "demo-found-bottle": { place: "主席台西侧看台台阶", time: "傍晚体测结束后", detail: "杯套里面缝了白色小花" },
+  "demo-found-notebook": { place: "三楼东区第6排插座旁", time: "下午4点半自习换座时", detail: "封底内侧印着一只小鲸鱼" },
+  "demo-found-cap": { place: "篮球场南侧第三排长凳", time: "傍晚打完球后6点左右", detail: "帽檐内侧有黄色月亮刺绣" },
+  "demo-found-keys": { place: "菜鸟驿站3号货架下方", time: "中午取完快递12点半", detail: "钥匙圈上挂着紫色小恐龙" },
+  "demo-found-drive": { place: "302机房前排第2台主机旁", time: "实验课下课前", detail: "金属壳内侧有白色字母K" },
+  "demo-found-glasses": { place: "服务台西侧宣传栏下长椅", time: "上午10点办事大厅外", detail: "左侧镜腿内侧有橙色横线" },
+};
+
 export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (status: ItemStatus) => void }) {
   const router = useRouter();
   const switchRole = useSwitchDemoRole();
@@ -33,6 +45,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
   const [text, setText] = useState("");
   const [customChoiceKey, setCustomChoiceKey] = useState("");
   const [manualOpen, setManualOpen] = useState(false);
+  const [showDemoMemory, setShowDemoMemory] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const [refresh, setRefresh] = useState(0);
   const sending = useRef(false);
@@ -171,10 +184,41 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
       )}
 
       {progress && !unlocked && current !== "unavailable" && (
-        <p className="flex items-center gap-1.5 rounded-xl bg-campus-bg/85 px-3 py-2 text-xs text-campus-muted">
-          <span aria-hidden="true">🔒</span>
-          <span>拾主私密联系方式已隐藏，仅在你通过核验或人工复核后自动解锁。</span>
-        </p>
+        <div className="space-y-2">
+          <p className="flex items-center gap-1.5 rounded-xl bg-campus-bg/85 px-3 py-2 text-xs text-campus-muted">
+            <span aria-hidden="true">🔒</span>
+            <span>拾主私密联系方式已隐藏，仅在你通过核验或人工复核后自动解锁。</span>
+          </p>
+          {item.isDemo && demoOwnerMemories[item.id] && (
+            <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-950">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold">
+                  演示体验提示：本条为模拟物品，真实用户并不知道其设定细节
+                </span>
+                <button
+                  type="button"
+                  className="font-bold text-campus-brand hover:underline"
+                  aria-expanded={showDemoMemory}
+                  onClick={() => setShowDemoMemory((open) => !open)}
+                >
+                  {showDemoMemory ? "收起模拟失主记忆 ▴" : "代入模拟失主（查看记忆卡片）▾"}
+                </button>
+              </div>
+              {showDemoMemory && (
+                <div className="mt-2 space-y-1 border-t border-amber-200/70 pt-2 leading-relaxed">
+                  <p>
+                    假设你是这件物品的失主：你印象中大概是 <strong>{demoOwnerMemories[item.id].time}</strong>，
+                    落在 <strong>{demoOwnerMemories[item.id].place}</strong>，物品上有一处专属细节：
+                    <strong>{demoOwnerMemories[item.id].detail}</strong>。
+                  </p>
+                  <p className="text-[11px] text-amber-900/80">
+                    说明：真实拾主发布的物品绝不显示此卡片；此处仅便于答辩评委与体验者分别测试「答对通过」与「答错拦截」。
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       )}
 
       {!progress && !error && <p role="status" className="text-sm text-campus-muted">正在读取认领进度…</p>}
