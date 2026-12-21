@@ -249,6 +249,26 @@ try {
   assert.equal(reviewed.contactInfo, fixture.contactInfo);
   assert.equal((await api("/api/me", { headers: finder })).points, 10);
 
+  const { item: reorderedItem } = await api("/api/items", { method: "POST", status: 201, body: {
+    ...fixture, title: "换序核验测试笔袋",
+  } });
+  // Repeating the same single feature detail across all 3 prompts must only count once (score = 1, not approved).
+  let dupStep = await step(reorderedItem.id, "start");
+  dupStep = await reply(reorderedItem.id, dupStep.question, "鹅黄色划痕");
+  dupStep = await reply(reorderedItem.id, dupStep.question, "鹅黄色划痕");
+  dupStep = await reply(reorderedItem.id, dupStep.question, "鹅黄色划痕");
+  assert.equal(dupStep.score, 1);
+  assert.equal(dupStep.phase, "ready");
+  assert.equal(Object.hasOwn(dupStep, "contactInfo"), false);
+  // Answering all 3 distinct hidden features in a cyclic-shifted order must pass with 3/3.
+  let shiftStep = await step(reorderedItem.id, "start");
+  shiftStep = await reply(reorderedItem.id, shiftStep.question, "紫色恐龙挂件");
+  shiftStep = await reply(reorderedItem.id, shiftStep.question, "鹅黄色划痕");
+  shiftStep = await reply(reorderedItem.id, shiftStep.question, "青色月亮");
+  assert.equal(shiftStep.score, 3);
+  assert.equal(shiftStep.phase, "approved");
+  assert.equal(shiftStep.contactInfo, fixture.contactInfo);
+
   const { item: needsContext } = await api("/api/items", { method: "POST", status: 201, body: {
     ...fixture, title: "场景题笔袋", secretHint: undefined, privatePlace: "三楼靠窗第4个座位", privateTime: "周三晚自习结束前",
   } });
@@ -602,6 +622,34 @@ try {
   assert.deepEqual(sorted.matches.map(({ item, score }) => [item.id, score]), [[sortTotal, 68], [sortVector, 58]]);
   assert.ok(sorted.matches[0].vector < sorted.matches[1].vector);
   assert.ok(!sorted.matches.some(({ item }) => item.id === sortNoise), "low-similarity unrelated item must not appear");
+
+  // Verify dual-modality calibration anchors documented in AGENTS.md.
+  const { calibratedScore } = loadTs("../src/lib/ai/embedding.ts", import.meta.url);
+  assert.equal(calibratedScore(0.05, "cross"), 35);
+  assert.equal(calibratedScore(0.20, "cross"), 80);
+  assert.equal(calibratedScore(0.26, "cross"), 98);
+  assert.equal(calibratedScore(0.50, "same"), 15);
+  assert.equal(calibratedScore(0.70, "same"), 57);
+  assert.equal(calibratedScore(0.90, "same"), 98);
+
+  // Verify seeded demo campus-card manual review can complete dual-role handoff in one browser session
+  // without leaking to other sessions or double-counting finder points.
+  const pointsBeforeDemo = (await api("/api/me", { headers: finder })).points;
+  const demoReview = (await api("/api/me", { headers: finder })).reviews.find(entry => entry.id === "demo-claim-card-review");
+  assert.ok(demoReview && demoReview.item.id === "demo-found-card");
+  assert.equal((await review(demoReview.id, "approve")).item.status, "claimed");
+  assert.equal((await review(demoReview.id, "handed")).item.status, "claimed");
+  const loserDemoMe = await api("/api/me");
+  assert.ok(loserDemoMe.myClaims.some(entry => entry.item.id === "demo-found-card" && entry.phase === "approved"));
+  const demoOutsider = await api("/api/claims?itemId=demo-found-card", { headers: { Cookie: otherCookie } });
+  assert.equal(demoOutsider.phase, "unavailable");
+  assert.equal(Object.hasOwn(demoOutsider, "contactInfo"), false);
+  const demoResolved = await step("demo-found-card", "received");
+  assert.equal(demoResolved.phase, "resolved");
+  assert.equal(demoResolved.itemStatus, "resolved");
+  assert.equal((await api("/api/me", { headers: finder })).points, pointsBeforeDemo + 10);
+  await review(demoReview.id, "handed");
+  assert.equal((await api("/api/me", { headers: finder })).points, pointsBeforeDemo + 10);
 
   // An upgraded DB can already exceed both limits. Subsequent appends evict the oldest entries.
   const history = JSON.parse(await readFile(dataFile, "utf8"));

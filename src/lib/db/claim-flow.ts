@@ -7,8 +7,18 @@ import type { StoredItem } from "@/types/api";
 import { readDatabase, updateDatabase, type Database, type StoredClaim } from "./store";
 import { privateVerification } from "./verification";
 
+function sessionOf(actorId: string) {
+  return actorId.replace(/:(?:loser|finder|admin)$/u, "");
+}
+
 function ownedClaim(database: Database, itemId: string, applicantId: string) {
-  return database.claims.find(claim => claim.itemId === itemId && claim.applicantId === applicantId);
+  const exact = database.claims.find(claim => claim.itemId === itemId && claim.applicantId === applicantId);
+  if (exact) return exact;
+  const sessionFinder = `${sessionOf(applicantId)}:finder`;
+  return database.claims.find(claim =>
+    claim.itemId === itemId
+    && claim.applicantId === "demo:loser"
+    && (claim.finderId === "demo:finder" || claim.finderId === sessionFinder));
 }
 
 function notice(database: Database, record: StoredItem, recipient: string, text: string) {
@@ -174,9 +184,13 @@ export async function applyClaim(input: ClaimInput, applicantId: string, session
       }
       if (input.action === "note") {
         if (claim.note) throw new ApiError(409, "note_exists", "已经留过一条交接留言。");
+        if (claim.applicantId === "demo:loser") claim.applicantId = applicantId;
+        if (claim.finderId === "demo:finder") claim.finderId = `${session}:finder`;
         claim.note = input.note;
         if (claim.finderId) notice(database, recordNow, claim.finderId, "失主留下了一条交接留言。");
       } else {
+        if (claim.applicantId === "demo:loser") claim.applicantId = applicantId;
+        if (claim.finderId === "demo:finder") claim.finderId = `${session}:finder`;
         claim.claimantConfirmed = true;
         resolveHandoff(database, recordNow, claim);
       }
@@ -190,6 +204,13 @@ export async function finderUpdate(claimId: string, operation: FinderAction, fin
     const claim = database.claims.find(candidate =>
       candidate.id === claimId && (candidate.finderId === finderId || candidate.finderId === "demo:finder"));
     if (!claim) throw new ApiError(404, "claim_not_found", "找不到这条认领申请。");
+    // Bind the shared demo review claim to the acting browser session so switching to loser completes handoff.
+    if (claim.finderId === "demo:finder") {
+      claim.finderId = finderId;
+      if (claim.applicantId === "demo:loser") {
+        claim.applicantId = `${sessionOf(finderId)}:loser`;
+      }
+    }
     const record = findItem(database.items, claim.itemId);
     if (operation === "handed") {
       if (claim.status !== "approved") throw new ApiError(409, "claim_pending", "请先通过认领复核。");
@@ -228,7 +249,11 @@ export async function myCampus(id: string, role: string): Promise<MyCampus> {
     const item = items.get(claim.itemId);
     if (!item) continue;
     const activeManualOrDecided = !(claim.status === "pending" && (claim.method !== "manual" || !claim.evidence));
-    if (claim.applicantId === id && activeManualOrDecided) {
+    const sessionFinder = `${sessionOf(id)}:finder`;
+    const belongsToApplicant = claim.applicantId === id
+      || (role === "loser" && claim.applicantId === "demo:loser"
+        && (claim.finderId === "demo:finder" || claim.finderId === sessionFinder));
+    if (belongsToApplicant && activeManualOrDecided) {
       myClaims.push({
         id: claim.id, item, phase: claim.resolvedAt ? "resolved" : claim.status, evidence: claim.evidence, note: claim.note,
         claimantConfirmed: claim.claimantConfirmed, finderConfirmed: claim.finderConfirmed,
