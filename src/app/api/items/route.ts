@@ -6,6 +6,9 @@ import { listItems } from "@/lib/db/item-query";
 import { normalizeText } from "@/lib/db/item-text";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
 import { isPublicVerificationAnswer, privateVerification, verificationDetails } from "@/lib/db/verification";
+import { recordAudit } from "@/lib/domain/audit";
+import { withIdempotency } from "@/lib/domain/idempotency";
+import { enqueueEmbeddingBackfill } from "@/lib/domain/jobs";
 import {
   CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, POST_TYPES, campusPlace,
   type Item, type ItemListResponse, type ItemResponse, type ItemsQuery, type StoredItem,
@@ -40,11 +43,11 @@ export function GET(request: Request): Promise<Response> {
     const { items } = await readDatabase();
     const result = listItems(items, query);
     return json<ItemListResponse>({ items: result, total: result.length });
-  });
+  }, request);
 }
 
 export function POST(request: Request): Promise<Response> {
-  return respond(async () => {
+  return respond(async ({ requestId }) => {
     const viewer = await actor(request);
     const body = await readObject(request, IMAGE_JSON_LIMIT);
     const type = choice(body.type, POST_TYPES, "发布类型");
@@ -61,9 +64,8 @@ export function POST(request: Request): Promise<Response> {
     const rawTags = body.tags === undefined ? [] : body.tags;
     if (!Array.isArray(rawTags) || rawTags.length > 8) invalid("标签须为最多 8 项的数组。");
     const tags = [...new Set(rawTags.map((tag) => requiredString(tag, "标签", 30)))];
-    const now = new Date().toISOString();
     const date = optionalString(body.occurredAt, "物品发生时间", 40);
-    const timestamp = date ? Date.parse(date) : Date.parse(now);
+    const timestamp = date ? Date.parse(date) : Date.now();
     if (!Number.isFinite(timestamp)) invalid("物品发生时间格式无效。");
     const secretHint = type === "found" ? optionalString(body.secretHint, "隐藏线索", 400) : undefined;
     const contactInfo = type === "found" ? requiredString(body.contactInfo, "联系方式", 25) : undefined;
@@ -76,42 +78,86 @@ export function POST(request: Request): Promise<Response> {
       const details = verificationDetails(secretHint);
       if (details.length === 0 || details.length > 3) invalid("请填写至多三项有效隐藏线索。");
     }
-    const item: Item = {
-      id: randomUUID(), type, title, description, location, campusPlaceId: place?.id, locationDetail,
-      category, color, tags, imageUrl,
-      occurredAt: new Date(timestamp).toISOString(), createdAt: now, updatedAt: now,
-      status: "open", isDemo: false, canVerify: false,
+
+    const idempotencyPayload = {
+      session: viewer.session,
+      type,
+      title,
+      description,
+      location,
+      campusPlaceId: place?.id ?? null,
+      locationDetail: locationDetail ?? null,
+      category,
+      color,
+      tags,
+      hasImage: Boolean(imageUrl),
+      occurredAt: date ?? null,
     };
-    if (contactInfo && [title, description, color, locationDetail, ...tags].some(value =>
-      value && normalizeText(value).includes(normalizeText(contactInfo)))) {
-      invalid("请把联系方式只填在私密联系方式栏。");
-    }
-    if ([privatePlace, privateTime].some(value => value && isPublicVerificationAnswer(item, value))) {
-      invalid("私有地点或时间线索需补充公开帖子里没有的细节。");
-    }
-    const embedding = await embed({ description: itemEmbeddingText(item), image: item.imageUrl });
-    const ownerId = viewer.session + (type === "found" ? ":finder" : ":loser");
-    const record: StoredItem = { item, ownerId, secretHint, contactInfo, privatePlace, privateTime, embedding, hasReportedTime: Boolean(date) };
-    item.canVerify = privateVerification(record).length >= 2;
-    await updateDatabase(database => {
-      const { items, agentTasks } = database;
-      const hits = recordFoundMatches(record, items);
-      for (const { target, score } of hits) {
-        if (!target.ownerId || target.ownerId === record.ownerId) continue;
-        (database.claimNotices ??= []).push({
-          id: randomUUID(),
-          recipient: target.ownerId,
-          itemId: record.item.id,
-          title: record.item.title,
-          text: record.item.type === "found"
-            ? `有新招领与你的寻物启事「${target.item.title}」高度匹配（${score}%），点击查看并认领。`
-            : `有新寻物启事与你的招领「${target.item.title}」高度匹配（${score}%），点击查看详情。`,
-          createdAt: now,
+
+    const result = await withIdempotency<ItemResponse>(
+      request,
+      `items:create:${viewer.session}`,
+      idempotencyPayload,
+      async () => {
+        const now = new Date().toISOString();
+        const item: Item = {
+          id: randomUUID(), type, title, description, location, campusPlaceId: place?.id, locationDetail,
+          category, color, tags, imageUrl,
+          occurredAt: new Date(timestamp).toISOString(), createdAt: now, updatedAt: now,
+          status: "open", isDemo: false, canVerify: false,
+        };
+        if (contactInfo && [title, description, color, locationDetail, ...tags].some(value =>
+          value && normalizeText(value).includes(normalizeText(contactInfo)))) {
+          invalid("请把联系方式只填在私密联系方式栏。");
+        }
+        if ([privatePlace, privateTime].some(value => value && isPublicVerificationAnswer(item, value))) {
+          invalid("私有地点或时间线索需补充公开帖子里没有的细节。");
+        }
+        const embedding = await embed({ description: itemEmbeddingText(item), image: item.imageUrl });
+        const ownerId = viewer.session + (type === "found" ? ":finder" : ":loser");
+        const record: StoredItem = { item, ownerId, secretHint, contactInfo, privatePlace, privateTime, embedding, hasReportedTime: Boolean(date) };
+        item.canVerify = privateVerification(record).length >= 2;
+        await updateDatabase(database => {
+          const { items, agentTasks } = database;
+          const hits = recordFoundMatches(record, items);
+          for (const { target, score } of hits) {
+            if (!target.ownerId || target.ownerId === record.ownerId) continue;
+            (database.claimNotices ??= []).push({
+              id: randomUUID(),
+              recipient: target.ownerId,
+              itemId: record.item.id,
+              title: record.item.title,
+              text: record.item.type === "found"
+                ? `有新招领与你的寻物启事「${target.item.title}」高度匹配（${score}%），点击查看并认领。`
+                : `有新寻物启事与你的招领「${target.item.title}」高度匹配（${score}%），点击查看详情。`,
+              createdAt: now,
+            });
+          }
+          notifyAgentTasks(agentTasks, record);
+          items.push(record);
         });
-      }
-      notifyAgentTasks(agentTasks, record);
-      items.push(record);
-    });
-    return json<ItemResponse>({ item }, 201);
-  });
+        // If DashScope is configured but embedding failed transiently, enqueue durable async backfill job.
+        if (!embedding && process.env.DASHSCOPE_API_KEY?.trim()) {
+          enqueueEmbeddingBackfill(item.id);
+        }
+        recordAudit({
+          requestId,
+          actorId: viewer.id,
+          actorRole: viewer.role,
+          action: "item.create",
+          resourceType: "item",
+          resourceId: item.id,
+          outcome: "success",
+          metadata: { type, category, location, hasEmbedding: Boolean(embedding), canVerify: item.canVerify },
+        });
+        return { status: 201, body: { item } };
+      },
+    );
+
+    return json<ItemResponse>(
+      result.body,
+      result.status,
+      result.replayed ? { "X-Idempotent-Replay": "true" } : undefined,
+    );
+  }, request);
 }

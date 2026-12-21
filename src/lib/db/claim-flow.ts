@@ -4,7 +4,7 @@ import { findItem } from "@/app/api/_items";
 import { gradeClaim, makeClaimQuestions } from "@/lib/ai/claim-verification";
 import { MAX_CLAIM_FAILURES, type ClaimInput, type ClaimProgress, type FinderAction, type MyCampus } from "@/types/claim";
 import type { StoredItem } from "@/types/api";
-import { readDatabase, updateDatabase, type Database, type StoredClaim } from "./store";
+import { getActorPointsFromLedger, readDatabase, updateDatabase, type Database, type StoredClaim } from "./store";
 import { privateVerification } from "./verification";
 
 function sessionOf(actorId: string) {
@@ -280,11 +280,12 @@ export async function myCampus(id: string, role: string): Promise<MyCampus> {
   const notifications = (database.claimNotices ?? [])
     .filter(entry => entry.recipient === (role === "admin" ? "admin" : id) || (role === "finder" && entry.recipient === "demo:finder"))
     .reverse().map(({ id, itemId, title, text, createdAt }) => ({ id, itemId, title, text, createdAt }));
+  const ledgerPoints = role === "finder" ? getActorPointsFromLedger(id) : undefined;
   return {
     posts: [...owned.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     myClaims: myClaims.reverse(),
     reviews: reviews.reverse(),
     notifications,
-    points,
+    points: ledgerPoints !== undefined ? ledgerPoints : points,
   };
 }

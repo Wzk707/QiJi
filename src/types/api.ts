@@ -275,6 +275,51 @@ export interface ResetDemoResult {
   totalItems: number;
 }
 
+export interface AdminDiagnostics {
+  storage: {
+    engine: "sqlite" | "json" | "memory";
+    schemaVersion: number;
+    journalMode?: string;
+  };
+  tables: Record<string, number>;
+  jobs: {
+    pending: number;
+    running: number;
+    completed: number;
+    failed: number;
+  };
+  telemetry: {
+    uptimeSec: number;
+    http: {
+      totalRequests: number;
+      error4xx: number;
+      error5xx: number;
+      p50Ms: number;
+      p95Ms: number;
+      avgMs: number;
+    };
+    ai: {
+      zhipu: { calls: number; success: number; fallback: number; avgLatencyMs: number };
+      dashscope: { calls: number; success: number; fallback: number; avgLatencyMs: number };
+    };
+    match: {
+      runs: number;
+      avgLatencyMs: number;
+      avgHits: number;
+    };
+  };
+  recentAudits: Array<{
+    id: number;
+    requestId: string;
+    actorRole: string;
+    action: string;
+    resourceType: string;
+    resourceId: string;
+    outcome: "success" | "denied" | "failed";
+    createdAt: string;
+  }>;
+}
+
 export interface ApiErrorResponse {
-  error: { code: string; message: string };
+  error: { code: string; message: string; requestId?: string };
 }

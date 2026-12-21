@@ -1,3 +1,5 @@
+import { recordAiCall } from "@/lib/domain/telemetry";
+
 interface Prompt {
   instruction: string;
   text: string;
@@ -10,8 +12,10 @@ const TEXT_TIMEOUT_MS = 7000;
 const VISION_TIMEOUT_MS = 10000;
 
 export async function requestAiJson({ instruction, text, image, onFailure }: Prompt): Promise<unknown> {
+  const startedAt = Date.now();
   const key = process.env.ZHIPU_API_KEY?.trim();
   if (!key) {
+    recordAiCall("zhipu", false, true, Date.now() - startedAt);
     onFailure?.("ZHIPU_API_KEY 未配置");
     return undefined;
   }
@@ -42,18 +46,23 @@ export async function requestAiJson({ instruction, text, image, onFailure }: Pro
       signal: AbortSignal.timeout(image ? VISION_TIMEOUT_MS : TEXT_TIMEOUT_MS),
     });
     if (!response.ok) {
+      recordAiCall("zhipu", false, true, Date.now() - startedAt);
       onFailure?.(`智谱返回 HTTP ${response.status}`);
       return undefined;
     }
     const payload = await response.json();
     const message: unknown = payload?.choices?.[0]?.message?.content;
     if (typeof message !== "string" || message.length > 16_000) {
+      recordAiCall("zhipu", false, true, Date.now() - startedAt);
       onFailure?.("智谱响应内容缺失或过长");
       return undefined;
     }
     const trimmed = message.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1");
-    return JSON.parse(trimmed) as unknown;
+    const parsed = JSON.parse(trimmed) as unknown;
+    recordAiCall("zhipu", true, false, Date.now() - startedAt);
+    return parsed;
   } catch (error) {
+    recordAiCall("zhipu", false, true, Date.now() - startedAt);
     onFailure?.(error instanceof Error ? error.name : "未知错误");
     return undefined;
   }

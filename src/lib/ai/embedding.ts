@@ -2,6 +2,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import sharp from "sharp";
 import type { Item } from "@/types/api";
+import { recordAiCall } from "@/lib/domain/telemetry";
 import { hasEmbedding } from "./embedding-vector.mjs";
 
 export { hasEmbedding };
@@ -46,8 +47,10 @@ export function itemEmbeddingText(item: Item) {
 }
 
 export async function embed({ description, image }: { description?: string; image?: string }): Promise<number[] | undefined> {
+  const startedAt = Date.now();
   const key = process.env.DASHSCOPE_API_KEY?.trim();
   if (!key) {
+    recordAiCall("dashscope", false, true, Date.now() - startedAt);
     if (!warnedMissingKey) {
       warnedMissingKey = true;
       console.warn("[embedding] DASHSCOPE_API_KEY 未配置，使用标签匹配");
@@ -69,8 +72,10 @@ export async function embed({ description, image }: { description?: string; imag
     const result = JSON.parse(body);
     const vector: unknown = result?.output?.embeddings?.find((entry: { index: number }) => entry.index === 0)?.embedding;
     if (!hasEmbedding(vector)) throw new Error("百炼未返回有效的 768 维向量，request_id=" + result?.request_id);
+    recordAiCall("dashscope", true, false, Date.now() - startedAt);
     return vector;
   } catch (error) {
+    recordAiCall("dashscope", false, true, Date.now() - startedAt);
     const message = error instanceof Error ? error.message : String(error);
     const cause = error instanceof Error && error.cause instanceof Error ? error.cause.message : "";
     console.warn("[embedding] 向量生成失败，使用标签匹配", (message + " " + cause).replaceAll(key, "[REDACTED]").replace(/data:image\/[^,\s]+,[A-Za-z0-9+/=]+/g, "[IMAGE]").slice(0, 1000));

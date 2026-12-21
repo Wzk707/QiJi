@@ -1,5 +1,7 @@
 import { applyClaim, readClaim } from "@/lib/db/claim-flow";
-import type { ClaimInput } from "@/types/claim";
+import { recordAudit } from "@/lib/domain/audit";
+import { withIdempotency } from "@/lib/domain/idempotency";
+import type { ClaimInput, ClaimProgress } from "@/types/claim";
 import { json, respond } from "../_http";
 import { actor } from "../_session";
 import { choice, invalid, readObject, requiredString } from "../_validation";
@@ -11,11 +13,11 @@ export function GET(request: Request) {
     const viewer = await actor(request, "loser");
     const itemId = requiredString(new URL(request.url).searchParams.get("itemId") ?? undefined, "物品 ID", 80);
     return json(await readClaim(itemId, viewer.id));
-  });
+  }, request);
 }
 
 export function POST(request: Request) {
-  return respond(async () => {
+  return respond(async ({ requestId }) => {
     const viewer = await actor(request, "loser");
     const body = await readObject(request);
     const itemId = requiredString(body.itemId, "物品 ID", 80);
@@ -24,8 +26,13 @@ export function POST(request: Request) {
     switch (action) {
       case "answer": {
         if (body.number !== 1 && body.number !== 2 && body.number !== 3) invalid("请按顺序回答。");
-        input = { action, itemId, number: body.number, round: requiredString(body.round, "核验编号", 36),
-          answer: requiredString(body.answer, "回答", 240) };
+        input = {
+          action,
+          itemId,
+          number: body.number,
+          round: requiredString(body.round, "核验编号", 36),
+          answer: requiredString(body.answer, "回答", 240),
+        };
         break;
       }
       case "manual":
@@ -37,6 +44,31 @@ export function POST(request: Request) {
       default:
         input = { action, itemId };
     }
-    return json(await applyClaim(input, viewer.id, viewer.session));
-  });
+
+    const result = await withIdempotency<ClaimProgress>(
+      request,
+      `claims:post:${viewer.id}`,
+      input,
+      async () => {
+        const progress = await applyClaim(input, viewer.id, viewer.session);
+        recordAudit({
+          requestId,
+          actorId: viewer.id,
+          actorRole: viewer.role,
+          action: `claim.${action}`,
+          resourceType: "item",
+          resourceId: itemId,
+          outcome: "success",
+          metadata: { phase: progress.phase, itemStatus: progress.itemStatus },
+        });
+        return { status: 200, body: progress };
+      },
+    );
+
+    return json(
+      result.body,
+      result.status,
+      result.replayed ? { "X-Idempotent-Replay": "true" } : undefined,
+    );
+  }, request);
 }

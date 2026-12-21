@@ -1,5 +1,5 @@
 import type {
-  AnalyzeImageInput, AnalyzeImageResult, ApiErrorResponse, DemoRole, HealthStatus,
+  AdminDiagnostics, AnalyzeImageInput, AnalyzeImageResult, ApiErrorResponse, DemoRole, HealthStatus,
   CreateItemInput, ItemResponse, ItemsQuery, ItemListResponse, MatchInput, MatchResult,
 } from "@/types/api";
 import type { AgentDraft, AgentHistoryEntry, AgentTask, AgentTurnResult } from "@/types/agent";
@@ -128,5 +128,8 @@ export const campusApi = {
   },
   health(signal?: AbortSignal) {
     return request<HealthStatus>("/health", { signal });
+  },
+  diagnostics(signal?: AbortSignal) {
+    return personal<AdminDiagnostics>("/admin/diagnostics", "admin", { signal });
   },
 };

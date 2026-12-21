@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { campusApi, getErrorMessage, itemHref } from "@/lib/api-client";
-import type { DemoRole, HealthStatus, PostType, PublicItem } from "@/types/api";
+import type { AdminDiagnostics, DemoRole, HealthStatus, PostType, PublicItem } from "@/types/api";
 import type { ClaimReviewEntry, FinderAction, MyCampus } from "@/types/claim";
 import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
 import { formatCampusDate, ItemCard, ItemStatusBadge, itemTypeLabels } from "./item-card";
@@ -45,6 +45,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
   const switchRole = useSwitchDemoRole();
   const [data, setData] = useState<MyCampus>();
   const [health, setHealth] = useState<HealthStatus>();
+  const [diagnostics, setDiagnostics] = useState<AdminDiagnostics>();
   const [healthFailed, setHealthFailed] = useState(false);
   const [adminItems, setAdminItems] = useState<PublicItem[]>();
   const [tasks, setTasks] = useState<Array<{ id: string; title: string; intent: PostType }>>([]);
@@ -69,10 +70,13 @@ function MyCampusView({ role }: { role: DemoRole }) {
       if (loading || document.hidden || pausingPoll.current) return;
       loading = true;
       try {
-        const [value, healthData, allItems] = await Promise.all([
+        const [value, healthData, diagData, allItems] = await Promise.all([
           campusApi.me(role, controller.signal),
           role === "admin"
             ? campusApi.health(controller.signal).then((h) => ({ ok: true as const, data: h })).catch(() => ({ ok: false as const, data: undefined }))
+            : Promise.resolve(undefined),
+          role === "admin"
+            ? campusApi.diagnostics(controller.signal).catch(() => undefined)
             : Promise.resolve(undefined),
           role === "admin"
             ? campusApi.items({}, controller.signal).then((res) => res.items).catch(() => undefined)
@@ -82,6 +86,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
         setData(value);
         if (role === "admin") {
           setHealth(healthData?.ok ? healthData.data : undefined);
+          setDiagnostics(diagData);
           setHealthFailed(Boolean(healthData && !healthData.ok));
           if (allItems) setAdminItems(allItems);
         }
@@ -300,6 +305,61 @@ function MyCampusView({ role }: { role: DemoRole }) {
                       </dd>
                     </div>
                   </dl>
+                  {diagnostics && (
+                    <div className="mt-4 space-y-3 border-t border-campus-line pt-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-bold text-campus-ink">运行指标与审计摘要</h3>
+                        <span className="text-xs text-campus-muted">
+                          存储模式：{diagnostics.storage.engine === "sqlite" ? "事务数据库（WAL）" : diagnostics.storage.engine === "json" ? "本地文件" : "内存模式"}
+                          {diagnostics.storage.schemaVersion > 0 ? ` · 结构 v${diagnostics.storage.schemaVersion}` : ""}
+                        </span>
+                      </div>
+                      <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                        <div className="rounded-xl border border-campus-line bg-campus-bg/60 p-3">
+                          <dt className="text-xs text-campus-muted">接口响应 P95</dt>
+                          <dd className="mt-1 text-base font-bold text-campus-ink">
+                            {diagnostics.telemetry.http.p95Ms} ms
+                          </dd>
+                        </div>
+                        <div className="rounded-xl border border-campus-line bg-campus-bg/60 p-3">
+                          <dt className="text-xs text-campus-muted">累计请求 / 异常</dt>
+                          <dd className="mt-1 text-base font-bold text-campus-ink">
+                            {diagnostics.telemetry.http.totalRequests} / {diagnostics.telemetry.http.error5xx}
+                          </dd>
+                        </div>
+                        <div className="rounded-xl border border-campus-line bg-campus-bg/60 p-3">
+                          <dt className="text-xs text-campus-muted">AI 调用成功</dt>
+                          <dd className="mt-1 text-base font-bold text-campus-ai">
+                            {diagnostics.telemetry.ai.zhipu.success + diagnostics.telemetry.ai.dashscope.success} 次
+                          </dd>
+                        </div>
+                        <div className="rounded-xl border border-campus-line bg-campus-bg/60 p-3">
+                          <dt className="text-xs text-campus-muted">异步补偿任务</dt>
+                          <dd className="mt-1 text-base font-bold text-campus-ink">
+                            待处理 {diagnostics.jobs.pending} · 失败 {diagnostics.jobs.failed}
+                          </dd>
+                        </div>
+                      </dl>
+                      {diagnostics.recentAudits.length > 0 && (
+                        <div className="rounded-xl border border-campus-line bg-campus-bg/40 p-3">
+                          <p className="text-xs font-semibold text-campus-muted">最近关键操作记录</p>
+                          <ul className="mt-2 space-y-1.5 text-xs">
+                            {diagnostics.recentAudits.slice(0, 6).map((entry) => (
+                              <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 text-campus-ink">
+                                <span className="truncate">
+                                  <strong className="font-semibold">{entry.action}</strong>
+                                  <span className="ml-1.5 text-campus-muted">
+                                    ({entry.actorRole} · {entry.outcome === "success" ? "成功" : entry.outcome === "denied" ? "拒绝" : "失败"})
+                                  </span>
+                                </span>
+                                <span className="text-campus-muted">{formatCampusDate(entry.createdAt)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </>
               )}
             </section>
