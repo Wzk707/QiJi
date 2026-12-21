@@ -12,7 +12,7 @@ export function verificationDetails(secretHint: string): string[][] {
     .filter((answers) => answers.length > 0);
 }
 
-function simplifyAnswer(value: string): string {
+export function simplifyAnswer(value: string): string {
   return normalizeText(value)
     .replace(/^(?:我记得|我印象中|我看到|答案是)+/u, "")
     .replace(/帽沿|帽舌/gu, "帽檐")

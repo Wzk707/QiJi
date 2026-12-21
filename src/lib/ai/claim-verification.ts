@@ -1,5 +1,5 @@
 import type { StoredItem } from "@/types/api";
-import { answersMatch, clearVerificationAnswer, privateVerification } from "@/lib/db/verification";
+import { answersMatch, clearVerificationAnswer, privateVerification, simplifyAnswer } from "@/lib/db/verification";
 import { normalizeText, textTokens } from "@/lib/db/item-text";
 import { aiObject, requestAiJson } from "./provider";
 
@@ -99,7 +99,16 @@ function answerOverlapsClue(answer: string, references: string[]) {
 }
 
 export async function gradeClaim(record: StoredItem, questions: ClaimQuestion[], answers: string[]) {
-  const checkable = questions.map((question, index) => question.answers.length > 0 && clearVerificationAnswer(record.item, answers[index]));
+  const seenFeatures = new Set<string>();
+  const checkable = questions.map((question, index) => {
+    const answer = answers[index];
+    if (!question.answers.length || !clearVerificationAnswer(record.item, answer)) return false;
+    if (question.kind === "place" || question.kind === "time") return true;
+    const normalized = simplifyAnswer(answer);
+    if (!normalized || seenFeatures.has(normalized)) return false;
+    seenFeatures.add(normalized);
+    return true;
+  });
   const featureIndices: number[] = [];
   const contextIndices: number[] = [];
   questions.forEach((question, index) => {
@@ -145,6 +154,8 @@ export async function gradeClaim(record: StoredItem, questions: ClaimQuestion[],
   const mergedFeatureEdges = featureEdges.map(row => [...row]);
   if (Array.isArray(featureMatch) && featureMatch.length === featureIndices.length) {
     featureMatch.forEach((cluePos, rowIdx) => {
+      // A known answer or alias must stay tied to the clue it matches locally.
+      if (featureEdges[rowIdx].some(Boolean)) return;
       if (typeof cluePos !== "number" || !Number.isInteger(cluePos) || cluePos < 0 || cluePos >= featureClues.length) return;
       const ansIndex = featureIndices[rowIdx];
       const clueIndex = featureClues[cluePos];

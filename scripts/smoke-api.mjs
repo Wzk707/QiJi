@@ -680,9 +680,28 @@ try {
     assert.equal((await api("/api/items/" + externalItem.id)).item.title, title);
   }
 
-  // Change the verification clues while the mock question provider is working.
+  // Exercise the scoring guard with an incorrect but well-formed model response.
   const { applyClaim } = loadTs("../src/lib/db/claim-flow.ts", import.meta.url);
   const originalFetch = globalThis.fetch;
+  const { gradeClaim } = loadTs("../src/lib/ai/claim-verification.ts", import.meta.url);
+  const featureQuestions = [["黄色星形挂件", "柠檬黄星形挂件"], ["红色星形挂件"], ["内侧蓝色贴纸"]]
+    .map(answers => ({ kind: "feature", prompt: "描述一处未公开的细节", answers }));
+  process.env.ZHIPU_API_KEY = "synthetic-fixture";
+  globalThis.fetch = async () => Response.json({
+    choices: [{ message: { content: '{"featureClueMatch":[0,1,-1],"contextCorrect":[]}' } }],
+  });
+  try {
+    const record = { item: reorderedItem };
+    const grade = answer => gradeClaim(record, featureQuestions, ["黄色星形挂件", answer, "银色金属纽扣"]);
+    assert.equal(await grade("我记得，有一个黄色星形挂件。"), 1, "normalized duplicate cannot earn a second point");
+    assert.equal(await grade("柠檬黄星形挂件"), 1, "a known alias cannot be reassigned to another clue by the model");
+    assert.equal(await grade("星形挂件是红色的"), 2, "a distinct valid detail can still be matched semantically");
+  } finally {
+    globalThis.fetch = originalFetch;
+    process.env.ZHIPU_API_KEY = "";
+  }
+
+  // Change the verification clues while the mock question provider is working.
   let beginQuestion;
   let finishQuestion;
   const startedQuestion = new Promise(resolve => { beginQuestion = resolve; });
