@@ -16,7 +16,7 @@ export interface StoredClaim extends Claim {
   finderId?: string;
   failures?: number;
   score?: number;
-  round?: { id: string; format?: "private-open"; questions: ClaimQuestion[]; answers: string[] };
+  round?: { id: string; questions: ClaimQuestion[]; answers: string[] };
   note?: string;
   claimantConfirmed?: boolean;
   finderConfirmed?: boolean;
@@ -86,9 +86,6 @@ async function initialDatabase(previous?: StoredItem[]): Promise<Database> {
 }
 
 function restoreClaimState(database: Database): Database {
-  for (const claim of database.claims) {
-    if (claim.round && claim.round.format !== "private-open") claim.round = undefined;
-  }
   const pendingItems = new Set(database.claims.filter(({ status }) => status === "pending").map(({ itemId }) => itemId));
   for (const record of database.items) {
     const { item } = record;

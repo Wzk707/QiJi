@@ -134,7 +134,7 @@ export async function applyClaim(input: ClaimInput, applicantId: string, session
   const round = previous?.round;
   const lastAnswer = input.action === "answer" && round?.id === input.round && round.answers.length + 1 === input.number
     && input.number === round.questions.length ? [...round.answers, input.answer] : undefined;
-  const grade = lastAnswer && round ? gradeClaim(record, round.questions, lastAnswer) : undefined;
+  const grade = lastAnswer && round ? await gradeClaim(record, round.questions, lastAnswer) : undefined;
 
   return updateDatabase(database => {
     const recordNow = findItem(database.items, input.itemId);
@@ -150,7 +150,7 @@ export async function applyClaim(input: ClaimInput, applicantId: string, session
       claim ??= addClaim(database, recordNow, applicantId, session);
       // A concurrent final answer may have consumed the supplied round's variant.
       if (claim.failures !== (previous?.failures ?? 0)) return progress(recordNow, claim);
-      claim.round = { id: randomUUID(), format: "private-open", questions: questionSet, answers: [] };
+      claim.round = { id: randomUUID(), questions: questionSet, answers: [] };
     } else if (input.action === "answer") {
       if (!claim?.round || claim.round.id !== input.round || claim.round.answers.length + 1 !== input.number) {
         return progress(recordNow, claim);
