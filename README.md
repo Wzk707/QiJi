@@ -49,7 +49,9 @@ npm ci
 | `AI_VISION_MODEL` | 可选，默认 `glm-4v-flash` |
 | `AI_TEXT_MODEL` | 可选，默认 `glm-4-flash` |
 | `CAMPUS_RESET_TOKEN` | 可选，启用 `/api/admin/reset` 重置演示数据时所需的校验令牌 |
-| `CAMPUS_DATA_FILE` | 可选，数据文件路径，默认 `data/campus.json` |
+| `CAMPUS_STORAGE_ENGINE` | 可选，存储引擎：`sqlite`（推荐 WAL 事务模式）或 `json`（默认兼容） |
+| `CAMPUS_SQLITE_FILE` | 可选，SQLite 数据库文件路径（设置后自动启用 `sqlite` 引擎，默认 `data/campus.sqlite`） |
+| `CAMPUS_DATA_FILE` | 可选，JSON 数据文件路径，默认 `data/campus.json` |
 
 ### 3. 本地开发与生产构建
 
@@ -83,12 +85,19 @@ npm run typecheck                     # TypeScript 类型检查
 npm run lint                          # ESLint 代码检查
 npm run build                         # Next.js 生产构建
 npm run test:api                      # 核心业务与无 Key 降级接口全链路冒烟测试
+npm run test:enterprise               # 企业级 SQLite WAL / 幂等 / 账本 / 审计 / 任务队列 / 迁移热备自测
+npm run eval:ai                       # 12 组莆田学院校园 AI 检索与缓存向量互配基准评估
+npm run db:migrate                    # 将 data/campus.json 迁移至 SQLite 并校验 768 维向量一致性
+npm run db:backup                     # 在线热备份（VACUUM INTO）与原子恢复工具
 npm run check:deploy                  # 上线前环境与向量覆盖自检（不调用外部模型）
 npm run verify:live -- http://<host>  # 对已运行站点执行 9 项只读公网验收
 npm run package:source                # 生成不含密钥和运行数据的干净源码 ZIP 包
 ```
 
-更多生产部署与运维细节见 [docs/阿里云部署与更新指南.md](docs/阿里云部署与更新指南.md)。
+更多架构与运维文档：
+- [docs/企业级架构设计与改造方案.md](docs/企业级架构设计与改造方案.md)（架构图、ER 图、状态机、时序图与灾备手册）
+- [docs/改造报告与答辩技术亮点.md](docs/改造报告与答辩技术亮点.md)（实测指标对比、安全边界与答辩 QA）
+- [docs/阿里云部署与更新指南.md](docs/阿里云部署与更新指南.md)（阿里云 ECS 部署与日常更新）
 
 ---
 

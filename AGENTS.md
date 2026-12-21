@@ -17,7 +17,8 @@
 
 ## 2. 技术栈与已验收核心逻辑（严禁擅自推翻）
 - **框架**：Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4（部署于阿里云 ECS + Apache 反代 + systemd）
-- **数据持久化**：本地 JSON 存储（`data/campus.json`，内置种子向量缓存 `data/seed-embeddings.json` 支持毫秒级重置恢复；无持久化磁盘时自动降级内存态）
+- **数据持久化**：双引擎架构——支持 **Node.js 24 原生 SQLite 3 WAL 事务库**（`CAMPUS_STORAGE_ENGINE=sqlite` / `CAMPUS_SQLITE_FILE`，9 张规范化表、外键级联、不可变 `point_ledger`、`idempotency_keys`、`background_jobs`、`audit_logs`）与向后兼容的本地 JSON 存储（`data/campus.json`，内置种子向量缓存 `data/seed-embeddings.json` 支持毫秒级重置恢复；无持久化磁盘时自动降级内存态）。提供 `npm run db:migrate` 迁移与 `npm run db:backup` 热备恢复。
+- **企业级横切能力（`src/lib/domain/*`）**：统一 `X-Request-Id` 请求链路追踪、关键写接口 `Idempotency-Key` 幂等重放与 `409` 冲突拦截、脱敏审计日志、HTTP/AI/匹配滑动窗口指标与管理员诊断接口 `GET /api/admin/diagnostics`。
 - **识图与多轮对话 AI**：智谱 `glm-4v-flash` / `glm-4-flash`（`ZHIPU_API_KEY`），支持小智多轮上下文自然对话（`chat` / `collect` / `search` 三模式）、发图识物、发布页 AI 帮填与后台静默提取特征词。防冒领核验采用经队长确认的**混合方案 A**（2 道 AI 动态 4 选 1 位置/时间选择题 + 1 道物品定制开放细节题；纯特征发帖首题保持开放不泄题），评分结合通用口语/模糊归一化（含颜色冲突与数字冲突防护）及智谱语义评分，答对 ≥ 2 题解锁联系方式。
 - **跨模态匹配核心（已实测验收）**：
   - 阿里云百炼 `tongyi-embedding-vision-flash`（768 维，`DASHSCOPE_API_KEY`），支持文字搜图 / 以图搜图与寻物/招领双向检索；
@@ -39,7 +40,7 @@
    - **Codex / Muse（团队协作者）**：按约定任务负责后端接口稳定性、AI 能力与回归测试脚本、源码打包验收与说明文档等专项工作；涉及推翻已验收逻辑（匹配权重、认领安全规则）须先协商确认。
 2. **禁止并发修改同一工作区**：同一时间只允许一位成员修改代码并执行 `git commit`，避免暂存区与文件覆盖冲突。
 3. **提交前强制门禁**：
-   - 必须通过 `npm run typecheck`、`npm run lint`、`npm run build`、`npm run test:api` 和 `npm run check:deploy`。
+   - 必须通过 `npm run typecheck`、`npm run lint`、`npm run build`、`npm run test:api`、`npm run test:enterprise`、`npm run eval:ai` 和 `npm run check:deploy`。
    - 禁止读取本机配置或运行数据的审查，使用隔离副本及合成配置执行检查。部署前后可用 `npm run verify:live -- <URL>` 验收。
    - Commit message 必须写清**改了什么、为什么改**，方便下一位 AI 成员快速理解上下文。
 4. **安全与隐私红线**：
