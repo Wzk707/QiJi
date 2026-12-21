@@ -25,7 +25,7 @@ const foundPhrase = /(?:捡到|拾到|捡了|拾了|拾获|捡起|捡着|顺手�
 const lostPhrase = /(?:我丢了|丢了|遗失|弄丢|掉了|找不到|落下了?|落在了?|忘在|不见了|寻物)/u;
 const start = /就这些|只有这些|开始找|先帮我找|直接找|确认创建|先找吧|开始匹配|查一下|帮我查|有没有人丢|有没有人捡|找失主|找一下/u;
 const skip = /^(?:没有|不知道|不清楚|不记得|记不清|忘了|想不起来|跳过|没有了|记不清地点|记不清时间|没有明显特征)[。.!！ ]*$/u;
-const timePattern = /(?:\d{4}-\d{2}-\d{2}|(?:\d{4}年)?\d{1,2}月\d{1,2}[日号]|今天|昨天|前天|昨晚|今早|今晨|上周[一二三四五六日天]?|周[一二三四五六日天])(?:(?:早上|上午|中午|下午|晚上|傍晚)?(?:\d{1,2}|[一二两三四五六七八九十]{1,3})[点时](?:半|\d{1,2}分)?)?/u;
+const timePattern = /(?:\d{4}-\d{2}-\d{2}|(?:\d{4}年)?\d{1,2}月\d{1,2}[日号]|今天|昨天|前天|昨晚|今早|今晨|刚才|刚刚|上周[一二三四五六日天]?|周[一二三四五六日天]|(?:早上|上午|中午|下午|傍晚|晚上)(?:(?:\d{1,2}|[一二两三四五六七八九十]{1,3})[点时](?:半|\d{1,2}分)?)?)(?:(?:早上|上午|中午|下午|晚上|傍晚)?(?:\d{1,2}|[一二两三四五六七八九十]{1,3})[点时](?:半|\d{1,2}分)?)?/u;
 
 const handedBackPattern = /(?:已经?|刚|刚才)?(?:交给|还给|归还|物归原主|交还|送回)(?:了)?(?:失主|主人|同学|本人|服务台)|(?:失主|主人)(?:已经?|刚)?(?:领走|拿走|取走|认领)了/u;
 const foundBackPattern = /(?:已经?|刚|刚才)?(?:找回|找到了|找着|拿回|领回)了|不用找了|不用再找/u;
@@ -420,7 +420,13 @@ export async function advanceDialogue(
 export function agentClues(details: AgentDetails): Clues {
   const { landmark, location } = campusLocation(details.place ?? "");
   const time = details.time ?? "";
-  const relativeDay = /前天/u.test(time) ? 2 : /昨天|昨晚/u.test(time) ? 1 : /今天|今早|今晨/u.test(time) ? 0 : undefined;
+  const relativeDay = /前天/u.test(time)
+    ? 2
+    : /昨天|昨晚/u.test(time)
+      ? 1
+      : /今天|今早|今晨|刚才|刚刚|早上|上午|中午|下午|傍晚|晚上/u.test(time)
+        ? 0
+        : undefined;
   const iso = time.match(/\b\d{4}-\d{2}-\d{2}\b/u)?.[0];
   const monthDay = time.match(/(?:(\d{4})年)?(\d{1,2})月(\d{1,2})[日号]/u);
   const today = campusDay(Date.now());

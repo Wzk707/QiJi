@@ -52,6 +52,18 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
   const questionKey = question ? `${question.round}:${question.number}` : "";
   const isChoice = Boolean(question?.options?.length);
   const usingCustomInput = isChoice && customChoiceKey === questionKey;
+  const selectedOptionIndex = isChoice && !usingCustomInput && question?.options
+    ? question.options.findIndex(opt => opt === text)
+    : -1;
+  const selectedLetter = selectedOptionIndex >= 0 ? String.fromCharCode(65 + selectedOptionIndex) : "";
+
+  const trimmedOpen = !isChoice || usingCustomInput ? text.trim() : "";
+  const looksLikePublicOnly = Boolean(
+    trimmedOpen
+    && trimmedOpen.length >= 2
+    && [item.title, item.color, item.location, item.category, ...item.tags]
+      .some((pub) => pub && pub.replace(/\s+/g, "").toLowerCase().includes(trimmedOpen.replace(/\s+/g, "").toLowerCase())),
+  );
   useEffect(() => {
     if (!question || busy) return;
     if (!isChoice && window.matchMedia?.("(pointer: fine)").matches) {
@@ -169,8 +181,13 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
       {error && <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-800">{error}</p>}
 
       {progress && progress.score !== undefined && current === "ready" && (
-        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-950">
-          上轮答对 <strong>{progress.score}</strong> 题（需至少答对 2 题通过），还可换题重试 <strong>{progress.remaining}</strong> 次。
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-950 space-y-1">
+          <p>
+            上轮答对 <strong>{progress.score}</strong> 题（需至少答对 2 题通过），还可换题重试 <strong>{progress.remaining}</strong> 次。
+          </p>
+          <p className="text-xs text-amber-900/85">
+            别担心：你可以点「换题重新验证」换一组更顺手的题目，或直接点「转人工复核」把你记得的细节发给拾主核对。
+          </p>
         </div>
       )}
 
@@ -266,6 +283,11 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
                     }}
                     placeholder="写下你记得的具体细节…" />
                 </label>
+                {looksLikePublicOnly && (
+                  <p role="status" className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+                    提示：你输入的内容已在物品公开信息中显示，请补充只有失主知道的隐蔽细节（如贴纸、位置或痕迹）。
+                  </p>
+                )}
                 {isChoice && (
                   <button
                     type="button"
@@ -284,7 +306,11 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <button type="submit" className="campus-button ai-button" disabled={busy || !text.trim()}>
-              {busy ? "AI 评分中…" : question.number === question.total ? "提交验证并评分" : "提交并进入下一题 →"}
+              {busy
+                ? "AI 评分中…"
+                : question.number === question.total
+                  ? (selectedLetter ? `确认选择 ${selectedLetter}，提交评分` : "提交验证并评分")
+                  : (selectedLetter ? `确认选择 ${selectedLetter}，进入下一题 →` : "提交并进入下一题 →")}
             </button>
           </div>
         </form>

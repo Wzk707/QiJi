@@ -24,6 +24,17 @@ function itemClues({ item, hasReportedTime }: StoredItem): Clues {
   };
 }
 
+const queryLandmarkAliases: Array<[RegExp, CampusPlaceId]> = [
+  [/李文正(?:图书馆)?/u, "library"],
+  [/弘文楼|中六/u, "hongwen"],
+  [/机电楼|中五/u, "engineering"],
+  [/渭庄(?:大)?操场|大操场/u, "central-field"],
+  [/渭庄食堂|二号食堂/u, "weizhuang-dining"],
+  [/林庐宿舍/u, "linlu-dorm"],
+  [/东区食堂/u, "east-dining"],
+  [/校园服务中心|服务中心/u, "service-center"],
+];
+
 function parseQueryDay(text: string): string | undefined {
   const iso = text.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
   if (iso) return iso;
@@ -32,12 +43,20 @@ function parseQueryDay(text: string): string | undefined {
   if (monthDay) {
     return [monthDay[1] ?? today.slice(0, 4), monthDay[2].padStart(2, "0"), monthDay[3].padStart(2, "0")].join("-");
   }
-  const relativeDay = /前天/u.test(text) ? 2 : /昨天|昨晚/u.test(text) ? 1 : /今天|今早|今晨|刚刚/u.test(text) ? 0 : undefined;
+  const relativeDay = /前天/u.test(text)
+    ? 2
+    : /昨天|昨晚/u.test(text)
+      ? 1
+      : /今天|今早|今晨|刚才|刚刚|上午|中午|下午|傍晚|晚上/u.test(text)
+        ? 0
+        : undefined;
   return relativeDay === undefined ? undefined : campusDay(Date.now() - relativeDay * 86_400_000);
 }
 
 async function searchClues(description: string, image?: string): Promise<Clues> {
-  const landmark = CAMPUS_PLACES.find(place => description.includes(place.label.split("（")[0]));
+  const aliasId = queryLandmarkAliases.find(([pattern]) => pattern.test(description))?.[1];
+  const landmark = (aliasId && CAMPUS_PLACES.find(place => place.id === aliasId))
+    ?? CAMPUS_PLACES.find(place => description.includes(place.label.split("（")[0]));
   const location = landmark?.location ?? CAMPUS_LOCATIONS.find(location => description.includes(location));
   const objectDescription = [landmark?.label.split("（")[0], location].reduce<string>((text, place) =>
     place ? text.replaceAll(place, " ") : text, description).trim();
@@ -160,6 +179,8 @@ function rank(clues: Clues, candidates: StoredItem[], query?: number[]): MatchRe
     .filter(({ match, kindConflict }) => {
       if (kindConflict) return false;
       if (match.category === 0 && (match.vector ?? 0) < 60) return false;
+      // When neither category nor location confirmed a match, require stronger semantic similarity so unrelated queries (e.g. "吉他") return empty cleanly.
+      if (match.category !== 100 && (match.location ?? 0) < 60 && (match.vector ?? 0) < 62) return false;
       return match.score >= MIN_VISIBLE_SCORE;
     })
     .map(({ match }) => match);

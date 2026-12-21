@@ -65,6 +65,16 @@ export function PublishItem({
     + (privatePlaceValue.trim() ? 1 : 0)
     + (privateTimeValue.trim() ? 1 : 0);
 
+  const publicCorpus = `${title} ${description}`.replace(/\s+/g, "").toLowerCase();
+  const leakedClues = [
+    ...secretHintValue.split(/[；;\n]+/u).map((p) => p.trim()),
+    privatePlaceValue.trim(),
+    privateTimeValue.trim(),
+  ].filter((clue) => {
+    const clean = clue.replace(/\s+/g, "").toLowerCase();
+    return clean.length >= 2 && publicCorpus.includes(clean);
+  });
+
   async function run(kind: NonNullable<typeof busy>, action: () => Promise<void>) {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -318,25 +328,25 @@ export function PublishItem({
                       placeholder="如：伞内有红色五角星贴纸；拉链头轻微掉漆" />
                   </label>
                   {hint && <p className="text-xs text-campus-ai">✦ {hint}</p>}
-                  <details className="rounded-xl bg-campus-bg/70 px-3.5 py-2.5">
-                    <summary className="cursor-pointer text-xs font-semibold text-campus-muted hover:text-campus-ink">
-                      更多地点 / 时间线索
-                    </summary>
-                    <div className="mt-3 space-y-3">
-                      <label className="grid gap-1 text-xs font-semibold text-campus-muted">
-                        私有地点线索
-                        <input className="campus-control font-normal" name="privatePlace" maxLength={100}
-                          value={privatePlaceValue} onChange={(event) => setPrivatePlaceValue(event.target.value)}
-                          placeholder="例如：三楼靠窗第 4 个座位" />
-                      </label>
-                      <label className="grid gap-1 text-xs font-semibold text-campus-muted">
-                        私有时间线索
-                        <input className="campus-control font-normal" name="privateTime" maxLength={80}
-                          value={privateTimeValue} onChange={(event) => setPrivateTimeValue(event.target.value)}
-                          placeholder="例如：周三晚自习结束前" />
-                      </label>
-                    </div>
-                  </details>
+                  {leakedClues.length > 0 && (
+                    <p role="status" className="rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-amber-950">
+                      提示：「{leakedClues[0]}」已在公开标题或说明中出现，为防泄题不会用于核验，请改为未公开细节。
+                    </p>
+                  )}
+                  <div className="grid gap-3 rounded-xl bg-campus-bg/70 p-3.5 sm:grid-cols-2">
+                    <label className="grid gap-1 text-xs font-semibold text-campus-muted">
+                      具体拾到位置（私有线索，选填）
+                      <input className="campus-control bg-white font-normal" name="privatePlace" maxLength={100}
+                        value={privatePlaceValue} onChange={(event) => setPrivatePlaceValue(event.target.value)}
+                        placeholder="如：三楼靠窗第 4 个座位" />
+                    </label>
+                    <label className="grid gap-1 text-xs font-semibold text-campus-muted">
+                      大概拾到时段（私有线索，选填）
+                      <input className="campus-control bg-white font-normal" name="privateTime" maxLength={80}
+                        value={privateTimeValue} onChange={(event) => setPrivateTimeValue(event.target.value)}
+                        placeholder="如：周三晚自习结束前" />
+                    </label>
+                  </div>
                 </section>
               )}
               <p role="alert" className="text-sm text-red-800 empty:hidden">{error}</p>

@@ -160,12 +160,13 @@ function ItemPhotoPreview({ src, title }: { src: string; title: string }) {
   );
 }
 
-export function ItemDetail({ id }: { id: string }) {
+export function ItemDetail({ id, initialItem }: { id: string; initialItem?: PublicItem }) {
   const role = useDemoRole();
   const switchRole = useSwitchDemoRole();
-  const [item, setItem] = useState<PublicItem>();
+  const [item, setItem] = useState<PublicItem | undefined>(initialItem);
   const [error, setError] = useState<{ message: string; missing: boolean }>();
   const [attempt, setAttempt] = useState(0);
+  const skipInitialFetch = useRef(Boolean(initialItem));
   const [ownedLostId, setOwnedLostId] = useState<string>();
   const [resolving, setResolving] = useState(false);
   const [resolveError, setResolveError] = useState("");
@@ -203,6 +204,10 @@ export function ItemDetail({ id }: { id: string }) {
   }
 
   useEffect(() => {
+    if (skipInitialFetch.current && attempt === 0) {
+      skipInitialFetch.current = false;
+      return;
+    }
     const controller = new AbortController();
     campusApi.item(id, controller.signal)
       .then(({ item }) => { if (!controller.signal.aborted) setItem(item); })

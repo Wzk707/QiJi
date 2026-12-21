@@ -250,8 +250,8 @@ export function CampusBoard({
               </Link>
               <Link className="campus-button campus-button--secondary min-h-9 px-3.5 text-xs"
                 href={aiTargetType === "lost"
-                  ? { pathname: "/publish", query: { type: "found", description: searchText.trim() } }
-                  : { pathname: "/publish", query: { task: "lost", description: searchText.trim() } }}>
+                  ? { pathname: "/publish", query: { type: "found", description: searchText.trim(), ...(searchText.trim().length <= 16 ? { title: searchText.trim() } : {}) } }
+                  : { pathname: "/publish", query: { type: "lost", description: searchText.trim(), ...(searchText.trim().length <= 16 ? { title: searchText.trim() } : {}) } }}>
                 {aiTargetType === "lost" ? "去发布失物招领" : "去发布寻物启事"}
               </Link>
             </div>
