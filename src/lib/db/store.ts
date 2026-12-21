@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -6,6 +7,7 @@ import { seedItems } from "./seed";
 import { syncSeedEmbeddings } from "./seed-embeddings";
 import { writeJson } from "./json-file";
 import { privateVerification } from "./verification";
+import { isNodeSqliteAvailable, SqliteEngine } from "./sqlite-engine";
 import type { AgentPhotoDraft, StoredAgentTask } from "@/lib/ai/agent-tasks";
 import type { ClaimQuestion } from "@/lib/ai/claim-verification";
 import type { ClaimNotice } from "@/types/claim";
@@ -32,22 +34,59 @@ export interface Database {
   claimNotices?: Array<ClaimNotice & { recipient: string }>;
 }
 
-const dataFile = resolve(process.env.CAMPUS_DATA_FILE?.trim() || (
-  process.env.VERCEL ? join(tmpdir(), "zhixun-campus", "campus.json") : join("data", "campus.json")
-));
-const seedCacheFile = join(dirname(dataFile), "seed-embeddings.json");
+export interface StorageEngineInfo {
+  engine: "sqlite" | "json" | "memory";
+  schemaVersion: number;
+  journalMode?: string;
+}
+
+const rawDataFile = process.env.CAMPUS_DATA_FILE?.trim();
+const rawSqliteFile = process.env.CAMPUS_SQLITE_FILE?.trim();
+const requestedEngine = process.env.CAMPUS_STORAGE_ENGINE?.trim().toLowerCase();
+
+function resolveStorageConfig() {
+  const defaultDir = process.env.VERCEL ? join(tmpdir(), "zhixun-campus") : "data";
+  const isSqlitePath = (value?: string) => Boolean(value && /\.(?:sqlite|sqlite3|db)$/i.test(value));
+  const wantSqlite = requestedEngine === "sqlite"
+    || Boolean(rawSqliteFile)
+    || (requestedEngine !== "json" && isSqlitePath(rawDataFile));
+  const useSqlite = wantSqlite && isNodeSqliteAvailable();
+
+  if (useSqlite) {
+    const sqliteFile = resolve(rawSqliteFile || (isSqlitePath(rawDataFile) ? rawDataFile! : join(defaultDir, "campus.sqlite")));
+    const jsonFallbackFile = resolve(rawDataFile && !isSqlitePath(rawDataFile) ? rawDataFile : join(dirname(sqliteFile), "campus.json"));
+    return {
+      mode: "sqlite" as const,
+      file: sqliteFile,
+      jsonImportFile: jsonFallbackFile,
+      seedCacheFile: join(dirname(sqliteFile), "seed-embeddings.json"),
+    };
+  }
+
+  const jsonFile = resolve(/*turbopackIgnore: true*/ rawDataFile || join(defaultDir, "campus.json"));
+  return {
+    mode: "json" as const,
+    file: jsonFile,
+    jsonImportFile: jsonFile,
+    seedCacheFile: join(dirname(jsonFile), "seed-embeddings.json"),
+  };
+}
+
+const config = resolveStorageConfig();
 
 interface StorageState {
   queue: Promise<void>;
   memoryOnly: boolean;
   snapshot?: Database;
   fileStamp?: { mtimeMs: number; size: number };
+  sqlite?: SqliteEngine;
 }
 
 const processState = globalThis as typeof globalThis & { campusStores?: Map<string, StorageState> };
 const stores = (processState.campusStores ??= new Map());
-const storage = stores.get(dataFile) ?? { queue: Promise.resolve(), memoryOnly: false };
-stores.set(dataFile, storage);
+const storeKey = `${config.mode}:${config.file}`;
+const storage = stores.get(storeKey) ?? { queue: Promise.resolve(), memoryOnly: false };
+stores.set(storeKey, storage);
 
 function serialize<T>(operation: () => Promise<T>): Promise<T> {
   const result = storage.queue.then(operation);
@@ -55,9 +94,22 @@ function serialize<T>(operation: () => Promise<T>): Promise<T> {
   return result;
 }
 
+function getOrOpenSqlite(): SqliteEngine | undefined {
+  if (config.mode !== "sqlite" || storage.memoryOnly) return undefined;
+  if (!storage.sqlite) {
+    try {
+      storage.sqlite = new SqliteEngine(config.file);
+    } catch {
+      switchToMemory("SQLite");
+      return undefined;
+    }
+  }
+  return storage.sqlite;
+}
+
 async function initialDatabase(previous?: StoredItem[]): Promise<Database> {
   const items = seedItems();
-  await syncSeedEmbeddings(seedCacheFile, items, previous);
+  await syncSeedEmbeddings(config.seedCacheFile, items, previous);
   const demoCard = items.find(({ item }) => item.id === "demo-found-card");
   const now = new Date(Date.now() - 45 * 60_000).toISOString();
   const demoClaims: StoredClaim[] = demoCard ? [{
@@ -95,9 +147,9 @@ function restoreClaimState(database: Database): Database {
   return database;
 }
 
-function switchToMemory() {
+function switchToMemory(backend = "JSON") {
   storage.memoryOnly = true;
-  console.warn("[campus] JSON storage unavailable. Using process memory for demo data.");
+  console.warn(`[campus] ${backend} storage unavailable. Using process memory for demo data.`);
 }
 
 function trimHistories(database: Database) {
@@ -109,35 +161,84 @@ function trimHistories(database: Database) {
   return excessTasks > 0 || excessNotices > 0;
 }
 
+async function tryImportLegacyJson(): Promise<Database | undefined> {
+  if (!existsSync(/*turbopackIgnore: true*/ config.jsonImportFile)) return undefined;
+  try {
+    const parsed: Database = JSON.parse(await readFile(/*turbopackIgnore: true*/ config.jsonImportFile, "utf8"));
+    if (parsed?.version === 1 && Array.isArray(parsed.items) && Array.isArray(parsed.claims) && parsed.items.length > 0) {
+      return parsed;
+    }
+  } catch {
+    // Ignore invalid companion JSON and fall back to fresh seed data.
+  }
+  return undefined;
+}
+
 async function save(database: Database): Promise<void> {
   trimHistories(database);
-  // Validate the newly renamed file on its first read, including external replacements.
   storage.fileStamp = undefined;
   storage.snapshot = structuredClone(database);
   if (storage.memoryOnly) return;
 
+  if (config.mode === "sqlite") {
+    const engine = getOrOpenSqlite();
+    if (!engine) return;
+    try {
+      engine.writeSnapshot(database);
+    } catch {
+      switchToMemory("SQLite");
+    }
+    return;
+  }
+
   try {
-    await writeJson(dataFile, database);
+    await writeJson(config.file, database);
   } catch {
-    switchToMemory();
+    switchToMemory("JSON");
   }
 }
 
 async function load(): Promise<Database> {
   if (storage.memoryOnly) return restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
 
+  if (config.mode === "sqlite") {
+    const engine = getOrOpenSqlite();
+    if (!engine) return restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
+    try {
+      if (!engine.hasItems()) {
+        const imported = await tryImportLegacyJson();
+        const seeded = restoreClaimState(imported ?? await initialDatabase());
+        await syncSeedEmbeddings(config.seedCacheFile, seeded.items);
+        await save(seeded);
+        return seeded;
+      }
+      const database = restoreClaimState(engine.readSnapshot());
+      const trimmed = trimHistories(database);
+      if (await syncSeedEmbeddings(config.seedCacheFile, database.items) || trimmed) {
+        await save(database);
+      } else {
+        storage.snapshot = structuredClone(database);
+      }
+      return database;
+    } catch {
+      switchToMemory("SQLite");
+      const database = restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
+      return database;
+    }
+  }
+
   try {
-    const { mtimeMs, size } = await stat(dataFile);
+    const { mtimeMs, size } = await stat(/*turbopackIgnore: true*/ config.file);
     if (storage.snapshot && storage.fileStamp?.mtimeMs === mtimeMs && storage.fileStamp.size === size) {
       return structuredClone(storage.snapshot);
     }
-    const database: Database = JSON.parse(await readFile(dataFile, "utf8"));
+    const database: Database = JSON.parse(await readFile(/*turbopackIgnore: true*/ config.file, "utf8"));
     if (database?.version !== 1 || !Array.isArray(database.items) || !Array.isArray(database.claims)) {
       throw new Error("Unsupported campus database format");
     }
     restoreClaimState(database);
     const trimmed = trimHistories(database);
-    if (await syncSeedEmbeddings(seedCacheFile, database.items) || trimmed) await save(database);
+    if (await syncSeedEmbeddings(config.seedCacheFile, database.items) || trimmed) await save(database);
     else {
       storage.snapshot = structuredClone(database);
       storage.fileStamp = { mtimeMs, size };
@@ -145,11 +246,36 @@ async function load(): Promise<Database> {
     return database;
   } catch (error) {
     storage.fileStamp = undefined;
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") switchToMemory();
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") switchToMemory("JSON");
     const database = restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
     if (!storage.snapshot) await save(database);
     return database;
   }
+}
+
+export function activeSqliteEngine(): SqliteEngine | undefined {
+  return getOrOpenSqlite();
+}
+
+export function storageEngineInfo(): StorageEngineInfo {
+  if (storage.memoryOnly) return { engine: "memory", schemaVersion: 0 };
+  if (config.mode === "sqlite") {
+    const engine = getOrOpenSqlite();
+    if (engine) {
+      return {
+        engine: "sqlite",
+        schemaVersion: engine.schemaVersion(),
+        journalMode: engine.journalMode,
+      };
+    }
+    return { engine: "memory", schemaVersion: 0 };
+  }
+  return { engine: "json", schemaVersion: 1 };
+}
+
+export function getActorPointsFromLedger(actorId: string): number | undefined {
+  const engine = getOrOpenSqlite();
+  return engine ? engine.getActorLedgerPoints(actorId) : undefined;
 }
 
 export function readDatabase(): Promise<Database> {
@@ -164,7 +290,7 @@ export function updateDatabase<T>(change: (database: Database) => T): Promise<T>
   return serialize(async () => {
     const database = await load();
     const result = change(database);
-    await syncSeedEmbeddings(seedCacheFile, database.items);
+    await syncSeedEmbeddings(config.seedCacheFile, database.items);
     await save(database);
     return result;
   });
@@ -172,7 +298,6 @@ export function updateDatabase<T>(change: (database: Database) => T): Promise<T>
 
 export function resetDatabase(): Promise<ResetDemoResult> {
   return serialize(async () => {
-    // The first request after an upgrade can be a reset of an already backfilled DB.
     const current = await load();
     const database = await initialDatabase(current.items);
     await save(database);

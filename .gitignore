@@ -1,6 +1,10 @@
 /node_modules/
 /.next/
 /data/
+/backups/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 /*.tsbuildinfo
 /next-env.d.ts
 .env*
