@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { activeSqliteEngine, readDatabase, updateDatabase } from "@/lib/db/store";
 import type { BackgroundJobRecord, SqliteEngine } from "@/lib/db/sqlite-engine";
-import { embed, hasEmbedding, itemEmbeddingText } from "@/lib/ai/embedding";
+import { embed, hasEmbedding, itemEmbeddingFingerprint, itemEmbeddingText } from "@/lib/ai/embedding";
 
 export interface JobSummary {
   pending: number;
@@ -116,22 +116,22 @@ export function enqueueJob(input: {
   return { enqueued: true, id };
 }
 
-export function enqueueEmbeddingBackfillLocked(engine: SqliteEngine, itemId: string, expectedUpdatedAt: string): boolean {
+export function enqueueEmbeddingBackfillLocked(engine: SqliteEngine, itemId: string, contentFingerprint: string): boolean {
   return engine.enqueueJobLocked({
     id: randomUUID(),
     kind: "embedding.backfill",
     dedupeKey: `embedding.backfill:${itemId}`,
-    payload: { itemId, expectedUpdatedAt },
+    payload: { itemId, contentFingerprint },
     maxAttempts: 3,
     delayMs: 2000,
   });
 }
 
-export function enqueueEmbeddingBackfill(itemId: string, expectedUpdatedAt?: string): { enqueued: boolean; id: string } {
+export function enqueueEmbeddingBackfill(itemId: string, contentFingerprint?: string): { enqueued: boolean; id: string } {
   return enqueueJob({
     kind: "embedding.backfill",
     dedupeKey: `embedding.backfill:${itemId}`,
-    payload: expectedUpdatedAt ? { itemId, expectedUpdatedAt } : { itemId },
+    payload: contentFingerprint ? { itemId, contentFingerprint } : { itemId },
     maxAttempts: 3,
     delayMs: 2000,
   });
@@ -143,7 +143,7 @@ export async function runEmbeddingBackfillJob(
     engine?: SqliteEngine;
     embedFn?: (input: { description?: string; image?: string }) => Promise<number[] | undefined>;
   },
-): Promise<"completed" | "stale_lease" | "stale_item"> {
+): Promise<"completed" | "already_embedded" | "stale_lease" | "requeued_stale_content"> {
   const itemId = typeof job.payload.itemId === "string" ? job.payload.itemId : "";
   const engine = options?.engine ?? activeSqliteEngine();
   if (!itemId) {
@@ -154,13 +154,12 @@ export async function runEmbeddingBackfillJob(
   const snapshot = engine ? engine.readSnapshot() : await readDatabase();
   const record = snapshot.items.find(({ item }) => item.id === itemId);
   if (!record || hasEmbedding(record.embedding)) {
-    if (engine) return engine.completeJob(job.id, job.claimToken) ? "completed" : "stale_lease";
-    return "completed";
+    if (engine) return engine.completeJob(job.id, job.claimToken) ? "already_embedded" : "stale_lease";
+    return "already_embedded";
   }
 
-  const expectedUpdatedAt = typeof job.payload.expectedUpdatedAt === "string"
-    ? job.payload.expectedUpdatedAt
-    : record.item.updatedAt;
+  // Always compute fingerprint from the exact content snapshot we pass into embed().
+  const expectedContentFingerprint = itemEmbeddingFingerprint(record.item);
   const computeEmbed = options?.embedFn ?? embed;
   const vector = await computeEmbed({ description: itemEmbeddingText(record.item), image: record.item.imageUrl });
   if (!hasEmbedding(vector)) {
@@ -168,19 +167,21 @@ export async function runEmbeddingBackfillJob(
   }
 
   if (engine) {
-    // Atomically verify claim_token + lease_until + item updated_at, write vector, AND complete job in ONE transaction!
+    // Atomically verify claim_token + lease_until + embedding_json IS NULL + content fingerprint, write vector, AND complete job!
     return engine.completeEmbeddingBackfillIfOwned({
       jobId: job.id,
       claimToken: job.claimToken,
       itemId,
-      expectedUpdatedAt,
+      expectedContentFingerprint,
       vector: vector!,
     });
   }
 
   await updateDatabase((database) => {
     const target = database.items.find(({ item }) => item.id === itemId);
-    if (target && target.item.updatedAt === expectedUpdatedAt) target.embedding = vector;
+    if (target && !hasEmbedding(target.embedding) && itemEmbeddingFingerprint(target.item) === expectedContentFingerprint) {
+      target.embedding = vector;
+    }
   });
   return "completed";
 }
@@ -225,13 +226,15 @@ export async function processDueJobs(options?: {
         }
       } else if (job.kind === "embedding.backfill") {
         const outcome = await runEmbeddingBackfillJob(job, { engine });
-        if (outcome === "completed" || outcome === "stale_item") {
+        if (outcome === "completed" || outcome === "already_embedded") {
           if (!engine) {
             job.status = "completed";
             job.lastError = undefined;
             job.updatedAt = new Date().toISOString();
           }
           completed += 1;
+        } else if (outcome === "requeued_stale_content") {
+          requeued += 1;
         }
       } else {
         throw new Error(`Unsupported background job kind: ${job.kind}`);

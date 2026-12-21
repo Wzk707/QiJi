@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { notifyAgentTasks } from "@/lib/ai/agent-tasks";
 import { recordFoundMatches } from "@/lib/ai/discovery";
-import { embed, itemEmbeddingText } from "@/lib/ai/embedding";
+import { embed, itemEmbeddingFingerprint, itemEmbeddingText } from "@/lib/ai/embedding";
 import { listItems } from "@/lib/db/item-query";
 import { normalizeText } from "@/lib/db/item-text";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
@@ -128,6 +128,7 @@ export function POST(request: Request): Promise<Response> {
         const record: StoredItem = { item, ownerId, secretHint, contactInfo, privatePlace, privateTime, embedding, hasReportedTime: Boolean(date) };
         item.canVerify = privateVerification(record).length >= 2;
         const needBackfill = !embedding && Boolean(process.env.DASHSCOPE_API_KEY?.trim());
+        const contentFingerprint = needBackfill ? itemEmbeddingFingerprint(item) : "";
         let outboxEnqueuedInTx = false;
         await updateDatabase(database => {
           const { items, agentTasks } = database;
@@ -152,7 +153,7 @@ export function POST(request: Request): Promise<Response> {
             idempotency.commitInTx(engine, 201, { item });
             // True transactional outbox: enqueue embedding backfill inside the SAME BEGIN IMMEDIATE transaction as item creation.
             if (needBackfill) {
-              outboxEnqueuedInTx = enqueueEmbeddingBackfillLocked(engine, item.id, item.updatedAt);
+              outboxEnqueuedInTx = enqueueEmbeddingBackfillLocked(engine, item.id, contentFingerprint);
             }
           },
         });
@@ -161,7 +162,7 @@ export function POST(request: Request): Promise<Response> {
             ensureJobWorkerStarted();
             scheduleJobDrain(2000);
           } else {
-            enqueueEmbeddingBackfill(item.id, item.updatedAt);
+            enqueueEmbeddingBackfill(item.id, contentFingerprint);
           }
         }
         recordAudit({

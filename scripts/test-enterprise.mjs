@@ -801,7 +801,7 @@ async function main() {
         je1.close();
         je2.close();
 
-        // 16. Stale Backfill Worker MUST NOT overwrite newer vector OR stale item content version + Transactional Outbox atomicity!
+        // 16. Vector Backfill Fencing: lease expiry + status-only change + content-change requeue + already-embedded guard + Transactional Outbox!
         const vecDbPath = ${JSON.stringify(join(tempDir, "vec-fencing.sqlite"))};
         const ve1 = new SqliteEngine(vecDbPath);
         const ve2 = new SqliteEngine(vecDbPath);
@@ -818,8 +818,22 @@ async function main() {
             },
             {
               item: {
-                id: "vec-item-2", type: "found", title: "内容变更版本测试物品", description: "测试内容变更后旧向量不得写入",
+                id: "vec-item-status", type: "lost", title: "状态变更仍须补算测试", description: "补算期间状态变为已找回不应放弃补算",
+                category: "生活用品", location: "图书馆", color: "绿色", tags: [], status: "open", isDemo: false, canVerify: false,
+                occurredAt: t0, createdAt: t0, updatedAt: t0,
+              },
+            },
+            {
+              item: {
+                id: "vec-item-content", type: "found", title: "内容变更版本测试物品", description: "测试内容变更后旧向量不得写入并重入队",
                 category: "生活用品", location: "图书馆", color: "白色", tags: [], status: "open", isDemo: false, canVerify: false,
+                occurredAt: t0, createdAt: t0, updatedAt: t0,
+              },
+            },
+            {
+              item: {
+                id: "vec-item-existing", type: "found", title: "已有向量保护测试物品", description: "测试外部先写入有效向量后旧任务不得覆盖",
+                category: "生活用品", location: "图书馆", color: "蓝色", tags: [], status: "open", isDemo: false, canVerify: false,
                 occurredAt: t0, createdAt: t0, updatedAt: t0,
               },
             },
@@ -827,14 +841,13 @@ async function main() {
           claims: [],
         });
 
-        assert.equal(ve1.enqueueJob({ id: "vjob-1", kind: "embedding.backfill", payload: { itemId: "vec-item-1", expectedUpdatedAt: t0 }, maxAttempts: 3, delayMs: -100 }), true);
-        const vc1 = ve1.claimDueJobs(1, 30);
-        assert.equal(vc1.length, 1);
-
         const oldVec = Array.from({ length: 768 }, (_, i) => (i === 0 ? 1 : 0));
         const newVec = Array.from({ length: 768 }, (_, i) => (i === 1 ? 1 : 0));
+        const freshVec = Array.from({ length: 768 }, (_, i) => (i === 2 ? 1 : 0));
 
-        // Start slow stale Worker 1 (resolves after 90ms)
+        // 16a. Stale expired worker MUST NOT overwrite Worker 2's newer vector
+        assert.equal(ve1.enqueueJob({ id: "vjob-1", kind: "embedding.backfill", payload: { itemId: "vec-item-1" }, maxAttempts: 3, delayMs: -100 }), true);
+        const vc1 = ve1.claimDueJobs(1, 30);
         const slowWorker1 = runEmbeddingBackfillJob(vc1[0], {
           engine: ve1,
           embedFn: async () => {
@@ -842,39 +855,72 @@ async function main() {
             return oldVec;
           },
         });
-
-        // Wait 50ms -> lease expires -> Worker 2 reclaims and immediately writes newVec!
         await new Promise((r) => setTimeout(r, 50));
         const vc2 = ve2.claimDueJobs(1, 30_000);
-        assert.equal(vc2.length, 1);
         const res2 = await runEmbeddingBackfillJob(vc2[0], { engine: ve2, embedFn: async () => newVec });
         assert.equal(res2, "completed");
-
-        // Slow Worker 1 returns late -> MUST get stale_lease and MUST NOT overwrite newVec with oldVec!
         const res1 = await slowWorker1;
         assert.equal(res1, "stale_lease", "租约过期后旧执行者写向量必须返回 stale_lease");
-        const stored1 = ve2.readSnapshot().items.find(({ item }) => item.id === "vec-item-1");
-        assert.deepEqual(stored1?.embedding, newVec, "旧执行者绝不可覆盖新执行者已写入的向量");
+        assert.deepEqual(ve2.readSnapshot().items.find(({ item }) => item.id === "vec-item-1")?.embedding, newVec);
 
-        // Content-version check: mutate updated_at before backfill finishes -> must skip writing stale vector!
-        assert.equal(ve1.enqueueJob({ id: "vjob-2", kind: "embedding.backfill", payload: { itemId: "vec-item-2", expectedUpdatedAt: t0 }, maxAttempts: 3, delayMs: -100 }), true);
-        const vc3 = ve1.claimDueJobs(1, 30_000);
-        const t1 = new Date(Date.now() + 5000).toISOString();
-        const res3 = await runEmbeddingBackfillJob(vc3[0], {
+        // 16b. Status-only change (open -> resolved, updated_at bumped) MUST still complete and write vector!
+        assert.equal(ve1.enqueueJob({ id: "vjob-status", kind: "embedding.backfill", payload: { itemId: "vec-item-status" }, maxAttempts: 3, delayMs: -100 }), true);
+        const vcStatus = ve1.claimDueJobs(1, 30_000);
+        const resStatus = await runEmbeddingBackfillJob(vcStatus[0], {
           engine: ve1,
           embedFn: async () => {
             const snapNow = ve2.readSnapshot();
-            const target = snapNow.items.find(({ item }) => item.id === "vec-item-2")!;
-            target.item.updatedAt = t1;
+            const target = snapNow.items.find(({ item }) => item.id === "vec-item-status")!;
+            target.item.status = "resolved";
+            target.item.updatedAt = new Date(Date.now() + 5000).toISOString();
+            ve2.writeSnapshot(snapNow);
+            return newVec;
+          },
+        });
+        assert.equal(resStatus, "completed", "物品仅状态变更（如已找回）时补算任务必须正常完成并写入向量");
+        assert.deepEqual(ve2.readSnapshot().items.find(({ item }) => item.id === "vec-item-status")?.embedding, newVec);
+
+        // 16c. Actual content edit (title changed) MUST NOT write stale vector AND MUST requeue for fresh vector!
+        assert.equal(ve1.enqueueJob({ id: "vjob-content", kind: "embedding.backfill", payload: { itemId: "vec-item-content" }, maxAttempts: 3, delayMs: -100 }), true);
+        const vcContent = ve1.claimDueJobs(1, 30_000);
+        const resContent = await runEmbeddingBackfillJob(vcContent[0], {
+          engine: ve1,
+          embedFn: async () => {
+            const snapNow = ve2.readSnapshot();
+            const target = snapNow.items.find(({ item }) => item.id === "vec-item-content")!;
+            target.item.title = "修改后的全新物品标题";
+            target.item.updatedAt = new Date(Date.now() + 5000).toISOString();
             ve2.writeSnapshot(snapNow);
             return oldVec;
           },
         });
-        assert.equal(res3, "stale_item", "物品内容版本变更后不得写入过期向量");
-        const stored2 = ve2.readSnapshot().items.find(({ item }) => item.id === "vec-item-2");
-        assert.equal(stored2?.embedding, undefined, "内容版本变更时物品向量应保持未覆盖状态");
+        assert.equal(resContent, "requeued_stale_content", "物品内容变更后不得写入旧向量，且必须重入队");
+        assert.equal(ve2.readSnapshot().items.find(({ item }) => item.id === "vec-item-content")?.embedding, undefined);
+        // Re-claim the requeued job -> now succeeds with freshVec!
+        const vcContentRetry = ve2.claimDueJobs(1, 30_000);
+        assert.equal(vcContentRetry.length, 1);
+        const resContentRetry = await runEmbeddingBackfillJob(vcContentRetry[0], { engine: ve2, embedFn: async () => freshVec });
+        assert.equal(resContentRetry, "completed");
+        assert.deepEqual(ve2.readSnapshot().items.find(({ item }) => item.id === "vec-item-content")?.embedding, freshVec);
 
-        // Transactional outbox rollback check: aborting tx rolls back BOTH item and outbox job!
+        // 16d. Another operation writes a valid vector while updated_at stays unchanged -> old backfill MUST NOT overwrite it!
+        assert.equal(ve1.enqueueJob({ id: "vjob-existing", kind: "embedding.backfill", payload: { itemId: "vec-item-existing" }, maxAttempts: 3, delayMs: -100 }), true);
+        const vcExisting = ve1.claimDueJobs(1, 30_000);
+        const resExisting = await runEmbeddingBackfillJob(vcExisting[0], {
+          engine: ve1,
+          embedFn: async () => {
+            const snapNow = ve2.readSnapshot();
+            const target = snapNow.items.find(({ item }) => item.id === "vec-item-existing")!;
+            // Keep updatedAt identical while another operation writes newVec!
+            target.embedding = newVec;
+            ve2.writeSnapshot(snapNow);
+            return oldVec;
+          },
+        });
+        assert.equal(resExisting, "already_embedded", "外部已写入有效向量时旧任务必须返回 already_embedded 且不得覆盖");
+        assert.deepEqual(ve2.readSnapshot().items.find(({ item }) => item.id === "vec-item-existing")?.embedding, newVec);
+
+        // 16e. Transactional outbox rollback check: aborting tx rolls back BOTH item and outbox job!
         let aborted = false;
         try {
           ve1.inTransaction(() => {
@@ -887,7 +933,7 @@ async function main() {
               },
             });
             ve1.writeSnapshotLocked(snap);
-            enqueueEmbeddingBackfillLocked(ve1, "tx-rollback-item", t0);
+            enqueueEmbeddingBackfillLocked(ve1, "tx-rollback-item", "fp-rollback");
             throw new Error("simulated_crash_before_commit");
           });
         } catch {

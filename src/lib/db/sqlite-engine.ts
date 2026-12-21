@@ -5,6 +5,7 @@ import type { StoredItem } from "@/types/api";
 import type { AgentPhotoDraft, StoredAgentTask } from "@/lib/ai/agent-tasks";
 import type { ClaimNotice } from "@/types/claim";
 import { hasEmbedding } from "@/lib/ai/embedding-vector.mjs";
+import { itemEmbeddingFingerprint } from "@/lib/ai/embedding";
 import { SQLITE_MIGRATIONS } from "./migrations";
 import type { Database, StoredClaim } from "./store";
 
@@ -607,41 +608,95 @@ export class SqliteEngine {
     jobId: string;
     claimToken?: string;
     itemId: string;
-    expectedUpdatedAt?: string;
+    expectedContentFingerprint?: string;
     vector: number[];
-  }): "completed" | "stale_lease" | "stale_item" {
+  }): "completed" | "already_embedded" | "stale_lease" | "requeued_stale_content" {
     if (!input.claimToken || !hasEmbedding(input.vector)) return "stale_lease";
     const now = Date.now();
     const nowIso = new Date(now).toISOString();
     return this.inTransaction(() => {
       // 1. Fencing check: verify caller STILL holds an unexpired running claim for this job.
       const job = this.db.prepare(`
-        SELECT 1 FROM background_jobs
+        SELECT attempts, max_attempts FROM background_jobs
         WHERE id = ? AND status = 'running' AND claim_token = ? AND lease_until > ?
-      `).get(input.jobId, input.claimToken, now);
+      `).get(input.jobId, input.claimToken, now) as { attempts: number; max_attempts: number } | undefined;
       if (!job) return "stale_lease";
 
-      // 2. Verify item still exists and its content version (updated_at) matches expectedUpdatedAt.
-      const itemRow = this.db.prepare("SELECT updated_at FROM items WHERE id = ?").get(input.itemId) as
-        | { updated_at: string }
+      // 2. Inspect item's current vector & content fingerprint (decoupled from status-only updated_at changes!).
+      const itemRow = this.db.prepare(
+        "SELECT title, color, tags_json, description, image_url, embedding_json FROM items WHERE id = ?",
+      ).get(input.itemId) as
+        | {
+            title: string;
+            color: string;
+            tags_json: string;
+            description: string;
+            image_url: string | null;
+            embedding_json: string | null;
+          }
         | undefined;
+
       if (itemRow) {
-        if (input.expectedUpdatedAt && itemRow.updated_at !== input.expectedUpdatedAt) {
-          // Item content changed after vector generation began: do NOT overwrite with stale vector.
-          this.db.prepare(`
-            UPDATE background_jobs
-            SET status = 'completed', last_error = 'skipped_stale_item_version', worker_pid = NULL, worker_id = NULL, lease_until = NULL, claim_token = NULL, updated_at = ?
-            WHERE id = ? AND status = 'running' AND claim_token = ?
-          `).run(nowIso, input.jobId, input.claimToken);
-          return "stale_item";
+        // Guard A: Never overwrite a valid vector already written by another operation or worker.
+        if (typeof itemRow.embedding_json === "string") {
+          try {
+            if (hasEmbedding(JSON.parse(itemRow.embedding_json))) {
+              this.db.prepare(`
+                UPDATE background_jobs
+                SET status = 'completed', last_error = 'skipped_already_embedded', worker_pid = NULL, worker_id = NULL, lease_until = NULL, claim_token = NULL, updated_at = ?
+                WHERE id = ? AND status = 'running' AND claim_token = ?
+              `).run(nowIso, input.jobId, input.claimToken);
+              return "already_embedded";
+            }
+          } catch {
+            // Corrupt JSON vector can be safely overwritten below.
+          }
         }
-        this.db.prepare(`
+
+        // Guard B: Verify embedding content fingerprint (title/color/tags/description/imageUrl) — status changes are allowed!
+        const currentFingerprint = itemEmbeddingFingerprint({
+          title: itemRow.title,
+          color: itemRow.color ?? "",
+          tags: JSON.parse(itemRow.tags_json ?? "[]") as string[],
+          description: itemRow.description,
+          imageUrl: itemRow.image_url ?? undefined,
+        });
+        if (input.expectedContentFingerprint && currentFingerprint !== input.expectedContentFingerprint) {
+          // Content actually changed while computing vector: do NOT write stale vector; requeue with latest fingerprint!
+          const nextPayload = JSON.stringify({ itemId: input.itemId, contentFingerprint: currentFingerprint });
+          if (Number(job.attempts) < Number(job.max_attempts)) {
+            this.db.prepare(`
+              UPDATE background_jobs
+              SET status = 'pending', payload_json = ?, run_after = ?, last_error = 'requeued_content_changed',
+                  worker_pid = NULL, worker_id = NULL, lease_until = NULL, claim_token = NULL, updated_at = ?
+              WHERE id = ? AND status = 'running' AND claim_token = ?
+            `).run(nextPayload, now, nowIso, input.jobId, input.claimToken);
+          } else {
+            this.db.prepare(`
+              UPDATE background_jobs
+              SET status = 'failed', payload_json = ?, last_error = 'content_changed_max_attempts',
+                  worker_pid = NULL, worker_id = NULL, lease_until = NULL, claim_token = NULL, updated_at = ?
+              WHERE id = ? AND status = 'running' AND claim_token = ?
+            `).run(nextPayload, nowIso, input.jobId, input.claimToken);
+          }
+          return "requeued_stale_content";
+        }
+
+        const updated = this.db.prepare(`
           UPDATE items
           SET embedding_json = ?, embedding_model = ?, embedding_dim = ?, embedding_updated_at = ?
-          WHERE id = ?
+          WHERE id = ? AND embedding_json IS NULL
         `).run(
           JSON.stringify(input.vector), EMBEDDING_MODEL_NAME, EMBEDDING_DIMENSION, nowIso, input.itemId,
         );
+        if (Number(updated.changes) === 0) {
+          this.db.prepare(`
+            UPDATE background_jobs
+            SET status = 'completed', last_error = 'skipped_already_embedded', worker_pid = NULL, worker_id = NULL, lease_until = NULL, claim_token = NULL, updated_at = ?
+            WHERE id = ? AND status = 'running' AND claim_token = ?
+          `).run(nowIso, input.jobId, input.claimToken);
+          return "already_embedded";
+        }
       }
 
       // 3. Complete the job in the EXACT SAME BEGIN IMMEDIATE transaction as the vector update!

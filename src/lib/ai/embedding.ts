@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import sharp from "sharp";
@@ -42,8 +43,14 @@ async function prepareImage(source: string) {
   return "data:image/jpeg;base64," + jpeg.toString("base64");
 }
 
-export function itemEmbeddingText(item: Item) {
+export function itemEmbeddingText(item: Pick<Item, "title" | "color" | "tags" | "description">) {
   return [item.title, item.color, ...item.tags, item.description].filter(Boolean).join(" ").slice(0, 1000);
+}
+
+export function itemEmbeddingFingerprint(item: Pick<Item, "title" | "color" | "tags" | "description" | "imageUrl">): string {
+  return createHash("sha256")
+    .update(JSON.stringify({ text: itemEmbeddingText(item), imageUrl: item.imageUrl ?? null }))
+    .digest("hex");
 }
 
 export async function embed({ description, image }: { description?: string; image?: string }): Promise<number[] | undefined> {
