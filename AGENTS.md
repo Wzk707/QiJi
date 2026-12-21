@@ -18,7 +18,7 @@
 ## 2. 技术栈与已验收核心逻辑（严禁擅自推翻）
 - **框架**：Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4（部署于阿里云 ECS + Apache 反代 + systemd）
 - **数据持久化**：本地 JSON 存储（`data/campus.json`，内置种子向量缓存 `data/seed-embeddings.json` 支持毫秒级重置恢复；无持久化磁盘时自动降级内存态）
-- **识图与多轮对话 AI**：智谱 `glm-4v-flash` / `glm-4-flash`（`ZHIPU_API_KEY`），支持小智多轮上下文自然对话（`chat` / `collect` / `search` 三模式）、发图识物、发布页 AI 帮填与后台静默提取特征词、防冒领出题与语义评分。
+- **识图与多轮对话 AI**：智谱 `glm-4v-flash` / `glm-4-flash`（`ZHIPU_API_KEY`），支持小智多轮上下文自然对话（`chat` / `collect` / `search` 三模式）、发图识物、发布页 AI 帮填与后台静默提取特征词。防冒领使用开放题，模型辅助选题，服务端根据未公开线索、登记的同义答案和明确的口语转换计分。
 - **跨模态匹配核心（已实测验收）**：
   - 阿里云百炼 `tongyi-embedding-vision-flash`（768 维，`DASHSCOPE_API_KEY`），支持文字搜图 / 以图搜图与寻物/招领双向检索；
   - 双模态余弦相似度校准（针对百炼实测分布避免同模态饱和与跨模态低分噪音）：

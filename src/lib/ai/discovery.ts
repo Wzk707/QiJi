@@ -180,7 +180,7 @@ function rank(clues: Clues, candidates: StoredItem[], query?: number[]): MatchRe
       if (kindConflict) return false;
       if (match.category === 0 && (match.vector ?? 0) < 60) return false;
       // When neither category nor location confirmed a match, require stronger semantic similarity so unrelated queries (e.g. "吉他") return empty cleanly.
-      if (match.category !== 100 && (match.location ?? 0) < 60 && (match.vector ?? 0) < 62) return false;
+      if (!clues.hasImage && match.category !== 100 && (match.location ?? 0) < 60 && (match.vector ?? 0) < 62) return false;
       return match.score >= MIN_VISIBLE_SCORE;
     })
     .map(({ match }) => match);

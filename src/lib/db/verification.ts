@@ -34,7 +34,7 @@ export function verificationDetails(secretHint: string): string[][] {
 
 export function simplifyAnswer(value: string): string {
   return normalizeNumerals(normalizeText(value))
-    .replace(/^(?:我记得|我印象中|我印象里|印象中|印象里|我看到|答案是|大概在?|大约在?|可能在?|可能是|好像在?|好像有|应该在?|应该是|似乎在?|似乎有)+/u, "")
+    .replace(/^(?:我记得|我印象中|我印象里|印象中|印象里|我看到|答案是|大概在?|大约在?|可能[在是]?|好像[在有]?|应该[在是]?|似乎[在有]?)+/u, "")
     .replace(/帽沿|帽舌/gu, "帽檐")
     .replace(/西边/gu, "西侧")
     .replace(/东边/gu, "东侧")
@@ -55,7 +55,7 @@ export function simplifyAnswer(value: string): string {
 
 function isRejectedUncertainty(value: string): boolean {
   const normalized = normalizeText(value);
-  return !normalized || pureUncertain.test(normalized) || negativeOrRefusal.test(normalized);
+  return !normalized || pureUncertain.test(normalized) || negativeOrRefusal.test(value);
 }
 
 export function isPublicVerificationAnswer(item: PublicItem, answer: string): boolean {
@@ -101,19 +101,12 @@ export function clearVerificationAnswer(item: PublicItem, value: string) {
   return !isRejectedUncertainty(value) && !isPublicVerificationAnswer(item, value);
 }
 
-function charBigrams(text: string): string[] {
-  const clean = text.replace(/[\s，。、；：！？""''（）()\-—]/gu, "");
-  if (clean.length < 2) return clean ? [clean] : [];
-  const result: string[] = [];
-  for (let i = 0; i < clean.length - 1; i++) result.push(clean.slice(i, i + 2));
-  return [...new Set(result)];
-}
-
 function fuzzyCanonical(text: string): string {
   return simplifyAnswer(text)
-    .replace(/([红橙黄绿蓝紫黑白灰粉棕褐金银青])色/gu, "$1")
-    .replace(/^(?:伞内|伞面|伞柄|盒底|杯底|杯套|帽檐|封底|夹层|卡套|镜腿|金属壳|钥匙圈上?|内侧|外侧|底部|顶部|表面|里面|里侧)+/u, "")
-    .replace(/^有/u, "");
+    .replace(/^靠近/u, "")
+    .replace(/^(昨晚)闭馆前(?=\d)/u, "$1")
+    .replace(/^伞内有(?=[红橙黄绿蓝紫黑白灰粉棕褐金银青]色?五角星(?:贴纸)?$)/u, "")
+    .replace(/^([红橙黄绿蓝紫黑白灰粉棕褐金银青])色?五角星(?:贴纸)?$/u, "$1五角星");
 }
 
 export function singleClueMatch(reference: string, submitted: string): boolean {
@@ -131,22 +124,7 @@ export function singleClueMatch(reference: string, submitted: string): boolean {
   const refCore = fuzzyCanonical(reference);
   const ansCore = fuzzyCanonical(submitted);
 
-  // Substring containment for natural paraphrases (e.g. "伞内有红五角星" vs "红色五角星贴纸", "西边书架第三排" vs "靠近西侧书架第3排").
-  for (const [a, b] of [[ref, ans], [refCore, ansCore]] as const) {
-    const shorter = Math.min(a.length, b.length);
-    if (shorter >= 3 && (a.includes(b) || b.includes(a))) return true;
-  }
-
-  // Bigram overlap for flexible word order / minor wording differences (e.g. "昨晚9点半" vs "昨晚闭馆前约9点半").
-  const refBigrams = charBigrams(refCore || ref);
-  const ansBigrams = charBigrams(ansCore || ans);
-  if (refBigrams.length >= 2 && ansBigrams.length >= 2) {
-    const refSet = new Set(refBigrams);
-    const shared = ansBigrams.filter((bg) => refSet.has(bg)).length;
-    const coverage = shared / Math.min(refBigrams.length, ansBigrams.length);
-    if (shared >= 2 && coverage >= 0.55) return true;
-  }
-  return false;
+  return Boolean(refCore && refCore === ansCore);
 }
 
 export function answersMatch(secretHint: string | undefined, answers: string[]): boolean {

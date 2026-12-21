@@ -52,6 +52,7 @@ try {
     return reply.headers.get("set-cookie").split(";")[0];
   }
   const cookie = await session();
+  assert.equal((await fetch(url + "/items/unknown-demo-item")).status, 404);
   const otherCookie = await session();
   async function api(path, { method = "GET", body, status = 200, headers } = {}) {
     const response = await fetch(url + path, {
@@ -121,6 +122,9 @@ try {
   assert.equal(item.canVerify, true);
   assert.equal(item.isDemo, false);
   const itemPath = `/api/items/${item.id}`;
+  const detailHtml = await fetch(url + "/items/" + item.id).then(r => r.text());
+  assert.ok(detailHtml.includes(item.title));
+  assert.doesNotMatch(detailHtml, /demo_finder_01|鹅黄色划痕|青色月亮|紫色恐龙挂件/u);
   const claimsPath = `/api/claims?itemId=${item.id}`;
   assert.deepEqual((await api(itemPath)).item, item);
   await api("/api/items/missing", { status: 404 });
@@ -274,14 +278,14 @@ try {
   } });
   const contextRound = await step(needsContext.id, "start");
   assert.equal(contextRound.question.total, 2);
-  assert.equal(contextRound.question.options?.length, 4, "place question should offer 4 shuffled options");
-  assert.ok(contextRound.question.options.includes("三楼靠窗第4个座位"));
+  assert.equal(contextRound.question.options, undefined);
+  assert.ok(!JSON.stringify(contextRound).includes("三楼靠窗第4个座位"));
   const timeQuestion = await reply(needsContext.id, contextRound.question, "可能是三楼靠窗第四个座位");
-  assert.equal(timeQuestion.question.options?.length, 4, "time question should offer 4 shuffled options");
-  assert.ok(timeQuestion.question.options.includes("周三晚自习结束前"));
+  assert.equal(timeQuestion.question.options, undefined);
+  assert.ok(!JSON.stringify(timeQuestion).includes("周三晚自习结束前"));
   assert.equal((await reply(needsContext.id, timeQuestion.question, "周三晚自习结束前")).phase, "approved");
 
-  // Hybrid verification: 2 MCQ (place + time) + 1 open feature question with natural fuzzy paraphrase grading.
+  // Private place, time and feature clues stay server-side while supported spoken variants still score.
   const { item: hybridItem } = await api("/api/items", { method: "POST", status: 201, body: {
     ...fixture,
     title: "测试黑色晴雨伞",
@@ -291,11 +295,11 @@ try {
     privateTime: "昨晚闭馆前约9点半",
   } });
   const h1 = await step(hybridItem.id, "start");
-  assert.equal(h1.question.options?.length, 4);
-  assert.ok(h1.question.options.includes("靠近西侧书架第3排"));
+  assert.equal(h1.question.options, undefined);
+  assert.ok(!JSON.stringify(h1).includes("靠近西侧书架第3排"));
   const h2 = await reply(hybridItem.id, h1.question, "西边书架第三排");
-  assert.equal(h2.question.options?.length, 4);
-  assert.ok(h2.question.options.includes("昨晚闭馆前约9点半"));
+  assert.equal(h2.question.options, undefined);
+  assert.ok(!JSON.stringify(h2).includes("昨晚闭馆前约9点半"));
   const h3 = await reply(hybridItem.id, h2.question, "可能是昨晚9点半");
   assert.equal(h3.question.options, undefined, "3rd question (hidden feature) should be open-ended");
   const hDone = await reply(hybridItem.id, h3.question, "伞内有红五角星");
@@ -721,7 +725,11 @@ try {
     const grade = answer => gradeClaim(record, featureQuestions, ["黄色星形挂件", answer, "银色金属纽扣"]);
     assert.equal(await grade("我记得，有一个黄色星形挂件。"), 1, "normalized duplicate cannot earn a second point");
     assert.equal(await grade("柠檬黄星形挂件"), 1, "a known alias cannot be reassigned to another clue by the model");
-    assert.equal(await grade("星形挂件是红色的"), 2, "a distinct valid detail can still be matched semantically");
+    assert.equal(await grade("红色星形挂件"), 2, "a distinct valid detail can still score");
+    assert.equal(await grade("星形挂件"), 1, "partial details cannot earn a point from a model response");
+    const { singleClueMatch } = loadTs("../src/lib/db/verification.ts", import.meta.url);
+    assert.equal(singleClueMatch("靠近西侧书架第3排", "西侧书架第4排"), false);
+    assert.equal(singleClueMatch("昨晚闭馆前约9点半", "昨晚8点半"), false);
   } finally {
     globalThis.fetch = originalFetch;
     process.env.ZHIPU_API_KEY = "";
