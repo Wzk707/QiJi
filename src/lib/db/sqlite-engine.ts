@@ -682,21 +682,15 @@ export class SqliteEngine {
           return "requeued_stale_content";
         }
 
-        const updated = this.db.prepare(`
+        // Guard A already verified inside this BEGIN IMMEDIATE transaction that no valid 768-dim vector exists
+        // (either NULL or corrupt/wrong-dimension), so we can safely write or repair embedding_json here.
+        this.db.prepare(`
           UPDATE items
           SET embedding_json = ?, embedding_model = ?, embedding_dim = ?, embedding_updated_at = ?
-          WHERE id = ? AND embedding_json IS NULL
+          WHERE id = ?
         `).run(
           JSON.stringify(input.vector), EMBEDDING_MODEL_NAME, EMBEDDING_DIMENSION, nowIso, input.itemId,
         );
-        if (Number(updated.changes) === 0) {
-          this.db.prepare(`
-            UPDATE background_jobs
-            SET status = 'completed', last_error = 'skipped_already_embedded', worker_pid = NULL, worker_id = NULL, lease_until = NULL, claim_token = NULL, updated_at = ?
-            WHERE id = ? AND status = 'running' AND claim_token = ?
-          `).run(nowIso, input.jobId, input.claimToken);
-          return "already_embedded";
-        }
       }
 
       // 3. Complete the job in the EXACT SAME BEGIN IMMEDIATE transaction as the vector update!

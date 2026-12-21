@@ -920,6 +920,18 @@ async function main() {
         assert.equal(resExisting, "already_embedded", "外部已写入有效向量时旧任务必须返回 already_embedded 且不得覆盖");
         assert.deepEqual(ve2.readSnapshot().items.find(({ item }) => item.id === "vec-item-existing")?.embedding, newVec);
 
+        // 16d-2. Non-null INVALID/short vector in DB MUST be repaired by backfill instead of left broken!
+        const repairRaw = new rawMod.DatabaseSync(vecDbPath);
+        repairRaw.prepare(
+          "INSERT INTO items (id, type, title, category, location, color, tags_json, description, status, is_demo, can_verify, occurred_at, created_at, updated_at, embedding_json) VALUES ('vec-item-corrupt', 'found', '损坏向量修复测试', '其他', '图书馆', '黑色', '[]', '维度不足的无效向量应被补算修复', 'open', 0, 0, ?, ?, ?, '[0.1,0.2,0.3]')",
+        ).run(t0, t0, t0);
+        repairRaw.close();
+        assert.equal(ve1.enqueueJob({ id: "vjob-corrupt", kind: "embedding.backfill", payload: { itemId: "vec-item-corrupt" }, maxAttempts: 3, delayMs: -100 }), true);
+        const vcCorrupt = ve1.claimDueJobs(1, 30_000);
+        const resCorrupt = await runEmbeddingBackfillJob(vcCorrupt[0], { engine: ve1, embedFn: async () => freshVec });
+        assert.equal(resCorrupt, "completed", "非空但维度无效的向量必须被补算修复并返回 completed");
+        assert.deepEqual(ve2.readSnapshot().items.find(({ item }) => item.id === "vec-item-corrupt")?.embedding, freshVec);
+
         // 16e. Transactional outbox rollback check: aborting tx rolls back BOTH item and outbox job!
         let aborted = false;
         try {
