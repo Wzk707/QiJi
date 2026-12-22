@@ -1,0 +1,76 @@
+import { applyClaim, readClaim } from "@/lib/db/claim-flow";
+import { recordAudit } from "@/lib/domain/audit";
+import { withIdempotency } from "@/lib/domain/idempotency";
+import type { ClaimInput, ClaimProgress } from "@/types/claim";
+import { json, respond } from "../_http";
+import { actor } from "../_session";
+import { choice, invalid, readObject, requiredString } from "../_validation";
+
+export const runtime = "nodejs";
+
+export function GET(request: Request) {
+  return respond(async () => {
+    const viewer = await actor(request, "loser");
+    const itemId = requiredString(new URL(request.url).searchParams.get("itemId") ?? undefined, "物品 ID", 80);
+    return json(await readClaim(itemId, viewer.id));
+  }, request);
+}
+
+export function POST(request: Request) {
+  return respond(async ({ requestId }) => {
+    const viewer = await actor(request, "loser");
+    const body = await readObject(request);
+    const itemId = requiredString(body.itemId, "物品 ID", 80);
+    const action = choice(body.action, ["start", "answer", "manual", "note", "received"], "认领操作");
+    let input: ClaimInput;
+    switch (action) {
+      case "answer": {
+        if (body.number !== 1 && body.number !== 2 && body.number !== 3) invalid("请按顺序回答。");
+        input = {
+          action,
+          itemId,
+          number: body.number,
+          round: requiredString(body.round, "核验编号", 36),
+          answer: requiredString(body.answer, "回答", 240),
+        };
+        break;
+      }
+      case "manual":
+        input = { action, itemId, evidence: requiredString(body.evidence, "补充说明", 600) };
+        break;
+      case "note":
+        input = { action, itemId, note: requiredString(body.note, "交接留言", 200) };
+        break;
+      default:
+        input = { action, itemId };
+    }
+
+    const result = await withIdempotency<ClaimProgress>(
+      request,
+      `claims:post:${viewer.id}`,
+      input,
+      async (idempotency) => {
+        const progress = await applyClaim(input, viewer.id, viewer.session, {
+          afterWriteLocked: (engine, committed) => idempotency.commitInTx(engine, 200, committed),
+        });
+        recordAudit({
+          requestId,
+          actorId: viewer.id,
+          actorRole: viewer.role,
+          action: `claim.${action}`,
+          resourceType: "item",
+          resourceId: itemId,
+          outcome: "success",
+          metadata: { phase: progress.phase, itemStatus: progress.itemStatus },
+        });
+        return { status: 200, body: progress };
+      },
+    );
+
+    return json(
+      result.body,
+      result.status,
+      result.replayed ? { "X-Idempotent-Replay": "true" } : undefined,
+    );
+  }, request);
+}

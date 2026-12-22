@@ -1,0 +1,358 @@
+import { existsSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import type { Claim, ResetDemoResult, StoredItem } from "@/types/api";
+import { seedItems } from "./seed";
+import { syncSeedEmbeddings } from "./seed-embeddings";
+import { writeJson } from "./json-file";
+import { privateVerification } from "./verification";
+import { isNodeSqliteAvailable, SqliteEngine } from "./sqlite-engine";
+import type { AgentPhotoDraft, StoredAgentTask } from "@/lib/ai/agent-tasks";
+import type { ClaimQuestion } from "@/lib/ai/claim-verification";
+import type { ClaimNotice } from "@/types/claim";
+
+export interface StoredClaim extends Claim {
+  evidence?: string;
+  applicantId?: string;
+  finderId?: string;
+  failures?: number;
+  score?: number;
+  round?: { id: string; questions: ClaimQuestion[]; answers: string[] };
+  note?: string;
+  claimantConfirmed?: boolean;
+  finderConfirmed?: boolean;
+  resolvedAt?: string;
+}
+
+export interface Database {
+  version: 1;
+  items: StoredItem[];
+  claims: StoredClaim[];
+  agentTasks?: StoredAgentTask[];
+  agentPhotoDrafts?: AgentPhotoDraft[];
+  claimNotices?: Array<ClaimNotice & { recipient: string }>;
+}
+
+export interface StorageEngineInfo {
+  engine: "sqlite" | "json" | "memory";
+  schemaVersion: number;
+  journalMode?: string;
+}
+
+const rawDataFile = process.env.CAMPUS_DATA_FILE?.trim();
+const rawSqliteFile = process.env.CAMPUS_SQLITE_FILE?.trim();
+const requestedEngine = process.env.CAMPUS_STORAGE_ENGINE?.trim().toLowerCase();
+
+function resolveStorageConfig() {
+  const defaultDir = process.env.VERCEL ? join(tmpdir(), "zhixun-campus") : "data";
+  const isSqlitePath = (value?: string) => Boolean(value && /\.(?:sqlite|sqlite3|db)$/i.test(value));
+  // Explicit CAMPUS_STORAGE_ENGINE always takes highest precedence (enabling instant json rollback).
+  const wantSqlite = requestedEngine === "json"
+    ? false
+    : requestedEngine === "sqlite"
+      || Boolean(rawSqliteFile)
+      || isSqlitePath(rawDataFile);
+  const useSqlite = wantSqlite && isNodeSqliteAvailable();
+
+  if (useSqlite) {
+    const sqliteFile = resolve(rawSqliteFile || (isSqlitePath(rawDataFile) ? rawDataFile! : join(defaultDir, "campus.sqlite")));
+    const jsonFallbackFile = resolve(rawDataFile && !isSqlitePath(rawDataFile) ? rawDataFile : join(dirname(sqliteFile), "campus.json"));
+    return {
+      mode: "sqlite" as const,
+      file: sqliteFile,
+      jsonImportFile: jsonFallbackFile,
+      seedCacheFile: join(dirname(sqliteFile), "seed-embeddings.json"),
+    };
+  }
+
+  const jsonFile = resolve(/*turbopackIgnore: true*/ rawDataFile || join(defaultDir, "campus.json"));
+  return {
+    mode: "json" as const,
+    file: jsonFile,
+    jsonImportFile: jsonFile,
+    seedCacheFile: join(dirname(jsonFile), "seed-embeddings.json"),
+  };
+}
+
+const config = resolveStorageConfig();
+
+interface StorageState {
+  queue: Promise<void>;
+  memoryOnly: boolean;
+  snapshot?: Database;
+  fileStamp?: { mtimeMs: number; size: number };
+  sqlite?: SqliteEngine;
+}
+
+const processState = globalThis as typeof globalThis & { campusStores?: Map<string, StorageState> };
+const stores = (processState.campusStores ??= new Map());
+const storeKey = `${config.mode}:${config.file}`;
+const storage = stores.get(storeKey) ?? { queue: Promise.resolve(), memoryOnly: false };
+stores.set(storeKey, storage);
+
+function serialize<T>(operation: () => Promise<T>): Promise<T> {
+  const result = storage.queue.then(operation);
+  storage.queue = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+function getOrOpenSqlite(): SqliteEngine | undefined {
+  if (config.mode !== "sqlite" || storage.memoryOnly) return undefined;
+  if (!storage.sqlite) {
+    try {
+      storage.sqlite = new SqliteEngine(config.file);
+    } catch {
+      switchToMemory("SQLite");
+      return undefined;
+    }
+  }
+  return storage.sqlite;
+}
+
+async function initialDatabase(previous?: StoredItem[]): Promise<Database> {
+  const items = seedItems();
+  await syncSeedEmbeddings(config.seedCacheFile, items, previous);
+  const demoCard = items.find(({ item }) => item.id === "demo-found-card");
+  const now = new Date(Date.now() - 45 * 60_000).toISOString();
+  const demoClaims: StoredClaim[] = demoCard ? [{
+    id: "demo-claim-card-review",
+    itemId: demoCard.item.id,
+    claimantName: "失主（演示）",
+    passed: false,
+    status: "pending",
+    method: "manual",
+    evidence: "校园卡套是深蓝色带挂绳的，夹层里面贴了一张橘色小猫咪贴纸，应该是在弘文楼二楼饮水机旁掉的。",
+    applicantId: "demo:loser",
+    finderId: "demo:finder",
+    createdAt: now,
+    updatedAt: now,
+    failures: 1,
+  }] : [];
+  const demoNotices = demoCard ? [{
+    id: "demo-notice-card-review",
+    recipient: "demo:finder",
+    itemId: demoCard.item.id,
+    title: demoCard.item.title,
+    text: "有失主提交了人工认领复核申请，请核对夹层贴纸线索后决定是否解锁联系方式。",
+    createdAt: now,
+  }] : [];
+  return { version: 1, items, claims: demoClaims, claimNotices: demoNotices };
+}
+
+function restoreClaimState(database: Database): Database {
+  const pendingItems = new Set(database.claims.filter(({ status }) => status === "pending").map(({ itemId }) => itemId));
+  for (const record of database.items) {
+    const { item } = record;
+    item.canVerify = privateVerification(record).length >= 2;
+    if (item.status === "verifying" && !pendingItems.has(item.id)) item.status = "open";
+  }
+  return database;
+}
+
+function switchToMemory(backend = "JSON") {
+  storage.memoryOnly = true;
+  console.warn(`[campus] ${backend} storage unavailable. Using process memory for demo data.`);
+}
+
+function trimHistories(database: Database) {
+  const { agentTasks, claimNotices } = database;
+  const excessTasks = Math.max(0, (agentTasks?.length ?? 0) - 50);
+  const excessNotices = Math.max(0, (claimNotices?.length ?? 0) - 200);
+  if (excessTasks) agentTasks?.splice(0, excessTasks);
+  if (excessNotices) claimNotices?.splice(0, excessNotices);
+  return excessTasks > 0 || excessNotices > 0;
+}
+
+async function tryImportLegacyJson(): Promise<Database | undefined> {
+  if (!existsSync(/*turbopackIgnore: true*/ config.jsonImportFile)) return undefined;
+  try {
+    const parsed: Database = JSON.parse(await readFile(/*turbopackIgnore: true*/ config.jsonImportFile, "utf8"));
+    if (parsed?.version === 1 && Array.isArray(parsed.items) && Array.isArray(parsed.claims) && parsed.items.length > 0) {
+      return parsed;
+    }
+  } catch {
+    // Ignore invalid companion JSON and fall back to fresh seed data.
+  }
+  return undefined;
+}
+
+async function save(database: Database): Promise<void> {
+  trimHistories(database);
+  storage.fileStamp = undefined;
+  storage.snapshot = structuredClone(database);
+  if (storage.memoryOnly) return;
+
+  if (config.mode === "sqlite") {
+    const engine = getOrOpenSqlite();
+    if (!engine) return;
+    try {
+      engine.writeSnapshot(database);
+    } catch {
+      switchToMemory("SQLite");
+    }
+    return;
+  }
+
+  try {
+    await writeJson(config.file, database);
+  } catch {
+    switchToMemory("JSON");
+  }
+}
+
+async function load(): Promise<Database> {
+  if (storage.memoryOnly) return restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
+
+  if (config.mode === "sqlite") {
+    const engine = getOrOpenSqlite();
+    if (!engine) return restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
+    try {
+      if (!engine.hasItems()) {
+        const imported = await tryImportLegacyJson();
+        const seeded = restoreClaimState(imported ?? await initialDatabase());
+        await syncSeedEmbeddings(config.seedCacheFile, seeded.items);
+        await save(seeded);
+        return seeded;
+      }
+      const database = restoreClaimState(engine.readSnapshot());
+      const trimmed = trimHistories(database);
+      if (await syncSeedEmbeddings(config.seedCacheFile, database.items) || trimmed) {
+        await save(database);
+      } else {
+        storage.snapshot = structuredClone(database);
+      }
+      return database;
+    } catch {
+      switchToMemory("SQLite");
+      const database = restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
+      return database;
+    }
+  }
+
+  try {
+    const { mtimeMs, size } = await stat(/*turbopackIgnore: true*/ config.file);
+    if (storage.snapshot && storage.fileStamp?.mtimeMs === mtimeMs && storage.fileStamp.size === size) {
+      return structuredClone(storage.snapshot);
+    }
+    const database: Database = JSON.parse(await readFile(/*turbopackIgnore: true*/ config.file, "utf8"));
+    if (database?.version !== 1 || !Array.isArray(database.items) || !Array.isArray(database.claims)) {
+      throw new Error("Unsupported campus database format");
+    }
+    restoreClaimState(database);
+    const trimmed = trimHistories(database);
+    if (await syncSeedEmbeddings(config.seedCacheFile, database.items) || trimmed) await save(database);
+    else {
+      storage.snapshot = structuredClone(database);
+      storage.fileStamp = { mtimeMs, size };
+    }
+    return database;
+  } catch (error) {
+    storage.fileStamp = undefined;
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") switchToMemory("JSON");
+    const database = restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
+    if (!storage.snapshot) await save(database);
+    return database;
+  }
+}
+
+export function activeSqliteEngine(): SqliteEngine | undefined {
+  return getOrOpenSqlite();
+}
+
+export function storageEngineInfo(): StorageEngineInfo {
+  if (storage.memoryOnly) return { engine: "memory", schemaVersion: 0 };
+  if (config.mode === "sqlite") {
+    const engine = getOrOpenSqlite();
+    if (engine) {
+      return {
+        engine: "sqlite",
+        schemaVersion: engine.schemaVersion(),
+        journalMode: engine.journalMode,
+      };
+    }
+    return { engine: "memory", schemaVersion: 0 };
+  }
+  return { engine: "json", schemaVersion: 1 };
+}
+
+export function getActorPointsFromLedger(actorId: string): number | undefined {
+  const engine = getOrOpenSqlite();
+  return engine ? engine.getActorLedgerPoints(actorId) : undefined;
+}
+
+export function readDatabase(): Promise<Database> {
+  return serialize(load);
+}
+
+export function storageMode(): "file" | "memory" {
+  return storage.memoryOnly ? "memory" : "file";
+}
+
+export interface UpdateDatabaseOptions<T> {
+  afterWriteLocked?: (engine: SqliteEngine, result: T) => void;
+}
+
+function isStorageIoError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const code = (error as NodeJS.ErrnoException).code;
+  if (typeof code === "string" && /^(?:ERR_SQLITE_|SQLITE_|EACCES|EROFS|ENOSPC|EIO|ENOENT|EPERM|EMFILE)/i.test(code)) {
+    return true;
+  }
+  return /sqlite|database is locked|readonly database|disk i\/o|no space left/i.test(error.message);
+}
+
+export function updateDatabase<T>(
+  change: (database: Database) => T,
+  options?: UpdateDatabaseOptions<T>,
+): Promise<T> {
+  return serialize(async () => {
+    if (config.mode === "sqlite" && !storage.memoryOnly) {
+      const engine = getOrOpenSqlite();
+      if (engine) {
+        // Ensure initial seeding / legacy JSON import has completed before entering the write transaction.
+        if (!engine.hasItems()) await load();
+        let callbackThrew = false;
+        try {
+          const { result, snapshot } = engine.inTransaction(() => {
+            // Read latest committed state AFTER acquiring BEGIN IMMEDIATE lock so concurrent processes never lose updates.
+            const database = restoreClaimState(engine.readSnapshot());
+            let outcome: T;
+            try {
+              outcome = change(database);
+            } catch (err) {
+              callbackThrew = true;
+              throw err;
+            }
+            trimHistories(database);
+            engine.writeSnapshotLocked(database);
+            options?.afterWriteLocked?.(engine, outcome);
+            return { result: outcome, snapshot: database };
+          });
+          storage.snapshot = structuredClone(snapshot);
+          await syncSeedEmbeddings(config.seedCacheFile, snapshot.items);
+          return result;
+        } catch (error) {
+          // Business or ordinary callback errors MUST roll back and propagate verbatim — never degrade to memory or re-run!
+          if (callbackThrew || !isStorageIoError(error)) throw error;
+          switchToMemory("SQLite");
+        }
+      }
+    }
+
+    const database = await load();
+    const result = change(database);
+    await syncSeedEmbeddings(config.seedCacheFile, database.items);
+    await save(database);
+    return result;
+  });
+}
+
+export function resetDatabase(): Promise<ResetDemoResult> {
+  return serialize(async () => {
+    const current = await load();
+    const database = await initialDatabase(current.items);
+    await save(database);
+    return { reset: true, totalItems: database.items.length };
+  });
+}
