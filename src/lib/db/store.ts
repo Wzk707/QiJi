@@ -9,7 +9,7 @@ import { writeJson } from "./json-file";
 import { privateVerification } from "./verification";
 import { isNodeSqliteAvailable, SqliteEngine } from "./sqlite-engine";
 import type { AgentPhotoDraft, StoredAgentTask } from "@/lib/ai/agent-tasks";
-import type { ClaimQuestion } from "@/lib/ai/claim-verification";
+import type { ClaimBrief, ClaimRound } from "@/types/claim";
 import type { ClaimNotice } from "@/types/claim";
 
 export interface StoredClaim extends Claim {
@@ -18,11 +18,12 @@ export interface StoredClaim extends Claim {
   finderId?: string;
   failures?: number;
   score?: number;
-  round?: { id: string; questions: ClaimQuestion[]; answers: string[] };
+  round?: { id: string; questions: unknown[]; answers: string[] };
   note?: string;
   claimantConfirmed?: boolean;
   finderConfirmed?: boolean;
   resolvedAt?: string;
+  review?: { contact?: string; rounds?: ClaimRound[]; brief?: ClaimBrief; code?: string };
 }
 
 export interface Database {
@@ -127,7 +128,7 @@ async function initialDatabase(previous?: StoredItem[]): Promise<Database> {
     finderId: "demo:finder",
     createdAt: now,
     updatedAt: now,
-    failures: 1,
+    review: { contact: "DemoOwner251" },
   }] : [];
   const demoNotices = demoCard ? [{
     id: "demo-notice-card-review",
@@ -141,6 +142,22 @@ async function initialDatabase(previous?: StoredItem[]): Promise<Database> {
 }
 
 function restoreClaimState(database: Database): Database {
+  const records = new Map(database.items.map(record => [record.item.id, record]));
+  for (const claim of database.claims) {
+    if (claim.resolvedAt) continue;
+    if (claim.status === "approved" && claim.method === "automatic") {
+      const record = records.get(claim.itemId);
+      if (record?.item.status === "claimed") record.item.status = "open";
+      claim.status = "pending";
+      claim.passed = false;
+      claim.claimantConfirmed = false;
+      claim.finderConfirmed = false;
+      claim.note = undefined;
+      claim.evidence ||= claim.round?.answers.join("；") || undefined;
+      claim.method = "manual";
+    }
+    claim.round = undefined;
+  }
   const pendingItems = new Set(database.claims.filter(({ status }) => status === "pending").map(({ itemId }) => itemId));
   for (const record of database.items) {
     const { item } = record;

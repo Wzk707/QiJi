@@ -1,5 +1,6 @@
 import { advanceDialogue, buildPublicCampusContext } from "@/lib/ai/agent-dialogue";
 import { createAgentTask, getAgentTask, saveAgentPhoto, updateAgentTask } from "@/lib/ai/agent-tasks";
+import { publicItem } from "@/lib/db/public-item";
 import { readDatabase } from "@/lib/db/store";
 import { guardUserInput, redactAgentText, safeAgentField, safeAgentHistory } from "@/lib/ai/agent-safety";
 import { AGENT_FIELDS, type AgentDraft, type AgentTurnResult } from "@/types/agent";
@@ -65,7 +66,7 @@ export function POST(request: Request) {
     const existingTask = getAgentTask(database, id, session);
     const [turn, photoEmbedding] = await Promise.all([
       advanceDialogue(draft, redactAgentText(message), image, history, Boolean(existingTask),
-        () => buildPublicCampusContext(database.items.map(({ item }) => item))),
+        () => buildPublicCampusContext(database.items.map(publicItem))),
       image ? saveAgentPhoto(id, session, image) : Promise.resolve(undefined),
     ]);
     if (!turn.ready) {

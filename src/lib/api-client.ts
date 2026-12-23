@@ -3,7 +3,7 @@ import type {
   CreateItemInput, ItemResponse, ItemsQuery, ItemListResponse, MatchInput, MatchResult,
 } from "@/types/api";
 import type { AgentDraft, AgentHistoryEntry, AgentTask, AgentTurnResult } from "@/types/agent";
-import type { ClaimInput, ClaimProgress, FinderAction, MyCampus } from "@/types/claim";
+import type { ClaimInput, ClaimProgress, FinderInput, MyCampus } from "@/types/claim";
 
 export class CampusApiError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -118,9 +118,9 @@ export const campusApi = {
   claimStatus(itemId: string, signal?: AbortSignal) {
     return personal<ClaimProgress>(`/claims?${new URLSearchParams({ itemId })}`, "loser", { signal });
   },
-  reviewClaim(id: string, action: FinderAction) {
+  reviewClaim(id: string, input: FinderInput) {
     return personal<ItemResponse>(`/claims/${encodeURIComponent(id)}`, "finder", {
-      method: "PATCH", body: JSON.stringify({ action }),
+      method: "PATCH", body: JSON.stringify(input),
     });
   },
   me(role: DemoRole, signal?: AbortSignal) {

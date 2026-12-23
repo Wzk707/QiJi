@@ -1,3 +1,4 @@
+import { publicItem } from "@/lib/db/public-item";
 import { CAMPUS_LOCATIONS, CAMPUS_PLACES, formatItemLocation, type CampusLocation, type CampusPlaceId, type DiscoveryMatch, type Item, type ItemCategory, type MatchResult, type PostType, type StoredItem } from "@/types/api";
 import { campusDay, normalizeText, searchTerms } from "@/lib/db/item-text";
 import { analyze } from "./analyze";
@@ -139,8 +140,9 @@ function matchCard(clues: Clues, record: StoredItem, raw?: number, tag?: { score
   const weighted = fields.reduce((sum, [value, weight]) => sum + (value ?? 0) * weight, 0);
   const weights = fields.reduce((sum, [value, weight]) => sum + (value === undefined ? 0 : weight), 0);
   const method = raw === undefined ? "tags" : "embedding";
+  const visible = publicItem(record);
   return {
-    item,
+    item: visible,
     score: Math.min(98, Math.round(weighted / weights)),
     method,
     vector,
@@ -148,7 +150,7 @@ function matchCard(clues: Clues, record: StoredItem, raw?: number, tag?: { score
     category,
     location,
     time,
-    reason: buildMatchReason(item, { method, vector, category, location, time, tagReason: tag?.reason, kindConflict }),
+    reason: buildMatchReason(visible, { method, vector, category, location, time, tagReason: item.type === "found" && tag ? "描述与物品记录有关联" : tag?.reason, kindConflict }),
   };
 }
 

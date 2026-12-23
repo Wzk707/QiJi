@@ -127,7 +127,7 @@ async function main() {
     const diag = await diagRes.json();
     assert.equal(diag.storage.engine, "sqlite");
     assert.equal(diag.storage.journalMode, "wal");
-    assert.equal(diag.storage.schemaVersion, 3);
+    assert.equal(diag.storage.schemaVersion, 4);
     assert.equal(diag.tables.items, 18);
 
     // 3. Idempotency-Key: invalid format + CONCURRENT race (Promise.all) + sequential replay + 409 conflict
@@ -212,38 +212,22 @@ async function main() {
     });
     assert.equal(privateHintConflict.status, 409, "修改隐藏线索后复用同一幂等键必须返回 409");
 
-    // 4. Anti-bypass check + Full AI Verification Failure -> Manual Review -> Approve -> Repeated Handoff -> Immutable point_ledger
-    const bypassManual = await fetch(`${baseUrl}/api/claims`, {
-      method: "POST",
-      headers: { cookie, "x-demo-role": "loser", "content-type": "application/json" },
-      body: JSON.stringify({
-        action: "manual",
-        itemId: created1.item.id,
-        evidence: "试图跳过 AI 核验直接提交人工复核应被拦截。",
-      }),
-    });
-    assert.equal(bypassManual.status, 409, "可核验物品未先尝试 AI 核验时，直接提交人工复核必须返回 409");
-
-    const started = await (await fetch(`${baseUrl}/api/claims`, {
-      method: "POST",
-      headers: { cookie, "x-demo-role": "loser", "content-type": "application/json" },
-      body: JSON.stringify({ action: "start", itemId: created1.item.id }),
-    })).json();
-    assert.ok(started.question?.round, "应生成核验轮次编号");
-    for (let num = 1; num <= started.question.total; num += 1) {
-      const ansRes = await fetch(`${baseUrl}/api/claims`, {
+    // 4. The former AI decision endpoint must not create or approve an application.
+    for (const action of ["start", "answer"]) {
+      const oldAction = await fetch(`${baseUrl}/api/claims`, {
         method: "POST",
         headers: { cookie, "x-demo-role": "loser", "content-type": "application/json" },
-        body: JSON.stringify({ action: "answer", itemId: created1.item.id, round: started.question.round, number: num, answer: "完全不相关的错误回答" }),
+        body: JSON.stringify({ action, itemId: created1.item.id }),
       });
-      assert.equal(ansRes.status, 200);
+      assert.equal(oldAction.status, 400);
     }
 
     const manualRes1 = await fetch(`${baseUrl}/api/claims`, {
       method: "POST",
       headers: { cookie, "x-demo-role": "loser", "content-type": "application/json", "idempotency-key": "idem-claim-manual-01" },
       body: JSON.stringify({
-        action: "manual",
+        action: "submit",
+        contactInfo: "EnterpriseOwner251",
         itemId: created1.item.id,
         evidence: "充电宝背面贴了小熊维尼贴纸，接口旁有字母M，下午3点半落在南侧插座。",
       }),
@@ -253,7 +237,8 @@ async function main() {
       method: "POST",
       headers: { cookie, "x-demo-role": "loser", "content-type": "application/json", "idempotency-key": "idem-claim-manual-01" },
       body: JSON.stringify({
-        action: "manual",
+        action: "submit",
+        contactInfo: "EnterpriseOwner251",
         itemId: created1.item.id,
         evidence: "充电宝背面贴了小熊维尼贴纸，接口旁有字母M，下午3点半落在南侧插座。",
       }),
@@ -271,11 +256,15 @@ async function main() {
     });
     assert.equal(approveRes.status, 200);
 
+    const approvedClaim = await (await fetch(`${baseUrl}/api/claims?itemId=${created1.item.id}`, {
+      headers: { cookie, "x-demo-role": "loser" },
+    })).json();
+    assert.match(approvedClaim.handoffCode, /^\d{8}$/u);
     for (let i = 0; i < 2; i += 1) {
       const handedRes = await fetch(`${baseUrl}/api/claims/${encodeURIComponent(pendingReview.id)}`, {
         method: "PATCH",
         headers: { cookie, "x-demo-role": "finder", "content-type": "application/json" },
-        body: JSON.stringify({ action: "handed" }),
+        body: JSON.stringify({ action: "handed", code: approvedClaim.handoffCode }),
       });
       assert.equal(handedRes.status, 200);
       const recvRes = await fetch(`${baseUrl}/api/claims`, {
@@ -609,6 +598,7 @@ async function main() {
         location: "教学楼",
         campusPlaceId: "hongwen",
         contactInfo: "13700001111",
+        secretHint: "金属外壳内侧有斜线刻痕",
       };
       const [cp1, cp2] = await Promise.all([
         fetch(`${baseUrl}/api/items`, {

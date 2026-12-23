@@ -1,260 +1,223 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { ApiError } from "@/app/api/_http";
 import { findItem } from "@/app/api/_items";
-import { gradeClaim, makeClaimQuestions } from "@/lib/ai/claim-verification";
-import { MAX_CLAIM_FAILURES, type ClaimInput, type ClaimProgress, type FinderAction, type MyCampus } from "@/types/claim";
+import { localClaimBrief, summarizeClaim } from "@/lib/ai/claim-brief";
+import type { ClaimBrief, ClaimInput, ClaimProgress, FinderInput, MyCampus } from "@/types/claim";
 import type { StoredItem } from "@/types/api";
 import { getActorPointsFromLedger, readDatabase, updateDatabase, type Database, type StoredClaim, type UpdateDatabaseOptions } from "./store";
-import { privateVerification } from "./verification";
+import { containsPrivateClue, privateClues, publicItem } from "./public-item";
 
 function sessionOf(actorId: string) {
   return actorId.replace(/:(?:loser|finder|admin)$/u, "");
 }
 
 function ownedClaim(database: Database, itemId: string, applicantId: string) {
-  const exact = database.claims.find(claim => claim.itemId === itemId && claim.applicantId === applicantId);
-  if (exact) return exact;
-  const sessionFinder = `${sessionOf(applicantId)}:finder`;
-  return database.claims.find(claim =>
-    claim.itemId === itemId
-    && claim.applicantId === "demo:loser"
-    && (claim.finderId === "demo:finder" || claim.finderId === sessionFinder));
+  return database.claims.find(claim => claim.itemId === itemId && claim.applicantId === applicantId)
+    ?? database.claims.find(claim => claim.itemId === itemId && claim.applicantId === "demo:loser"
+      && (claim.finderId === "demo:finder" || claim.finderId === sessionOf(applicantId) + ":finder"));
 }
 
-function notice(database: Database, record: StoredItem, recipient: string, text: string) {
+function notice(database: Database, record: StoredItem, recipient: string | undefined, text: string) {
+  if (!recipient) return;
   (database.claimNotices ??= []).push({
-    id: randomUUID(), recipient, itemId: record.item.id, title: record.item.title, text, createdAt: new Date().toISOString(),
+    id: randomUUID(), recipient, itemId: record.item.id, title: publicItem(record).title, text, createdAt: new Date().toISOString(),
   });
 }
 
 function phase(record: StoredItem, claim?: StoredClaim): ClaimProgress["phase"] {
   if (claim?.resolvedAt) return "resolved";
-  if (claim?.status === "approved") return "approved";
+  if (claim?.status === "approved" && claim.method === "manual") return "approved";
   if (claim?.status === "rejected") return "rejected";
   if (record.item.type !== "found" || record.item.status === "claimed" || record.item.status === "resolved") return "unavailable";
-  if (claim?.method === "manual") return claim.evidence ? "pending" : "manual";
-  return claim?.round ? "answering" : "ready";
+  if (!claim?.evidence) return "ready";
+  const last = claim.review?.rounds?.at(-1);
+  return last && !last.reply ? "follow_up" : "pending";
 }
 
 function progress(record: StoredItem, claim?: StoredClaim): ClaimProgress {
   const current = phase(record, claim);
-  const failures = claim?.failures ?? 0;
-  const round = claim?.round;
-  const question = current === "answering" ? round?.questions[round.answers.length] : undefined;
   const approved = current === "approved" || current === "resolved";
   return {
-    phase: current, itemStatus: record.item.status, failures, remaining: MAX_CLAIM_FAILURES - failures, score: claim?.score,
-    question: question && round
-      ? {
-          text: question.prompt,
-          ...(question.options?.length ? { options: question.options } : {}),
-          number: round.answers.length + 1,
-          total: round.questions.length,
-          round: round.id,
-        }
-      : undefined,
+    phase: current, itemStatus: record.item.status,
+    rounds: claim?.review?.rounds,
+    needsContact: Boolean(claim?.evidence && !claim.review?.contact && !claim.resolvedAt && current !== "rejected"),
     contactInfo: approved ? record.contactInfo : undefined,
+    handoffCode: current === "approved" ? claim?.review?.code : undefined,
     note: approved ? claim?.note : undefined,
     claimantConfirmed: approved ? Boolean(claim?.claimantConfirmed) : undefined,
     finderConfirmed: approved ? Boolean(claim?.finderConfirmed) : undefined,
   };
 }
 
-function requireAvailable(record: StoredItem, claim?: StoredClaim) {
-  if (phase(record, claim) === "unavailable") throw new ApiError(409, "claim_unavailable", "这件物品当前无法发起认领。");
+function newCode() {
+  return String(randomInt(10000000, 100000000));
 }
 
-function sameVerification(before: StoredItem, after: StoredItem) {
-  return before.item.createdAt === after.item.createdAt &&
-    before.item.imageUrl === after.item.imageUrl &&
-    JSON.stringify(privateVerification(before)) === JSON.stringify(privateVerification(after));
-}
-
-function addClaim(database: Database, record: StoredItem, applicantId: string, session: string) {
-  const now = new Date().toISOString();
-  const claim: StoredClaim = {
-    id: randomUUID(), itemId: record.item.id, claimantName: "失主", passed: false, status: "pending",
-    applicantId, finderId: record.ownerId ?? (record.item.isDemo ? session + ":finder" : undefined),
-    createdAt: now, updatedAt: now, failures: 0,
-  };
-  database.claims.push(claim);
-  return claim;
-}
-
-function queueManual(database: Database, record: StoredItem, claim: StoredClaim, evidence: string) {
-  claim.method = "manual";
-  claim.evidence = evidence;
-  claim.round = undefined;
-  claim.updatedAt = new Date().toISOString();
-  if (claim.finderId && evidence) notice(database, record, claim.finderId, "有人提交了认领复核，请查看失主描述。");
-}
-
-function approve(database: Database, record: StoredItem, claim: StoredClaim) {
-  if (!["open", "verifying"].includes(record.item.status)) {
-    throw new ApiError(409, "claim_unavailable", "物品已有认领结果，请刷新。");
-  }
-  claim.status = "approved";
-  claim.passed = true;
-  claim.round = undefined;
-  record.item.status = "claimed";
-  record.item.updatedAt = claim.updatedAt = new Date().toISOString();
-  for (const other of database.claims) {
-    if (other.id === claim.id || other.itemId !== claim.itemId || other.status !== "pending") continue;
-    other.status = "rejected";
-    other.round = undefined;
-    other.updatedAt = claim.updatedAt;
-  }
-  if (claim.method === "manual" && claim.applicantId) {
-    notice(database, record, claim.applicantId, "拾主通过了你的人工认领申请。");
-  } else if (claim.finderId) {
-    notice(database, record, claim.finderId, "有人通过验证认领了你的物品");
-  }
+function bindDemo(claim: StoredClaim, session: string) {
+  if (claim.applicantId === "demo:loser") claim.applicantId = session + ":loser";
+  if (claim.finderId === "demo:finder") claim.finderId = session + ":finder";
 }
 
 function resolveHandoff(database: Database, record: StoredItem, claim: StoredClaim) {
   if (!claim.finderConfirmed || !claim.claimantConfirmed || claim.resolvedAt) return;
   claim.resolvedAt = claim.updatedAt = record.item.updatedAt = new Date().toISOString();
   record.item.status = "resolved";
-  if (claim.finderId) notice(database, record, claim.finderId, "双方已确认交接，拾主积分 +10。");
+  if (claim.review) delete claim.review.code;
+  notice(database, record, claim.finderId, "双方已确认交接，拾主积分 +10。");
 }
 
 export async function readClaim(itemId: string, applicantId: string) {
   const database = await readDatabase();
-  return progress(findItem(database.items, itemId), ownedClaim(database, itemId, applicantId));
+  const claim = ownedClaim(database, itemId, applicantId);
+  if (claim?.status === "approved" && claim.method === "manual" && !claim.resolvedAt && !claim.review?.code) {
+    return updateDatabase(latest => {
+      const current = ownedClaim(latest, itemId, applicantId);
+      if (current?.status === "approved" && !current.resolvedAt) {
+        (current.review ??= {}).code ??= newCode();
+      }
+      return progress(findItem(latest.items, itemId), current);
+    });
+  }
+  return progress(findItem(database.items, itemId), claim);
 }
 
-export async function applyClaim(
-  input: ClaimInput,
-  applicantId: string,
-  session: string,
-  txOptions?: UpdateDatabaseOptions<ClaimProgress>,
-) {
+export async function applyClaim(input: ClaimInput, applicantId: string, session: string, txOptions?: UpdateDatabaseOptions<ClaimProgress>) {
   const snapshot = await readDatabase();
   const record = findItem(snapshot.items, input.itemId);
   const previous = ownedClaim(snapshot, input.itemId, applicantId);
-  requireAvailable(record, previous);
-
-  const questionSet = input.action === "start" && phase(record, previous) === "ready"
-    ? await makeClaimQuestions(record, previous?.failures ?? 0) : undefined;
-  const round = previous?.round;
-  const lastAnswer = input.action === "answer" && round?.id === input.round && round.answers.length + 1 === input.number
-    && input.number === round.questions.length ? [...round.answers, input.answer] : undefined;
-  const grade = lastAnswer && round ? await gradeClaim(record, round.questions, lastAnswer) : undefined;
+  const current = phase(record, previous);
+  const last = previous?.review?.rounds?.at(-1);
+  const evidence = input.action === "submit" ? input.evidence : previous?.evidence;
+  const statement = input.action === "reply" ? input.reply : input.action === "submit" ? input.evidence : undefined;
+  if (statement && (containsPrivateClue(statement, [record.contactInfo ?? "", previous?.review?.contact ?? "",
+    input.action === "submit" ? input.contactInfo : ""]) || /(?:^|\D)1\d{10}(?!\d)/u.test(statement))) {
+    throw new ApiError(400, "claim_contact_in_statement", "请把联系方式只填在私密联系方式栏。");
+  }
+  let brief: ClaimBrief | undefined;
+  if (evidence && ((input.action === "submit" && current === "ready") ||
+    (input.action === "reply" && current === "follow_up" && last?.id === input.roundId))) {
+    const rounds = previous?.review?.rounds ?? [];
+    const nextRounds = input.action === "reply" ? rounds.map(round => round.id === input.roundId ? { ...round, reply: input.reply } : round) : rounds;
+    brief = await summarizeClaim(evidence, publicItem(record), nextRounds);
+  }
 
   return updateDatabase(database => {
-    const recordNow = findItem(database.items, input.itemId);
+    const item = findItem(database.items, input.itemId);
     let claim = ownedClaim(database, input.itemId, applicantId);
-    requireAvailable(recordNow, claim);
-    const current = phase(recordNow, claim);
-    if (input.action === "start") {
-      if (current !== "ready") return progress(recordNow, claim);
-      if (!questionSet || (claim?.failures ?? 0) >= MAX_CLAIM_FAILURES) return progress(recordNow, claim);
-      if (!sameVerification(record, recordNow)) {
-        throw new ApiError(409, "claim_item_changed", "物品线索已更新，请重新开始核验。");
-      }
-      claim ??= addClaim(database, recordNow, applicantId, session);
-      // A concurrent final answer may have consumed the supplied round's variant.
-      if (claim.failures !== (previous?.failures ?? 0)) return progress(recordNow, claim);
-      claim.round = { id: randomUUID(), questions: questionSet, answers: [] };
-    } else if (input.action === "answer") {
-      if (!claim?.round || claim.round.id !== input.round || claim.round.answers.length + 1 !== input.number) {
-        return progress(recordNow, claim);
-      }
-      if (!sameVerification(record, recordNow)) {
-        claim.round = undefined;
-        return progress(recordNow, claim);
-      }
-      const answers = claim.round.answers;
-      if (input.number === claim.round.questions.length && grade === undefined) return progress(recordNow, claim);
-      answers.push(input.answer);
-      if (grade !== undefined) {
-        const scorable = claim.round.questions.filter(question => question.answers.length > 0).length;
-        claim.round = undefined;
-        claim.score = grade;
-        claim.updatedAt = new Date().toISOString();
-        if (grade >= 2) {
-          claim.method = "automatic";
-          approve(database, recordNow, claim);
-        } else if (scorable < 2) {
-          queueManual(database, recordNow, claim, answers.join("；"));
-        } else {
-          claim.failures = (claim.failures ?? 0) + 1;
-          if (claim.failures >= MAX_CLAIM_FAILURES) {
-            queueManual(database, recordNow, claim, answers.join("；"));
-            notice(database, recordNow, "admin", "同一失主连续三次未通过认领验证，自动验证已锁定。");
-          }
+    const state = phase(item, claim);
+    if (input.action === "submit") {
+      if (claim?.evidence && !claim.review?.contact && ["pending", "follow_up", "approved"].includes(state)) {
+        bindDemo(claim, session);
+        (claim.review ??= {}).contact = input.contactInfo;
+      } else {
+        if (state !== "ready" || !brief) throw new ApiError(409, "claim_unavailable", "已有申请，或该物品当前不可认领。");
+        if (!claim) {
+          const now = new Date().toISOString();
+          claim = {
+            id: randomUUID(), itemId: item.item.id, claimantName: "失主", passed: false, status: "pending",
+            applicantId, finderId: item.ownerId ?? (item.item.isDemo ? session + ":finder" : undefined),
+            createdAt: now, updatedAt: now,
+          };
+          database.claims.push(claim);
         }
+        bindDemo(claim, session);
+        claim.method = "manual";
+        claim.evidence = input.evidence;
+        claim.review = { contact: input.contactInfo, brief, rounds: [] };
+        notice(database, item, claim.finderId, "有新的认领申请，请复核。");
       }
-    } else if (input.action === "manual") {
-      if (current !== "ready" || (recordNow.item.canVerify && (claim?.failures ?? 0) < 1)) {
-        throw new ApiError(409, "manual_unavailable", "请先尝试一次自动验证，或查看已有认领进度。");
+    } else if (input.action === "reply") {
+      const round = claim?.review?.rounds?.at(-1);
+      if (state !== "follow_up" || !claim || !round || round.id !== input.roundId || !brief) {
+        throw new ApiError(409, "claim_question_changed", "追问已更新，请刷新后再回复。");
       }
-      claim ??= addClaim(database, recordNow, applicantId, session);
-      queueManual(database, recordNow, claim, input.evidence);
+      round.reply = input.reply;
+      claim.review!.brief = brief;
+      notice(database, item, claim.finderId, "失主回复了追问，请继续复核。");
     } else {
-      if (!claim || !["approved", "resolved"].includes(current)) {
-        throw new ApiError(403, "claim_required", "请先通过认领验证。");
+      if (!claim || !["approved", "resolved"].includes(state)) {
+        throw new ApiError(403, "claim_required", "请等待拾主通过认领。");
       }
       if (input.action === "note") {
-        if (claim.note) throw new ApiError(409, "note_exists", "已经留过一条交接留言。");
-        if (claim.applicantId === "demo:loser") claim.applicantId = applicantId;
-        if (claim.finderId === "demo:finder") claim.finderId = `${session}:finder`;
+        if (state !== "approved" || claim.note) throw new ApiError(409, "note_exists", "不能再添加交接留言。");
         claim.note = input.note;
-        if (claim.finderId) notice(database, recordNow, claim.finderId, "失主留下了一条交接留言。");
-      } else {
-        if (claim.applicantId === "demo:loser") claim.applicantId = applicantId;
-        if (claim.finderId === "demo:finder") claim.finderId = `${session}:finder`;
+        notice(database, item, claim.finderId, "失主留下了一条交接留言。");
+      } else if (state === "approved") {
+        if (!claim.finderConfirmed) throw new ApiError(409, "handoff_code_required", "请先由拾主核对交接码。");
         claim.claimantConfirmed = true;
-        resolveHandoff(database, recordNow, claim);
+        resolveHandoff(database, item, claim);
       }
     }
-    return progress(recordNow, claim);
+    if (claim) claim.updatedAt = new Date().toISOString();
+    return progress(item, claim);
   }, txOptions);
 }
 
 export async function finderUpdate(
-  claimId: string,
-  operation: FinderAction,
-  finderId: string,
+  claimId: string, input: FinderInput, finderId: string,
   txOptions?: UpdateDatabaseOptions<{ item: StoredItem["item"] }>,
 ) {
   return updateDatabase(database => {
-    const claim = database.claims.find(candidate =>
-      candidate.id === claimId && (candidate.finderId === finderId || candidate.finderId === "demo:finder"));
+    const claim = database.claims.find(candidate => candidate.id === claimId
+      && (candidate.finderId === finderId || candidate.finderId === "demo:finder"));
     if (!claim) throw new ApiError(404, "claim_not_found", "找不到这条认领申请。");
-    // Bind the shared demo review claim to the acting browser session so switching to loser completes handoff.
-    if (claim.finderId === "demo:finder") {
-      claim.finderId = finderId;
-      if (claim.applicantId === "demo:loser") {
-        claim.applicantId = `${sessionOf(finderId)}:loser`;
-      }
-    }
     const record = findItem(database.items, claim.itemId);
-    if (operation === "handed") {
-      if (claim.status !== "approved") throw new ApiError(409, "claim_pending", "请先通过认领复核。");
-      claim.finderConfirmed = true;
-      resolveHandoff(database, record, claim);
-    } else {
-      if (claim.status !== "pending" || claim.method !== "manual" || !claim.evidence) {
-        throw new ApiError(409, "claim_closed", "这条申请已处理或无需人工复核。");
+    if (record.ownerId && record.ownerId !== finderId) throw new ApiError(404, "claim_not_found", "找不到这条认领申请。");
+    bindDemo(claim, sessionOf(finderId));
+    const state = phase(record, claim);
+    const review = claim.review ??= {};
+    if (input.action === "handed") {
+      if (state === "resolved") return { item: publicItem(record) };
+      if (state !== "approved" || !review.code || input.code !== review.code) {
+        throw new ApiError(409, "handoff_code_invalid", "交接码不正确或当前无法确认交接。");
       }
-      if (operation === "approve") approve(database, record, claim);
-      else {
+      if (claim.finderConfirmed) return { item: publicItem(record) };
+      claim.finderConfirmed = true;
+      notice(database, record, claim.applicantId, "拾主已核对交接码，请确认收到物品。");
+    } else {
+      if (!claim.evidence || (state !== "pending" && !(state === "follow_up" && input.action === "reject"))) {
+        throw new ApiError(409, "claim_closed", "请等待失主回复，或刷新申请状态。");
+      }
+      if (input.action === "ask") {
+        const rounds = review.rounds ??= [];
+        if (rounds.length >= 20) throw new ApiError(409, "claim_round_limit", "已达到追问上限，请作出裁决。");
+        if (containsPrivateClue(input.question, [...privateClues(record), record.contactInfo ?? "", review.contact ?? ""])) {
+          throw new ApiError(400, "claim_question_private", "追问不能包含验证答案或联系方式。");
+        }
+        rounds.push({ id: randomUUID(), question: input.question });
+        notice(database, record, claim.applicantId, "拾主发来一条追问，请回复。");
+      } else if (input.action === "reject") {
         claim.status = "rejected";
-        claim.updatedAt = new Date().toISOString();
-        if (claim.applicantId) notice(database, record, claim.applicantId, "拾主拒绝了这条人工认领申请。");
+        notice(database, record, claim.applicantId, "拾主拒绝了你的认领申请。");
+      } else {
+        if (!review.contact) throw new ApiError(409, "claim_contact_required", "请等待失主补充私密联系方式。");
+        claim.status = "approved";
+        claim.method = "manual";
+        claim.passed = true;
+        review.code = newCode();
+        record.item.status = "claimed";
+        record.item.updatedAt = new Date().toISOString();
+        for (const other of database.claims) {
+          if (other.id === claim.id || other.itemId !== claim.itemId || other.status !== "pending") continue;
+          other.status = "rejected";
+          notice(database, record, other.applicantId, "这件物品已有认领结果，你的申请已结束。");
+        }
+        notice(database, record, claim.applicantId, "拾主通过了你的认领申请，请查看联系方式和交接码。");
       }
     }
-    return { item: record.item };
+    claim.updatedAt = new Date().toISOString();
+    resolveHandoff(database, record, claim);
+    return { item: publicItem(record) };
   }, txOptions);
 }
 
 export async function myCampus(id: string, role: string): Promise<MyCampus> {
   const database = await readDatabase();
-  const items = new Map(database.items.map(({ item }) => [item.id, item]));
-  const owned = new Map(database.items.filter(({ ownerId }) => ownerId === id).map(({ item }) => [item.id, item]));
+  const items = new Map(database.items.map(record => [record.item.id, publicItem(record)]));
+  const owned = new Map(database.items.filter(({ ownerId }) => ownerId === id).map(record => [record.item.id, publicItem(record)]));
   if (role === "finder") {
-    for (const { item } of database.items) {
+    for (const record of database.items) {
+      const item = publicItem(record);
       if (item.isDemo && item.type === "found" && ["demo-found-umbrella", "demo-found-earbuds", "demo-found-card"].includes(item.id)) {
         owned.set(item.id, item);
       }
@@ -273,7 +236,7 @@ export async function myCampus(id: string, role: string): Promise<MyCampus> {
         && (claim.finderId === "demo:finder" || claim.finderId === sessionFinder));
     if (belongsToApplicant && activeManualOrDecided) {
       myClaims.push({
-        id: claim.id, item, phase: claim.resolvedAt ? "resolved" : claim.status, evidence: claim.evidence, note: claim.note,
+        id: claim.id, item, phase: claim.resolvedAt ? "resolved" : claim.status, evidence: claim.evidence, note: claim.note, rounds: claim.review?.rounds,
         claimantConfirmed: claim.claimantConfirmed, finderConfirmed: claim.finderConfirmed,
       });
     }
@@ -283,6 +246,10 @@ export async function myCampus(id: string, role: string): Promise<MyCampus> {
       if (item.isDemo) owned.set(item.id, item);
       reviews.push({
         id: claim.id, item, phase: claim.resolvedAt ? "resolved" : claim.status, evidence: claim.evidence, note: claim.note,
+        rounds: claim.review?.rounds, needsContact: !claim.review?.contact,
+        brief: claim.review?.brief ?? (claim.evidence ? localClaimBrief(claim.evidence, item, claim.review?.rounds) : undefined),
+        verificationDetails: privateClues(findItem(database.items, claim.itemId)),
+        contactInfo: claim.status === "approved" && claim.method === "manual" ? claim.review?.contact : undefined,
         claimantConfirmed: claim.claimantConfirmed, finderConfirmed: claim.finderConfirmed,
       });
     }

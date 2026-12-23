@@ -256,6 +256,7 @@ export class SqliteEngine {
       claimantConfirmed: Boolean(row.claimant_confirmed),
       finderConfirmed: Boolean(row.finder_confirmed),
       resolvedAt: row.resolved_at ? String(row.resolved_at) : undefined,
+      review: typeof row.review_json === "string" ? JSON.parse(row.review_json) as StoredClaim["review"] : undefined,
       createdAt: String(row.created_at),
       updatedAt: String(row.updated_at),
     }));
@@ -383,8 +384,8 @@ export class SqliteEngine {
       INSERT INTO claims (
         id, item_id, claimant_name, passed, status, method, evidence,
         applicant_id, finder_id, failures, score, round_json, note,
-        claimant_confirmed, finder_confirmed, resolved_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        claimant_confirmed, finder_confirmed, resolved_at, created_at, updated_at, review_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         claimant_name = excluded.claimant_name,
         passed = excluded.passed,
@@ -400,6 +401,7 @@ export class SqliteEngine {
         claimant_confirmed = excluded.claimant_confirmed,
         finder_confirmed = excluded.finder_confirmed,
         resolved_at = excluded.resolved_at,
+        review_json = excluded.review_json,
         updated_at = excluded.updated_at
     `);
     const insertLedger = this.db.prepare(`
@@ -414,7 +416,7 @@ export class SqliteEngine {
         claim.finderId ?? null, claim.failures ?? 0, claim.score ?? null,
         claim.round ? JSON.stringify(claim.round) : null, claim.note ?? null,
         claim.claimantConfirmed ? 1 : 0, claim.finderConfirmed ? 1 : 0,
-        claim.resolvedAt ?? null, claim.createdAt, claim.updatedAt,
+        claim.resolvedAt ?? null, claim.createdAt, claim.updatedAt, claim.review ? JSON.stringify(claim.review) : null,
       );
       if (claim.resolvedAt && claim.finderId) {
         insertLedger.run(claim.finderId, claim.id, claim.itemId, 10, "handoff_completed", claim.resolvedAt);

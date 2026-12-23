@@ -1,3 +1,4 @@
+import { publicItem } from "@/lib/db/public-item";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
 import { recordAudit } from "@/lib/domain/audit";
 import { ITEM_STATUSES, type ItemResponse } from "@/types/api";
@@ -13,7 +14,7 @@ export function GET(request: Request, context: Context): Promise<Response> {
   return respond(async () => {
     const { id } = await context.params;
     const { items } = await readDatabase();
-    return json<ItemResponse>({ item: findItem(items, id).item });
+    return json<ItemResponse>({ item: publicItem(findItem(items, id)) });
   }, request);
 }
 

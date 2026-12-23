@@ -51,25 +51,25 @@ export function useSwitchDemoRole() {
 }
 
 function NavIcon({ kind }: { kind: "board" | "publish" | "stats" | "agent" | "me" }) {
-  const props = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
+  const props = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.75, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
   switch (kind) {
     case "board":
-      return <svg {...props}><rect x="3" y="4" width="7" height="7" rx="1.5" /><rect x="14" y="4" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="6" rx="1.5" /><rect x="14" y="14" width="7" height="6" rx="1.5" /></svg>;
+      return <svg {...props}><rect x="3.5" y="3.5" width="7" height="7" rx="1.2" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.2" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.2" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.2" /></svg>;
     case "publish":
-      return <svg {...props}><rect x="3.5" y="3.5" width="17" height="17" rx="4" /><path d="M12 8v8M8 12h8" /></svg>;
+      return <svg {...props}><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" /><path d="M12 8v8M8 12h8" /></svg>;
     case "stats":
-      return <svg {...props}><path d="M5 19V11M12 19V6M19 19V14M3 19h18" /></svg>;
+      return <svg {...props}><path d="M5 19v-7M12 19V6M19 19v-4M3 19h18" /></svg>;
     case "agent":
-      return <svg {...props}><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" /></svg>;
+      return <svg {...props}><path d="M4.5 6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 17 16H9.5L5 19.5V16h-.5v-9.5Z" /></svg>;
     case "me":
-      return <svg {...props}><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c1.5-3.3 4-4.8 7-4.8s5.5 1.5 7 4.8" /></svg>;
+      return <svg {...props}><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c1.5-3.2 4-4.7 7-4.7s5.5 1.5 7 4.7" /></svg>;
   }
 }
 
 export function DemoShell({ children }: { children: ReactNode }) {
   const role = useSyncExternalStore<DemoRole>(subscribeRole, getRoleSnapshot, () => "loser");
   const pathname = usePathname();
-  const publishing = pathname === "/publish";
+  const navyHeader = pathname === "/" || pathname === "/stats" || pathname === "/me";
   const [toast, setToast] = useState("");
   const [badge, setBadge] = useState<{ role: DemoRole; count: number }>();
   const meBadge = badge?.role === role ? badge.count : 0;
@@ -109,7 +109,7 @@ export function DemoShell({ children }: { children: ReactNode }) {
 
   function switchRole(next: DemoRole) {
     setStoredRole(next);
-    setToast(`已切换至「${roleNames[next]}」演示视角`);
+    setToast(`已切换至「${roleNames[next]}」视角`);
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(""), 1800);
   }
@@ -120,19 +120,17 @@ export function DemoShell({ children }: { children: ReactNode }) {
         <NavIcon kind="board" />
         <span>广场</span>
       </Link>
-      <Link href="/publish" aria-current={publishing ? "page" : undefined}>
+      <Link href="/publish" aria-current={pathname === "/publish" ? "page" : undefined}>
         <NavIcon kind="publish" />
-        <span className="hidden lg:inline">发布物品</span>
-        <span className="lg:hidden">发布</span>
+        <span>发布</span>
       </Link>
-      <Link href="/agent" className="agent-nav-link" aria-current={pathname === "/agent" ? "page" : undefined}>
+      <Link href="/agent" aria-current={pathname === "/agent" ? "page" : undefined}>
         <NavIcon kind="agent" />
         <span>小智</span>
       </Link>
       <Link href="/stats" aria-current={pathname === "/stats" ? "page" : undefined}>
         <NavIcon kind="stats" />
-        <span className="hidden lg:inline">数据看板</span>
-        <span className="lg:hidden">看板</span>
+        <span>看板</span>
       </Link>
       <Link href="/me" className="relative" aria-current={pathname === "/me" ? "page" : undefined}
         aria-label={meBadge > 0 ? `我的，${meBadge} 条待处理` : undefined}>
@@ -151,34 +149,20 @@ export function DemoShell({ children }: { children: ReactNode }) {
     <RoleContext.Provider value={role}>
       <SwitchRoleContext.Provider value={switchRole}>
         <a href="#campus-content" className="skip-link">跳到正文</a>
-        <header className="app-header">
-          <div className="campus-width flex min-h-15 items-center justify-between gap-2 sm:gap-5">
-            <Link href="/" className="flex min-h-11 shrink-0 items-center gap-2.5 font-bold tracking-tight">
-              <span className="brand-symbol" aria-hidden="true">寻</span>
-              <span className="flex items-baseline gap-2">
-                <span className="text-[15.5px] font-extrabold tracking-tight text-campus-ink sm:text-base">智寻校园</span>
-                <span className="hidden text-xs font-medium text-campus-muted sm:inline">莆田学院</span>
-              </span>
+        <header className={`app-header${navyHeader ? " app-header--navy" : ""}`}>
+          <div className="campus-width flex min-h-13 items-center justify-between gap-3">
+            <Link href="/" className="flex min-h-10 shrink-0 items-baseline gap-2.5">
+              <span className="brand-title text-[17px] font-bold tracking-tight text-campus-ink">智寻校园</span>
+              <span className="brand-sub text-xs font-medium text-campus-muted">莆田学院服务平台</span>
             </Link>
             <nav className="app-nav app-nav--desktop" aria-label="主要导航">
               {navLinks}
             </nav>
-            <div className="role-pill" data-role={role}>
-              <span className="role-dot" aria-hidden="true" />
-              <label htmlFor="demo-role" className="sr-only text-xs font-medium text-campus-muted sm:not-sr-only">演示身份</label>
-              <select id="demo-role" aria-label="演示身份" className="app-role-select" value={role}
-                onChange={(event) => switchRole(event.target.value as DemoRole)}>
-                <option value="loser">失主</option>
-                <option value="finder">拾主</option>
-                <option value="admin">管理员</option>
-              </select>
-            </div>
           </div>
         </header>
         <MatchAlert />
         {toast && (
           <div className="role-toast" role="status" aria-live="polite">
-            <span className="role-dot" aria-hidden="true" />
             <span>{toast}</span>
           </div>
         )}

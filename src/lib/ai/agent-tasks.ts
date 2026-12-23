@@ -1,3 +1,4 @@
+import { publicItem } from "@/lib/db/public-item";
 import { embed, hasEmbedding } from "./embedding";
 import { matchRecords, type Clues } from "./discovery";
 import { agentClues } from "./agent-dialogue";
@@ -53,11 +54,11 @@ function compact({ item, ...match }: DiscoveryMatch): StoredMatch {
 function taskView(task: StoredAgentTask, items: StoredItem[]): AgentTask {
   const target = targetTypeFor(task.intent);
   const candidates = new Map(items.filter(({ item }) => item.type === target && item.status !== "resolved" && item.status !== "claimed")
-    .map(({ item }) => [item.id, item]));
+    .map(record => [record.item.id, publicItem(record)]));
   function visible(matches: StoredMatch[]) {
     return matches.flatMap(({ itemId, ...match }) => {
       const item = candidates.get(itemId);
-      return item ? [{ ...match, item }] : [];
+      return item ? [{ ...match, item, reason: item.type === "found" ? "记录与寻物线索相近。" : match.reason }] : [];
     });
   }
   return {

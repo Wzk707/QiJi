@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { notifyAgentTasks } from "@/lib/ai/agent-tasks";
 import { recordFoundMatches } from "@/lib/ai/discovery";
 import { embed, itemEmbeddingFingerprint, itemEmbeddingText } from "@/lib/ai/embedding";
+import { containsPrivateClue, privateClues, publicItem } from "@/lib/db/public-item";
 import { listItems } from "@/lib/db/item-query";
 import { normalizeText } from "@/lib/db/item-text";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
@@ -126,6 +127,10 @@ export function POST(request: Request): Promise<Response> {
         const embedding = await embed({ description: itemEmbeddingText(item), image: item.imageUrl });
         const ownerId = viewer.session + (type === "found" ? ":finder" : ":loser");
         const record: StoredItem = { item, ownerId, secretHint, contactInfo, privatePlace, privateTime, embedding, hasReportedTime: Boolean(date) };
+        if (type === "found" && privateClues(record).length === 0) invalid("请填写至少一条未公开的验证细节。");
+        if (containsPrivateClue(title + " " + description, privateClues(record))) {
+          invalid("请将验证细节从公开标题和说明中移到私密栏。");
+        }
         item.canVerify = privateVerification(record).length >= 2;
         const needBackfill = !embedding && Boolean(process.env.DASHSCOPE_API_KEY?.trim());
         const contentFingerprint = needBackfill ? itemEmbeddingFingerprint(item) : "";
@@ -175,7 +180,7 @@ export function POST(request: Request): Promise<Response> {
           outcome: "success",
           metadata: { type, category, location, hasEmbedding: Boolean(embedding), canVerify: item.canVerify },
         });
-        return { status: 201, body: { item } };
+        return { status: 201, body: { item: publicItem(record) } };
       },
     );
 
