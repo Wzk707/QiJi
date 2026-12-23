@@ -114,11 +114,17 @@ export interface ItemsQuery {
   category?: ItemCategory;
   status?: ItemStatus;
   q?: string;
+  limit?: number;
+  cursor?: string;
 }
+
+export const ITEM_PAGE_SIZE = 24;
 
 export interface ItemListResponse {
   items: Item[];
   total: number;
+  hasMore?: boolean;
+  nextCursor?: string | null;
 }
 
 export interface ItemResponse {

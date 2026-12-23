@@ -53,7 +53,11 @@ export function itemHref(id: string): string {
 
 export function itemsQueryString(query: ItemsQuery): string {
   const params = new URLSearchParams();
-  for (const [name, value] of Object.entries(query)) if (value) params.set(name, value);
+  const fields = ["type", "location", "campusPlaceId", "category", "status", "q"] as const;
+  for (const name of fields) {
+    const value = query[name];
+    if (value) params.set(name, String(value));
+  }
   const search = params.toString();
   return search ? `?${search}` : "";
 }
@@ -89,7 +93,12 @@ export const campusApi = {
     return personal<AgentTask>("/agent?task=" + encodeURIComponent(id), "loser", { signal });
   },
   items(query: ItemsQuery, signal?: AbortSignal) {
-    return request<ItemListResponse>(`/items${itemsQueryString(query)}`, { signal });
+    const params = new URLSearchParams();
+    for (const [name, value] of Object.entries(query)) {
+      if (value !== undefined && value !== null && value !== "") params.set(name, String(value));
+    }
+    const search = params.toString();
+    return request<ItemListResponse>(`/items${search ? `?${search}` : ""}`, { signal });
   },
   item(id: string, signal?: AbortSignal) {
     return request<ItemResponse>(itemHref(id), { signal });

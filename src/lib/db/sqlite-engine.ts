@@ -81,6 +81,20 @@ const DEFAULT_JOB_LEASE_MS = 30_000;
 
 const g = globalThis as typeof globalThis & { campusActiveSqliteEngines?: Set<string> };
 const activeEngineIds = (g.campusActiveSqliteEngines ??= new Set<string>());
+const SQLITE_BUSY_RETRY_MS = 5_000;
+
+/** SQLite's journal_mode switch ignores busy_timeout and fails immediately with BUSY when another process holds the lock. */
+export function isSqliteBusyError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const detail = error as { errcode?: number; code?: string; message?: string };
+  if (detail.errcode === 5 || detail.errcode === 6) return true;
+  return /SQLITE_BUSY|SQLITE_LOCKED|database is locked|database table is locked|database schema is locked/i
+    .test(`${detail.code ?? ""} ${detail.message ?? ""}`);
+}
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
 
 function isPidAlive(pid: number): boolean {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -128,14 +142,46 @@ export class SqliteEngine {
     this.engineId = randomUUID();
     this.filePath = filePath;
     this.db = new mod.DatabaseSync(filePath);
-    // Set busy_timeout FIRST so concurrent processes opening the DB never fail on WAL mode switch or migrations.
+    // Set busy_timeout FIRST so concurrent processes waiting on locks never fail immediately.
     this.db.exec("PRAGMA busy_timeout = 5000;");
-    const modeRow = this.db.prepare("PRAGMA journal_mode = WAL;").get() as { journal_mode?: string } | undefined;
-    this.journalMode = String(modeRow?.journal_mode ?? "wal");
+    this.journalMode = this.enableWalMode();
     this.db.exec("PRAGMA synchronous = NORMAL;");
     this.db.exec("PRAGMA foreign_keys = ON;");
-    this.applyMigrations();
+    this.applyMigrationsWithRetry();
     activeEngineIds.add(this.engineId);
+  }
+
+  private enableWalMode(): string {
+    const readMode = () => String(
+      (this.db.prepare("PRAGMA journal_mode;").get() as { journal_mode?: string } | undefined)?.journal_mode ?? "",
+    );
+    let mode = readMode();
+    if (mode.toLowerCase() === "wal") return mode;
+    const deadline = Date.now() + SQLITE_BUSY_RETRY_MS;
+    while (true) {
+      try {
+        const row = this.db.prepare("PRAGMA journal_mode = WAL;").get() as { journal_mode?: string } | undefined;
+        mode = String(row?.journal_mode ?? readMode());
+        if (mode.toLowerCase() === "wal") return mode;
+        if (Date.now() >= deadline) throw new Error(`Unable to switch SQLite to WAL mode (current: ${mode || "unknown"})`);
+      } catch (error) {
+        if (!isSqliteBusyError(error) || Date.now() >= deadline) throw error;
+      }
+      sleepSync(20 + Math.floor(Math.random() * 40));
+    }
+  }
+
+  private applyMigrationsWithRetry(): void {
+    const deadline = Date.now() + SQLITE_BUSY_RETRY_MS;
+    while (true) {
+      try {
+        this.applyMigrations();
+        return;
+      } catch (error) {
+        if (!isSqliteBusyError(error) || Date.now() >= deadline) throw error;
+        sleepSync(20 + Math.floor(Math.random() * 40));
+      }
+    }
   }
 
   private applyMigrations() {
@@ -300,21 +346,28 @@ export class SqliteEngine {
   }
 
   public writeSnapshotLocked(database: Database): void {
-    const nextItemIds = new Set(database.items.map(({ item }) => item.id));
-    const nextClaimIds = new Set(
-      database.claims.filter((claim) => nextItemIds.has(claim.itemId)).map((claim) => claim.id),
+    this.writeSnapshotDiffLocked(
+      { version: 1, items: [], claims: [], agentTasks: [], agentPhotoDrafts: [], claimNotices: [] },
+      database,
     );
+  }
 
-    const existingClaims = this.db.prepare("SELECT id FROM claims").all() as Array<{ id: string }>;
+  /** Writes only rows changed between the transaction-start baseline and the mutated database. */
+  public writeSnapshotDiffLocked(baseline: Database, database: Database): void {
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    const nextItemIds = new Set(database.items.map(({ item }) => item.id));
+    const nextClaims = database.claims.filter((claim) => nextItemIds.has(claim.itemId));
+    const nextClaimIds = new Set(nextClaims.map((claim) => claim.id));
+    const baselineItemById = new Map(baseline.items.map((record) => [record.item.id, record]));
+    const baselineClaimById = new Map(baseline.claims.map((claim) => [claim.id, claim]));
+
     const deleteClaim = this.db.prepare("DELETE FROM claims WHERE id = ?");
-    for (const row of existingClaims) {
-      if (!nextClaimIds.has(row.id)) deleteClaim.run(row.id);
+    for (const claim of baseline.claims) {
+      if (!nextClaimIds.has(claim.id)) deleteClaim.run(claim.id);
     }
-
-    const existingItems = this.db.prepare("SELECT id FROM items").all() as Array<{ id: string }>;
     const deleteItem = this.db.prepare("DELETE FROM items WHERE id = ?");
-    for (const row of existingItems) {
-      if (!nextItemIds.has(row.id)) deleteItem.run(row.id);
+    for (const record of baseline.items) {
+      if (!nextItemIds.has(record.item.id)) deleteItem.run(record.item.id);
     }
 
     const upsertItem = this.db.prepare(`
@@ -323,43 +376,24 @@ export class SqliteEngine {
         description, image_url, status, is_demo, can_verify, occurred_at, created_at, updated_at,
         owner_id, secret_hint, private_place, private_time, contact_info, has_reported_time,
         first_matched_at, embedding_json, embedding_model, embedding_dim, embedding_updated_at
-      ) VALUES (
-        ?, ?, ?, ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?
-      )
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
-        type = excluded.type,
-        title = excluded.title,
-        category = excluded.category,
-        location = excluded.location,
-        campus_place_id = excluded.campus_place_id,
-        location_detail = excluded.location_detail,
-        color = excluded.color,
-        tags_json = excluded.tags_json,
-        description = excluded.description,
-        image_url = excluded.image_url,
-        status = excluded.status,
-        is_demo = excluded.is_demo,
-        can_verify = excluded.can_verify,
-        occurred_at = excluded.occurred_at,
-        created_at = excluded.created_at,
-        updated_at = excluded.updated_at,
-        owner_id = excluded.owner_id,
-        secret_hint = excluded.secret_hint,
-        private_place = excluded.private_place,
-        private_time = excluded.private_time,
-        contact_info = excluded.contact_info,
-        has_reported_time = excluded.has_reported_time,
-        first_matched_at = excluded.first_matched_at,
-        embedding_json = excluded.embedding_json,
-        embedding_model = excluded.embedding_model,
+        type = excluded.type, title = excluded.title, category = excluded.category, location = excluded.location,
+        campus_place_id = excluded.campus_place_id, location_detail = excluded.location_detail, color = excluded.color,
+        tags_json = excluded.tags_json, description = excluded.description, image_url = excluded.image_url,
+        status = excluded.status, is_demo = excluded.is_demo, can_verify = excluded.can_verify,
+        occurred_at = excluded.occurred_at, created_at = excluded.created_at, updated_at = excluded.updated_at,
+        owner_id = excluded.owner_id, secret_hint = excluded.secret_hint, private_place = excluded.private_place,
+        private_time = excluded.private_time, contact_info = excluded.contact_info,
+        has_reported_time = excluded.has_reported_time, first_matched_at = excluded.first_matched_at,
+        embedding_json = excluded.embedding_json, embedding_model = excluded.embedding_model,
         embedding_dim = excluded.embedding_dim,
         embedding_updated_at = COALESCE(items.embedding_updated_at, excluded.embedding_updated_at)
     `);
     const nowIso = new Date().toISOString();
     for (const record of database.items) {
+      const before = baselineItemById.get(record.item.id);
+      if (before && same(before, record)) continue;
       const { item } = record;
       const validVec = hasEmbedding(record.embedding);
       upsertItem.run(
@@ -386,48 +420,56 @@ export class SqliteEngine {
         claimant_confirmed, finder_confirmed, resolved_at, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
-        claimant_name = excluded.claimant_name,
-        passed = excluded.passed,
-        status = excluded.status,
-        method = excluded.method,
-        evidence = excluded.evidence,
-        applicant_id = excluded.applicant_id,
-        finder_id = excluded.finder_id,
-        failures = excluded.failures,
-        score = excluded.score,
-        round_json = excluded.round_json,
-        note = excluded.note,
-        claimant_confirmed = excluded.claimant_confirmed,
-        finder_confirmed = excluded.finder_confirmed,
-        resolved_at = excluded.resolved_at,
-        updated_at = excluded.updated_at
+        claimant_name = excluded.claimant_name, passed = excluded.passed, status = excluded.status,
+        method = excluded.method, evidence = excluded.evidence, applicant_id = excluded.applicant_id,
+        finder_id = excluded.finder_id, failures = excluded.failures, score = excluded.score,
+        round_json = excluded.round_json, note = excluded.note,
+        claimant_confirmed = excluded.claimant_confirmed, finder_confirmed = excluded.finder_confirmed,
+        resolved_at = excluded.resolved_at, updated_at = excluded.updated_at
     `);
     const insertLedger = this.db.prepare(`
       INSERT OR IGNORE INTO point_ledger (actor_id, claim_id, item_id, delta, reason, created_at)
       VALUES (?, ?, ?, ?, ?, ?)
     `);
-    for (const claim of database.claims) {
-      if (!nextItemIds.has(claim.itemId)) continue;
-      upsertClaim.run(
-        claim.id, claim.itemId, claim.claimantName, claim.passed ? 1 : 0, claim.status,
-        claim.method ?? null, claim.evidence ?? null, claim.applicantId ?? null,
-        claim.finderId ?? null, claim.failures ?? 0, claim.score ?? null,
-        claim.round ? JSON.stringify(claim.round) : null, claim.note ?? null,
-        claim.claimantConfirmed ? 1 : 0, claim.finderConfirmed ? 1 : 0,
-        claim.resolvedAt ?? null, claim.createdAt, claim.updatedAt,
-      );
-      if (claim.resolvedAt && claim.finderId) {
+    for (const claim of nextClaims) {
+      const before = baselineClaimById.get(claim.id);
+      if (!before || !same(before, claim)) {
+        upsertClaim.run(
+          claim.id, claim.itemId, claim.claimantName, claim.passed ? 1 : 0, claim.status,
+          claim.method ?? null, claim.evidence ?? null, claim.applicantId ?? null,
+          claim.finderId ?? null, claim.failures ?? 0, claim.score ?? null,
+          claim.round ? JSON.stringify(claim.round) : null, claim.note ?? null,
+          claim.claimantConfirmed ? 1 : 0, claim.finderConfirmed ? 1 : 0,
+          claim.resolvedAt ?? null, claim.createdAt, claim.updatedAt,
+        );
+      }
+      if (claim.resolvedAt && claim.finderId && (!before || !same(before, claim))) {
         insertLedger.run(claim.finderId, claim.id, claim.itemId, 10, "handoff_completed", claim.resolvedAt);
       }
     }
 
-    this.db.exec("DELETE FROM agent_tasks;");
-    const insertTask = this.db.prepare(`
+    const baselineTaskById = new Map((baseline.agentTasks ?? []).map((task) => [task.id, task]));
+    const nextTaskIds = new Set((database.agentTasks ?? []).map((task) => task.id));
+    const existingTaskSeqs = new Map(
+      (this.db.prepare("SELECT id, seq FROM agent_tasks").all() as Array<{ id: string; seq: number }>)
+        .map((row) => [row.id, Number(row.seq)]),
+    );
+    const deleteTask = this.db.prepare("DELETE FROM agent_tasks WHERE id = ?");
+    for (const task of baseline.agentTasks ?? []) {
+      if (!nextTaskIds.has(task.id)) deleteTask.run(task.id);
+    }
+    const upsertTask = this.db.prepare(`
       INSERT INTO agent_tasks (id, session_id, intent, details_json, clues_json, embedding_json, initial_json, updates_json, seq)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        session_id = excluded.session_id, intent = excluded.intent, details_json = excluded.details_json,
+        clues_json = excluded.clues_json, embedding_json = excluded.embedding_json,
+        initial_json = excluded.initial_json, updates_json = excluded.updates_json, seq = excluded.seq
     `);
     (database.agentTasks ?? []).forEach((task, seq) => {
-      insertTask.run(
+      const before = baselineTaskById.get(task.id);
+      if (before && same(before, task) && existingTaskSeqs.get(task.id) === seq) return;
+      upsertTask.run(
         task.id, task.session ?? null, task.intent ?? "lost",
         JSON.stringify(task.details), JSON.stringify(task.clues),
         hasEmbedding(task.embedding) ? JSON.stringify(task.embedding) : null,
@@ -436,22 +478,45 @@ export class SqliteEngine {
       );
     });
 
-    this.db.exec("DELETE FROM agent_photo_drafts;");
-    const insertPhoto = this.db.prepare(`
-      INSERT OR REPLACE INTO agent_photo_drafts (id, session_id, embedding_json, expires_at)
-      VALUES (?, ?, ?, ?)
+    const photoKey = (photo: { id: string; session?: string; session_id?: string }) =>
+      `${photo.id}\u0000${"session" in photo ? photo.session : photo.session_id}`;
+    const photoStatement = this.db.prepare("SELECT id, session_id FROM agent_photo_drafts").all() as Array<{ id: string; session_id: string }>;
+    const nextPhotoKeys = new Set((database.agentPhotoDrafts ?? []).map(photoKey));
+    const deletePhoto = this.db.prepare("DELETE FROM agent_photo_drafts WHERE id = ? AND session_id = ?");
+    for (const row of photoStatement) {
+      if (!nextPhotoKeys.has(photoKey({ id: row.id, session_id: row.session_id }))) deletePhoto.run(row.id, row.session_id);
+    }
+    const baselinePhotos = new Map((baseline.agentPhotoDrafts ?? []).map((photo) => [photoKey(photo), photo]));
+    const upsertPhoto = this.db.prepare(`
+      INSERT OR REPLACE INTO agent_photo_drafts (id, session_id, embedding_json, expires_at) VALUES (?, ?, ?, ?)
     `);
     for (const photo of database.agentPhotoDrafts ?? []) {
-      insertPhoto.run(photo.id, photo.session, JSON.stringify(photo.embedding), photo.expiresAt);
+      const before = baselinePhotos.get(photoKey(photo));
+      if (before && same(before, photo)) continue;
+      upsertPhoto.run(photo.id, photo.session, JSON.stringify(photo.embedding), photo.expiresAt);
     }
 
-    this.db.exec("DELETE FROM claim_notices;");
-    const insertNotice = this.db.prepare(`
+    const baselineNoticeById = new Map((baseline.claimNotices ?? []).map((entry) => [entry.id, entry]));
+    const nextNoticeIds = new Set((database.claimNotices ?? []).map((entry) => entry.id));
+    const existingNoticeSeqs = new Map(
+      (this.db.prepare("SELECT id, seq FROM claim_notices").all() as Array<{ id: string; seq: number }>)
+        .map((row) => [row.id, Number(row.seq)]),
+    );
+    const deleteNotice = this.db.prepare("DELETE FROM claim_notices WHERE id = ?");
+    for (const entry of baseline.claimNotices ?? []) {
+      if (!nextNoticeIds.has(entry.id)) deleteNotice.run(entry.id);
+    }
+    const upsertNotice = this.db.prepare(`
       INSERT INTO claim_notices (id, recipient, item_id, title, text, created_at, seq)
       VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        recipient = excluded.recipient, item_id = excluded.item_id, title = excluded.title,
+        text = excluded.text, created_at = excluded.created_at, seq = excluded.seq
     `);
     (database.claimNotices ?? []).forEach((entry, seq) => {
-      insertNotice.run(entry.id, entry.recipient, entry.itemId, entry.title, entry.text, entry.createdAt, seq);
+      const before = baselineNoticeById.get(entry.id);
+      if (before && same(before, entry) && existingNoticeSeqs.get(entry.id) === seq) return;
+      upsertNotice.run(entry.id, entry.recipient, entry.itemId, entry.title, entry.text, entry.createdAt, seq);
     });
   }
 

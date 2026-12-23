@@ -27,7 +27,6 @@ export default async function PublishPage({ searchParams }: { searchParams: Prom
         <div className="mb-5 space-y-1.5 sm:mb-7">
           <p className="text-xs font-semibold tracking-wide text-campus-brand">发布物品</p>
           <h1 className="app-page-title">你是丢了东西，还是捡到了东西？</h1>
-          <p className="text-sm text-campus-muted">先选择发布类型，再进入对应的发布界面。</p>
         </div>
         <div className="grid gap-3.5 sm:grid-cols-2 sm:gap-4">
           <Link href="/publish?type=lost"
@@ -52,9 +51,6 @@ export default async function PublishPage({ searchParams }: { searchParams: Prom
             </span>
             <span className="mt-auto pt-1 text-sm font-bold text-campus-ai">发布失物招领 →</span>
           </Link>
-        </div>
-        <div className="mt-5 sm:mt-6">
-          <Link href="/" className="text-xs font-semibold text-campus-muted hover:text-campus-brand">← 返回物品广场</Link>
         </div>
       </main>
     );

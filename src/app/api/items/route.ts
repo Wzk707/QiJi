@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { notifyAgentTasks } from "@/lib/ai/agent-tasks";
 import { recordFoundMatches } from "@/lib/ai/discovery";
 import { embed, itemEmbeddingFingerprint, itemEmbeddingText } from "@/lib/ai/embedding";
-import { listItems } from "@/lib/db/item-query";
+import { listItemsPage } from "@/lib/db/item-query";
 import { normalizeText } from "@/lib/db/item-text";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
 import { isPublicVerificationAnswer, privateVerification, verificationDetails } from "@/lib/db/verification";
@@ -42,12 +42,33 @@ function filters(params: URLSearchParams): ItemsQuery {
   };
 }
 
+function pageParams(params: URLSearchParams): { limit?: number; cursor?: string } {
+  const rawLimit = params.get("limit")?.trim();
+  const cursor = optionalString(params.get("cursor") ?? undefined, "分页游标", 512);
+  if (!rawLimit) {
+    if (cursor) invalid("使用分页游标时必须同时提供每页数量 limit。");
+    return {};
+  }
+  if (!/^\d+$/.test(rawLimit)) invalid("每页数量 limit 须为正整数。");
+  const limit = Number(rawLimit);
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) invalid("每页数量 limit 须在 1 到 100 之间。");
+  return { limit, cursor };
+}
+
 export function GET(request: Request): Promise<Response> {
   return respond(async () => {
-    const query = filters(new URL(request.url).searchParams);
+    const params = new URL(request.url).searchParams;
+    const query = filters(params);
+    const page = pageParams(params);
     const { items } = await readDatabase();
-    const result = listItems(items, query);
-    return json<ItemListResponse>({ items: result, total: result.length });
+    let result: ItemListResponse;
+    try {
+      result = listItemsPage(items, { ...query, ...page });
+    } catch (error) {
+      if (error instanceof RangeError) invalid("分页游标无效。");
+      throw error;
+    }
+    return json<ItemListResponse>(result);
   }, request);
 }
 

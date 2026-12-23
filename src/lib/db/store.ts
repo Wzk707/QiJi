@@ -7,7 +7,7 @@ import { seedItems } from "./seed";
 import { syncSeedEmbeddings } from "./seed-embeddings";
 import { writeJson } from "./json-file";
 import { privateVerification } from "./verification";
-import { isNodeSqliteAvailable, SqliteEngine } from "./sqlite-engine";
+import { isNodeSqliteAvailable, isSqliteBusyError, SqliteEngine } from "./sqlite-engine";
 import type { AgentPhotoDraft, StoredAgentTask } from "@/lib/ai/agent-tasks";
 import type { ClaimQuestion } from "@/lib/ai/claim-verification";
 import type { ClaimNotice } from "@/types/claim";
@@ -102,7 +102,8 @@ function getOrOpenSqlite(): SqliteEngine | undefined {
   if (!storage.sqlite) {
     try {
       storage.sqlite = new SqliteEngine(config.file);
-    } catch {
+    } catch (error) {
+      if (isSqliteBusyError(error)) throw error;
       switchToMemory("SQLite");
       return undefined;
     }
@@ -188,7 +189,8 @@ async function save(database: Database): Promise<void> {
     if (!engine) return;
     try {
       engine.writeSnapshot(database);
-    } catch {
+    } catch (error) {
+      if (isSqliteBusyError(error)) throw error;
       switchToMemory("SQLite");
     }
     return;
@@ -223,7 +225,8 @@ async function load(): Promise<Database> {
         storage.snapshot = structuredClone(database);
       }
       return database;
-    } catch {
+    } catch (error) {
+      if (isSqliteBusyError(error)) throw error;
       switchToMemory("SQLite");
       const database = restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
       return database;
@@ -314,9 +317,11 @@ export function updateDatabase<T>(
         if (!engine.hasItems()) await load();
         let callbackThrew = false;
         try {
+          let itemsChanged = false;
           const { result, snapshot } = engine.inTransaction(() => {
             // Read latest committed state AFTER acquiring BEGIN IMMEDIATE lock so concurrent processes never lose updates.
-            const database = restoreClaimState(engine.readSnapshot());
+            const baseline = engine.readSnapshot();
+            const database = restoreClaimState(structuredClone(baseline));
             let outcome: T;
             try {
               outcome = change(database);
@@ -325,16 +330,18 @@ export function updateDatabase<T>(
               throw err;
             }
             trimHistories(database);
-            engine.writeSnapshotLocked(database);
+            engine.writeSnapshotDiffLocked(baseline, database);
             options?.afterWriteLocked?.(engine, outcome);
+            itemsChanged = JSON.stringify(baseline.items) !== JSON.stringify(database.items);
             return { result: outcome, snapshot: database };
           });
           storage.snapshot = structuredClone(snapshot);
-          await syncSeedEmbeddings(config.seedCacheFile, snapshot.items);
+          if (itemsChanged) await syncSeedEmbeddings(config.seedCacheFile, snapshot.items);
           return result;
         } catch (error) {
           // Business or ordinary callback errors MUST roll back and propagate verbatim — never degrade to memory or re-run!
-          if (callbackThrew || !isStorageIoError(error)) throw error;
+          // Lock contention must surface as a retryable error instead of silently writing into process memory.
+          if (callbackThrew || isSqliteBusyError(error) || !isStorageIoError(error)) throw error;
           switchToMemory("SQLite");
         }
       }
