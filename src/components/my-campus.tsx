@@ -9,12 +9,15 @@ import type { ClaimReviewEntry, FinderAction, MyCampus } from "@/types/claim";
 import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
 import { formatCampusDate, ItemCard, ItemStatusBadge, itemTypeLabels } from "./item-card";
 import { ErrorBanner, SectionHeader } from "./ui/primitives";
+import { ProfilePanel } from "./profile-panel";
 
 const roleTitles: Record<DemoRole, string> = {
   loser: "我的寻物与认领",
   finder: "我的招领与复核",
   admin: "管理台",
 };
+
+const POSTS_PREVIEW_COUNT = 3;
 
 const reviewPhaseLabel: Record<ClaimReviewEntry["phase"], string> = {
   pending: "待人工复核",
@@ -54,6 +57,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
   const [actionError, setActionError] = useState("");
   const [busyId, setBusyId] = useState<string>();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string>();
+  const [postsExpanded, setPostsExpanded] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const pausingPoll = useRef(false);
   useEffect(() => { pausingPoll.current = Boolean(confirmDeleteId); }, [confirmDeleteId]);
@@ -156,6 +160,8 @@ function MyCampusView({ role }: { role: DemoRole }) {
   const title = roleTitles[role];
   const pendingCount = data?.reviews.filter((entry) => entry.phase === "pending" || (entry.phase === "approved" && !entry.finderConfirmed)).length ?? 0;
   const loserPendingCount = data?.myClaims.filter((entry) => entry.phase === "approved" && !entry.claimantConfirmed).length ?? 0;
+  const visiblePosts = data ? (postsExpanded ? data.posts : data.posts.slice(0, POSTS_PREVIEW_COUNT)) : [];
+  const hiddenPostsCount = data ? Math.max(0, data.posts.length - POSTS_PREVIEW_COUNT) : 0;
 
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width space-y-5 py-5 sm:py-8">
@@ -167,19 +173,22 @@ function MyCampusView({ role }: { role: DemoRole }) {
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {role === "finder" && (
-            <div className="me-points-badge" aria-label="拾主荣誉积分">
+          {role === "finder" ? (
+            <button type="button" className="me-points-badge" aria-label="拾主荣誉积分，点击刷新" title="点击刷新" onClick={load}>
               <span className="text-xs text-campus-muted">荣誉积分</span>
               <strong>{data?.points ?? 0}</strong>
-            </div>
+            </button>
+          ) : (
+            <button type="button" className="campus-button campus-button--secondary min-h-9 px-3.5 text-xs" onClick={load}>
+              刷新
+            </button>
           )}
-          <button type="button" className="campus-button campus-button--secondary min-h-9 px-3.5 text-xs" onClick={load}>
-            刷新
-          </button>
         </div>
       </header>
 
       {error && <ErrorBanner message={error} onRetry={load} retryLabel="重试" />}
+
+      <ProfilePanel />
 
       {!data && !error && (
         <div className="space-y-4" role="status" aria-label="正在读取个人记录">
@@ -600,8 +609,9 @@ function MyCampusView({ role }: { role: DemoRole }) {
             </div>
             {actionError && role !== "finder" && <p role="alert" className="text-sm text-red-800">{actionError}</p>}
             {data.posts.length > 0 ? (
-              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {data.posts.map((item) => {
+              <>
+                <ul id="me-posts-list" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {visiblePosts.map((item) => {
                   const canDelete = !item.isDemo && item.status !== "resolved";
                   const canResolveLost = !item.isDemo && item.type === "lost" && item.status !== "resolved";
                   const working = busyId === item.id;
@@ -646,7 +656,17 @@ function MyCampusView({ role }: { role: DemoRole }) {
                     </li>
                   );
                 })}
-              </ul>
+                </ul>
+                {data.posts.length > POSTS_PREVIEW_COUNT && (
+                  <div className="flex justify-center pt-1">
+                    <button type="button" className="campus-button campus-button--secondary min-h-9 px-4 text-xs"
+                      aria-expanded={postsExpanded} aria-controls="me-posts-list"
+                      onClick={() => setPostsExpanded((open) => !open)}>
+                      {postsExpanded ? "收起 ▴" : `展开全部（还有 ${hiddenPostsCount} 件）▾`}
+                    </button>
+                  </div>
+                )}
+              </>
             ) : (
               <div className="campus-panel p-6 text-sm text-campus-muted">
                 暂无发布记录。

@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { campusApi, getErrorMessage, itemsQueryString } from "@/lib/api-client";
 import { preparePhoto, supportedPhotos } from "@/lib/item-photo";
+import { savePendingSearchPhoto } from "@/lib/search-transfer";
 import {
   CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, campusPlace,
-  type CampusPlaceId, type DiscoveryMatch, type ItemListResponse, type ItemsQuery, type PostType,
+  type ItemListResponse, type ItemsQuery,
 } from "@/types/api";
 import { ItemCard, ItemRow, itemStatusLabels, itemTypeLabels } from "./item-card";
-import { MatchCards, MatchScan, scanDuration } from "./match-results";
+import { PlazaNotices } from "./plaza-notices";
 import { EmptyState, ErrorBanner, LoadingCardGrid } from "./ui/primitives";
 
 const boardTypes: Array<{ type: ItemsQuery["type"]; label: string }> = [
@@ -17,22 +19,6 @@ const boardTypes: Array<{ type: ItemsQuery["type"]; label: string }> = [
   { type: "found", label: "招领" },
   { type: "lost", label: "寻物" },
 ];
-
-const quickLandmarks: Array<{ id?: CampusPlaceId; label: string }> = [
-  { id: undefined, label: "全部地点" },
-  { id: "library", label: "李文正图书馆" },
-  { id: "weizhuang-dining", label: "渭庄食堂" },
-  { id: "hongwen", label: "弘文楼" },
-  { id: "central-field", label: "渭庄操场" },
-  { id: "linlu-dorm", label: "林庐宿舍" },
-  { id: "east-dining", label: "东区食堂" },
-];
-
-const quickAiExamples = [
-  "图书馆黑色折叠伞",
-  "食堂白色蓝牙耳机",
-  "弘文楼校园卡套",
-] as const;
 
 type BoardResult = { query: ItemsQuery; data: ItemListResponse } | { query: ItemsQuery; error: string };
 
@@ -43,6 +29,7 @@ export function CampusBoard({
   initialQuery: ItemsQuery;
   initialData?: ItemListResponse;
 }) {
+  const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
   const [draft, setDraft] = useState(initialQuery);
   const [result, setResult] = useState<BoardResult | undefined>(
@@ -54,15 +41,11 @@ export function CampusBoard({
   const filterButton = useRef<HTMLButtonElement>(null);
   const skipFirstFetch = useRef(Boolean(initialData));
 
-  // Unified top search bar (AI cross-modal match + optional keyword filter)
+  // Unified top search bar: opens a dedicated search results page.
   const [searchText, setSearchText] = useState(initialQuery.q ?? "");
   const [aiFile, setAiFile] = useState<File>();
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiError, setAiError] = useState("");
-  const [aiFallbackNote, setAiFallbackNote] = useState("");
-  const [aiResults, setAiResults] = useState<DiscoveryMatch[]>();
-  const [aiLocal, setAiLocal] = useState(false);
-  const [aiTargetType, setAiTargetType] = useState<PostType>("found");
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [searchError, setSearchError] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
   const aiPhoto = useRef<HTMLInputElement>(null);
 
@@ -114,158 +97,73 @@ export function CampusBoard({
     setDraft({});
     setSearchText("");
     setAiFile(undefined);
-    setAiResults(undefined);
-    setAiError("");
-    setAiFallbackNote("");
+    setSearchError("");
     if (aiPhoto.current) aiPhoto.current.value = "";
     runSearch({});
   }
 
-  async function runAiQuery(queryText: string, file?: File) {
-    if (aiBusy) return;
-    setAiError("");
-    setAiFallbackNote("");
-    setAiResults(undefined);
-    const trimmed = queryText.trim();
-    if (!trimmed && !file) {
-      if (query.q) {
-        setDraft((prev) => ({ ...prev, q: undefined }));
-        runSearch({ ...query, q: undefined });
-      }
+  async function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (searchBusy) return;
+    const trimmed = searchText.trim();
+    if (!trimmed && !aiFile) {
       searchInput.current?.focus();
       return;
     }
-    setAiBusy(true);
-    try {
-      const match = async () => {
-        const image = file ? await preparePhoto(file) : undefined;
-        return campusApi.searchMatches({ description: trimmed, imageBase64: image });
-      };
-      const [res] = await Promise.all([match(), scanDuration()]);
-      setAiResults(res.matches);
-      setAiLocal(res.usedMock);
-      setAiTargetType(res.targetType ?? "found");
-    } catch (e) {
-      if (trimmed) {
-        try {
-          const fallback = await campusApi.items({ q: trimmed });
-          setDraft((prev) => ({ ...prev, q: trimmed }));
-          setResult({ query: { ...query, q: trimmed }, data: fallback });
-          window.history.replaceState(null, "", `/${itemsQueryString({ ...query, q: trimmed })}`);
-          setQuery({ ...query, q: trimmed });
-          setAiFallbackNote(`AI 匹配暂不可用，已自动切换为关键词检索（找到 ${fallback.total} 条）。`);
-          return;
-        } catch {
-          // Fall through to show error if keyword fallback also fails.
-        }
+    setSearchError("");
+    if (aiFile) {
+      setSearchBusy(true);
+      try {
+        const dataUrl = await preparePhoto(aiFile);
+        savePendingSearchPhoto({ dataUrl, name: aiFile.name });
+      } catch (error) {
+        setSearchBusy(false);
+        setSearchError(error instanceof Error ? error.message : "图片处理失败，请换一张照片。");
+        return;
       }
-      setAiError(e instanceof Error ? e.message : "匹配失败，请重试。");
-    } finally {
-      setAiBusy(false);
     }
-  }
-
-  async function submitAi(event: FormEvent) {
-    event.preventDefault();
-    await runAiQuery(searchText, aiFile);
+    const params = new URLSearchParams();
+    if (trimmed) params.set("q", trimmed);
+    router.push(`/search${params.size ? `?${params}` : ""}`);
+    setSearchBusy(false);
   }
 
   return (
     <main id="campus-content" className="campus-board" tabIndex={-1}>
       <section className="campus-width space-y-2.5 pt-3 pb-1.5 sm:space-y-3 sm:pt-6 sm:pb-2" aria-label="寻找失物与发布入口">
         <h1 className="sr-only">智寻校园失物招领广场</h1>
-        <form onSubmit={(e) => { void submitAi(e); }} className="spot-search-wrap">
-          <fieldset disabled={aiBusy} className="min-w-0">
-            <div className="spot-search">
-              <label className="finder-photo-icon" title="上传照片以图搜图">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.5" /><path d="m21 15-4.5-4.5L9 18" />
-                </svg>
-                <span className="sr-only">上传照片以图搜图</span>
-                <input ref={aiPhoto} type="file" className="sr-only" accept={supportedPhotos.join(",")}
-                  onChange={e => setAiFile(e.target.files?.[0])} />
-              </label>
-              <input
-                ref={searchInput}
-                type="search"
-                aria-label="搜失物、发照片，或描述捡到的物品"
-                maxLength={1000}
-                value={searchText}
-                onChange={e => setSearchText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && (e.nativeEvent.isComposing || e.keyCode === 229)) {
-                    e.preventDefault();
-                  }
-                }}
-                placeholder="搜失物、传图或说“捡到…”"
-              />
-              <button className="spot-search-btn" type="submit">
-                <span aria-hidden="true">✦</span> AI 找物
-              </button>
-            </div>
-          </fieldset>
+        <form onSubmit={(e) => { void submitSearch(e); }} className="spot-search-wrap">
+            <fieldset disabled={searchBusy} className="min-w-0">
+              <div className="spot-search">
+                <label className="finder-photo-icon" title="上传照片以图搜图">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.5" /><path d="m21 15-4.5-4.5L9 18" />
+                  </svg>
+                  <span className="sr-only">上传照片以图搜图</span>
+                  <input ref={aiPhoto} type="file" className="sr-only" accept={supportedPhotos.join(",")}
+                    onChange={e => { setSearchError(""); setAiFile(e.target.files?.[0]); }} />
+                </label>
+                <input
+                  ref={searchInput}
+                  type="search"
+                  aria-label="搜失物、发照片，或描述捡到的物品"
+                  maxLength={1000}
+                  value={searchText}
+                  onChange={e => setSearchText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && (e.nativeEvent.isComposing || e.keyCode === 229)) {
+                      e.preventDefault();
+                    }
+                  }}
+                  placeholder="搜失物、传图或说“捡到…”"
+                />
+                <button className="spot-search-btn" type="submit">
+                  <span aria-hidden="true">✦</span> {searchBusy ? "处理中…" : "AI 找物"}
+                </button>
+              </div>
+            </fieldset>
         </form>
-
-        <div className="action-hub" aria-label="主要入口">
-          <Link href="/agent" className="action-tile action-tile--ai">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="action-tile-icon bg-campus-ai text-white" aria-hidden="true">✦</span>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-campus-ink">问小智找失物</p>
-                <p className="truncate text-xs text-campus-ai">对话 · 识图 · 持续监控</p>
-              </div>
-            </div>
-            <span className="shrink-0 text-sm font-bold text-campus-ai" aria-hidden="true">→</span>
-          </Link>
-          <Link href="/publish" className="action-tile action-tile--brand">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="action-tile-icon bg-campus-brand text-white" aria-hidden="true">+</span>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-campus-ink">发布寻物 / 招领</p>
-                <p className="truncate text-xs text-campus-deep">拍图 AI 帮填 · 立即匹配</p>
-              </div>
-            </div>
-            <span className="shrink-0 text-sm font-bold text-campus-brand" aria-hidden="true">→</span>
-          </Link>
-        </div>
-
-        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pt-0.5" role="group" aria-label="快捷地标">
-          {quickLandmarks.map(({ id, label }) => {
-            const active = query.campusPlaceId === id && (id !== undefined || !query.location);
-            return (
-              <button
-                key={label}
-                type="button"
-                className="clean-pill shrink-0"
-                aria-pressed={active}
-                onClick={() => {
-                  const next: ItemsQuery = { ...query, campusPlaceId: id, location: undefined };
-                  setDraft({ ...draft, campusPlaceId: id, location: undefined });
-                  runSearch(next);
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
-          <span className="mx-1 hidden h-4 w-px bg-campus-line md:inline-block" aria-hidden="true" />
-          <div className="hidden shrink-0 items-center gap-1 md:flex" aria-label="快捷 AI 搜索">
-            {quickAiExamples.map((sample) => (
-              <button
-                key={sample}
-                type="button"
-                className="ai-example"
-                disabled={aiBusy}
-                onClick={() => {
-                  setSearchText(sample);
-                  void runAiQuery(sample, aiFile);
-                }}
-              >
-                ✦ {sample}
-              </button>
-            ))}
-          </div>
-        </div>
+        <PlazaNotices />
 
         {aiFile && (
           <div className="mt-2 flex items-center gap-2 px-1 text-xs">
@@ -273,52 +171,11 @@ export function CampusBoard({
               已选照片：{aiFile.name}
             </span>
             <button type="button" className="font-semibold text-campus-muted hover:text-red-700"
-              onClick={() => { setAiFile(undefined); if (aiPhoto.current) aiPhoto.current.value = ""; }}>移除</button>
+              onClick={() => { setAiFile(undefined); setSearchError(""); if (aiPhoto.current) aiPhoto.current.value = ""; }}>移除</button>
           </div>
         )}
 
-        {aiBusy && <div className="mt-3 px-1"><MatchScan /></div>}
-        {aiFallbackNote && (
-          <p role="status" className="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs font-medium text-amber-900">
-            {aiFallbackNote}
-          </p>
-        )}
-        {aiError && <p role="alert" className="mt-2.5 px-1 text-sm text-red-800">{aiError}</p>}
-
-        {aiResults && (
-          <div className="campus-panel mt-3.5 space-y-3 p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p role="status" className="text-sm font-semibold text-campus-ink">
-                {aiResults.length
-                  ? `✦ 找到 ${aiResults.length} 条可能匹配的${aiTargetType === "lost" ? "寻物启事" : "失物招领"}`
-                  : `暂未找到相近${aiTargetType === "lost" ? "寻物启事" : "失物招领"}`}
-                <span className="ml-2 text-xs font-normal text-campus-muted">
-                  {aiLocal ? "关键词匹配" : "AI 智能匹配"}
-                </span>
-              </p>
-              <button type="button" className="text-xs font-semibold text-campus-muted hover:text-campus-ink"
-                onClick={() => setAiResults(undefined)}>收起</button>
-            </div>
-            <MatchCards matches={aiResults} />
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <Link className="campus-button ai-button min-h-9 px-3.5 text-xs"
-                href={{
-                  pathname: "/agent",
-                  query: searchText.trim()
-                    ? { q: searchText.trim(), intent: aiTargetType === "lost" ? "found" : "lost" }
-                    : { intent: aiTargetType === "lost" ? "found" : "lost" },
-                }}>
-                ✦ 交给小智持续监控 →
-              </Link>
-              <Link className="campus-button campus-button--secondary min-h-9 px-3.5 text-xs"
-                href={aiTargetType === "lost"
-                  ? { pathname: "/publish", query: { type: "found", description: searchText.trim(), ...(searchText.trim().length <= 16 ? { title: searchText.trim() } : {}) } }
-                  : { pathname: "/publish", query: { type: "lost", description: searchText.trim(), ...(searchText.trim().length <= 16 ? { title: searchText.trim() } : {}) } }}>
-                {aiTargetType === "lost" ? "去发布失物招领" : "去发布寻物启事"}
-              </Link>
-            </div>
-          </div>
-        )}
+        {searchError && <p role="alert" className="mt-2.5 px-1 text-sm text-red-800">{searchError}</p>}
       </section>
 
       <section className="campus-width pt-2 pb-10 sm:pt-4 sm:pb-14" aria-labelledby="board-items-heading">
@@ -373,11 +230,17 @@ export function CampusBoard({
               筛选{filterCount > 0 ? ` · ${filterCount}` : ""}
             </button>
             <div className="notion-view-switch hidden sm:inline-flex" role="group" aria-label="切换视图">
-              <button type="button" aria-pressed={viewMode === "gallery"} onClick={() => setViewMode("gallery")}>
-                画廊
+              <button type="button" aria-label="画廊视图" title="画廊视图" aria-pressed={viewMode === "gallery"} onClick={() => setViewMode("gallery")}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+                </svg>
+                <span className="sr-only">画廊</span>
               </button>
-              <button type="button" aria-pressed={viewMode === "list"} onClick={() => setViewMode("list")}>
-                列表
+              <button type="button" aria-label="列表视图" title="列表视图" aria-pressed={viewMode === "list"} onClick={() => setViewMode("list")}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none" /><circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none" /><circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none" />
+                </svg>
+                <span className="sr-only">列表</span>
               </button>
             </div>
           </div>

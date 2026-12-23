@@ -184,7 +184,7 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
   const role = useDemoRole();
   const history = readHistory(useSyncExternalStore(subscribe, snapshot, () => emptyHistory));
   const conversation = history.conversations.find(item => item.id === history.activeId);
-  const [preferredIntent, setPreferredIntent] = useState<PostType>(initialIntent ?? (role === "finder" ? "found" : "lost"));
+  const preferredIntent: PostType = initialIntent ?? (role === "finder" ? "found" : "lost");
   const [text, setText] = useState(initialQuery ?? "");
   const [photo, setPhoto] = useState<{ dataUrl: string; name: string }>();
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -317,18 +317,6 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
       announce(`已切换至历史对话${target?.draft.details.item ? `「${target.draft.details.item}」` : ""}`);
     } else if (conversation) {
       announce("已开启新对话，可直接描述物品或发照片");
-    }
-  }
-
-  function switchIntent(next: PostType) {
-    setPreferredIntent(next);
-    if (conversation && !conversation.started && !conversation.turns.length) {
-      const latest = readHistory(snapshot());
-      saveHistory({
-        ...latest,
-        conversations: latest.conversations.map(item => item.id === conversation.id
-          ? { ...item, draft: { ...item.draft, intent: next } } : item),
-      });
     }
   }
 
@@ -533,20 +521,11 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
                   ✦ {isFound ? "寻主持续监控中" : "寻物持续监控中"}
                 </span>
               )
-            ) : !turns.length ? (
-              <div className="agent-mode-switch" role="group" aria-label="对话模式">
-                <button type="button" aria-pressed={!isFound} onClick={() => switchIntent("lost")}>
-                  我丢了
-                </button>
-                <button type="button" aria-pressed={isFound} onClick={() => switchIntent("found")}>
-                  我捡到
-                </button>
-              </div>
-            ) : (
+            ) : turns.length ? (
               <span className="text-xs font-semibold text-campus-ai">
                 {isFound ? "✦ 帮找失主模式" : "✦ 帮找失物模式"}
               </span>
-            )}
+            ) : null}
           </div>
 
           <ol ref={log} className="agent-log" role="log" aria-label="对话消息">
