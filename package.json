@@ -19,6 +19,7 @@
     "check:deploy": "node scripts/deploy-check.mjs",
     "verify:live": "node scripts/verify-live.mjs",
     "embedding:backfill": "tsx --env-file-if-exists=.env.local scripts/backfill-embeddings.ts",
+    "images:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate-images-to-files.ts",
     "package:source": "node scripts/package-source.mjs"
   },
   "dependencies": {

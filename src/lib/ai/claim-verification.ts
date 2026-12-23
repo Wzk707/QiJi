@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import type { CampusLocation, StoredItem } from "@/types/api";
 import { answersMatch, clearVerificationAnswer, privateVerification, simplifyAnswer } from "@/lib/db/verification";
 import { normalizeText, textTokens } from "@/lib/db/item-text";
+import { readUploadedImageAsDataUrl } from "@/lib/image-storage";
 import { aiObject, aiText, requestAiJson } from "./provider";
 
 export interface ClaimQuestion {
@@ -197,7 +198,10 @@ export async function makeClaimQuestions(record: StoredItem, attempts: number): 
     return contextTemplates[kind][roundIndex].map((tpl) => tpl.replaceAll("{title}", record.item.title));
   });
 
-  const photo = /^data:image\/(?:jpeg|png|webp|gif);base64,/i.test(record.item.imageUrl ?? "") ? record.item.imageUrl : undefined;
+  const rawPhoto = record.item.imageUrl;
+  const photo = rawPhoto?.startsWith("/uploads/")
+    ? await readUploadedImageAsDataUrl(rawPhoto)
+    : /^data:image\/(?:jpeg|png|webp|gif);base64,/i.test(rawPhoto ?? "") ? rawPhoto : undefined;
   const result = aiObject(await requestAiJson({
     instruction: [
       "你是莆田学院校园失物招领平台的防冒领核验出题助手。",

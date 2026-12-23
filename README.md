@@ -20,7 +20,7 @@
 ## 技术栈
 
 - **前端 / 全栈框架**：Next.js `^16.5.3`（App Router + Turbopack）、React `^19.2.0`、TypeScript `^5.9.0`、Tailwind CSS `^4.3.5`
-- **数据处理与持久化**：Node.js `>= 20.9`（验证版本 `v24.14.1`）、原生 SQLite 3 WAL 事务引擎（v3，9 张规范化表）/ JSON 文件双引擎、`sharp 0.35.6`
+- **数据处理与持久化**：Node.js `>= 20.9`（验证版本 `v24.14.1`）、原生 SQLite 3 WAL 事务引擎（v3，9 张规范化表）/ JSON 文件双引擎、`sharp 0.35.6`；用户上传图片经服务端校验、重编码为 WebP 后落盘到数据目录 `uploads/items/YYYY/MM/`，数据库仅保存 `/uploads/...` 短路径。
 - **AI 服务**：
   - 阿里云百炼 `tongyi-embedding-vision-flash`（768 维跨模态向量检索 + 多维加权打分 + 标签兜底）
   - 智谱开放平台 `glm-4v-flash`（识图） / `glm-4-flash`（小智对话与核验辅助）
@@ -82,7 +82,8 @@ npm run test:api                      # 核心业务与无 Key 降级接口冒�
 npm run test:enterprise               # SQLite WAL / 幂等 / 租约 / 热备企业级自测
 npm run eval:ai                       # 12 组校园样本 AI 检索基准评估
 npm run db:migrate                    # JSON → SQLite 迁移与深校验
-npm run db:backup                     # 在线热备（VACUUM INTO）与离线恢复
+npm run images:migrate                # 把数据库中的 Base64 图片迁移为 uploads 文件（支持 --dry-run）
+npm run db:backup                     # 在线热备（VACUUM INTO）、uploads 图片备份与离线恢复
 npm run check:deploy                  # 上线前环境与向量覆盖自检
 npm run verify:live -- http://<host>  # 对已运行站点执行 9 项只读验收
 npm run package:source                # 生成不含密钥和运行数据的干净源码包

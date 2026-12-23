@@ -80,7 +80,7 @@ export function publicImage(value: unknown): string | undefined {
   const image = optionalString(value, "图片地址", IMAGE_JSON_LIMIT);
   if (!image) return undefined;
   if (image.startsWith("data:")) return imageDataUrl(image, true);
-  if (image.length <= 2048 && /^\/(?![\\/])/.test(image) && !image.includes("\\")) return image;
+  if (image.length <= 2048 && /^\/(?![\\/])/.test(image) && !image.includes("\\") && !image.includes("..") && !/[\u0000-\u001f?#]/.test(image)) return image;
   try {
     const url = new URL(image);
     if (image.length <= 2048 && url.protocol === "https:" && !url.username && !url.password) return url.href;

@@ -51,11 +51,14 @@
     │   └── api/                         # 14 个 Route Handler + 公共中间件
     │       ├── _http.ts                 # 统一 JSON 响应、X-Request-Id、错误处理与 HTTP 指标
     │       ├── _session.ts              # campus_demo Cookie、x-demo-role、管理员令牌校验
-    │       ├── _rate-limit.ts           # 滑动窗口限流（AI POST 45/分·会话，180/分·IP）
+    │       ├── _rate-limit.ts           # 滑动窗口限流（AI：45/分·会话、180/分·IP；发布：20/分·会话、60/分·IP）
     │       ├── _validation.ts           # 请求体上限、字段校验、图片魔数校验
     │       └── ...                      # 见 docs/api-contract.md
+    ├── uploads/[...path]/               # 上传图片读取路由（uploads 目录、安全路径校验与长期缓存）
     ├── components/                      # 前端业务组件 + components/ui/primitives.tsx
     ├── lib/
+    │   ├── storage-paths.ts             # 持久化目录与 uploads 目录解析（与 JSON/SQLite 文件同目录）
+    │   ├── image-storage.ts             # 图片校验/重编码 WebP 落盘、读取与删除（路径穿越防护）
     │   ├── ai/                          # provider / analyze / embedding / discovery / agent-* / claim-verification
     │   ├── db/                          # store / sqlite-engine / migrations / json-file / claim-flow / seed*
     │   └── domain/                      # idempotency / jobs / audit / telemetry
@@ -94,8 +97,9 @@
 ### 3.3 迁移与热备工具
 
 - `npm run db:migrate`：从 JSON 迁移到 SQLite 并校验全量业务字段与 768 维向量余弦一致性（支持 `--verify-only`）。
-- `npm run db:backup -- backup`：SQLite 模式使用 `VACUUM INTO` 合并未 checkpoint 的 WAL 帧并校验 `PRAGMA quick_check` 与 SHA-256；JSON 模式做完整副本校验。
-- `npm run db:backup -- restore --offline-confirmed --from <bak> --to <target>`：需先停服确认后执行原子替换并自动生成 `.pre-restore.bak`。
+- `npm run db:backup -- backup`：SQLite 模式使用 `VACUUM INTO` 合并未 checkpoint 的 WAL 帧并校验 `PRAGMA quick_check` 与 SHA-256；JSON 模式做完整副本校验；若数据目录存在 `uploads/` 会同步复制到 `backups/uploads-<时间戳>/`。
+- `npm run db:backup -- restore --offline-confirmed --from <bak> --to <target>`：需先停服确认后执行原子替换并自动生成 `.pre-restore.bak`；需要恢复图片时先将对应 `backups/uploads-<时间戳>/` 目录拷回数据目录的 `uploads/`。
+- `npm run images:migrate`：把历史数据中仍以 `data:image/...;base64,` 保存的 `items.imageUrl` 重编码为 WebP 并落盘到 `uploads/items/YYYY/MM/`，更新数据库记录；支持 `--dry-run` 只统计不写入。
 
 ---
 

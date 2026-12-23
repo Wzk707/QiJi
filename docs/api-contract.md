@@ -19,8 +19,9 @@
 ### 1.2 响应通用头与限流
 
 - 所有 API 响应默认携带 `Cache-Control: no-store`、`X-Request-Id`。
-- **限流接口**：`POST /api/ai/analyze-image`、`POST /api/ai/match`、`POST /api/agent` 共用滑动窗口 `60s` 限流（每会话 `45 次/分`、同 IP `180 次/分`）；`GET /api/agent` 轮询独立分组计数。超限返回 `429` + `Retry-After`（秒）。
+- **限流接口**：`POST /api/ai/analyze-image`、`POST /api/ai/match`、`POST /api/agent` 共用滑动窗口 `60s` 限流（每会话 `45 次/分`、同 IP `180 次/分`）；`GET /api/agent` 轮询独立分组计数。`POST /api/items` 使用独立发布分组（每会话 `20 次/分`、同 IP `60 次/分`）。超限返回 `429` + `Retry-After`（秒）。
 - **请求体大小限制**：普通 JSON `32,768` 字节（32 KB）；含图片 Base64 接口 `3,532,768` 字节（Base64 正文上限 `3,500,000` 字符，且必须通过 JPEG/PNG/WebP/GIF/BMP 魔数头校验）。
+- **图片文件存储**：`POST /api/items` 收到 Base64 图片后会校验格式、限制像素并重编码为 WebP，落盘到持久化数据目录 `uploads/items/YYYY/MM/<uuid>.webp`，数据库仅保存 `/uploads/items/...` 路径；通过 `GET /uploads/...` 读取（长期不可变缓存）。
 
 ### 1.3 统一错误响应格式
 
@@ -125,16 +126,16 @@
     "occurredAt": "ISO-8601（可选，默认当前时间）",
     "color": "黑色（可选，≤30字）",
     "tags": ["折叠伞（可选，≤8项，每项≤30字）"],
-    "imageUrl": "Base64 Data URL / 本地 /images/... / HTTPS（可选）",
+    "imageUrl": "Base64 Data URL（入库转存为 /uploads/items/.../.webp）、本地路径 /images/... 或 HTTPS（可选）",
     "contactInfo": "found 必填：11位手机号或字母开头6–20位微信号（≤25字，禁止出现在公开字段中）",
     "secretHint": "found 可选：≤400字，分号/换行分隔，1–3条隐藏线索",
     "privatePlace": "found 可选：≤100字，不得重复公开文本",
     "privateTime": "found 可选：≤80字，不得重复公开文本"
   }
   ```
-- **服务端副作用**：生成 768 维向量（失败入 Outbox 异步补算）→ 双向匹配已有相反类型记录（分值 `>= 60` 写站内通知）→ 推送匹配的小智监控任务。
-- **响应 `201`**：`{ "item": PublicItem }`。
-- **错误码**：`400 invalid_input`、`401 session_required`、`409 idempotency_conflict` / `idempotency_in_progress`、`413 payload_too_large`。
+- **服务端副作用**：图片经 `sharp` 重编码为 WebP 保存到数据目录 `uploads/items/YYYY/MM/`（失败清理临时文件，删除帖子时清理未被引用的图片）→ 生成 768 维向量（失败入 Outbox 异步补算）→ 双向匹配已有相反类型记录（分值 `>= 60` 写站内通知）→ 推送匹配的小智监控任务。
+- **响应 `201`**：`{ "item": PublicItem }`（其中 `imageUrl` 为 `/uploads/...` 短路径）。
+- **错误码**：`400 invalid_input`、`401 session_required`、`409 idempotency_conflict` / `idempotency_in_progress`、`413 payload_too_large`、`429 rate_limited`。
 
 #### 5) `GET /api/items/[id]` — 物品详情
 - **鉴权**：无。

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, rmdir, utimes, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { require as loadTs } from "tsx/cjs/api";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,12 +10,22 @@ const dataFile = join(directory, "campus.json");
 const cacheFile = join(directory, "seed-embeddings.json");
 // In-process checks below use the same disposable database and never invoke real AI providers.
 process.env.CAMPUS_DATA_FILE = dataFile;
+process.env.CAMPUS_STORAGE_ENGINE = "json";
+process.env.CAMPUS_SQLITE_FILE = "";
 process.env.ZHIPU_API_KEY = "";
 process.env.DASHSCOPE_API_KEY = "";
 const server = spawn(process.execPath, [
   "node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", "0",
 ], {
-  env: { ...process.env, CAMPUS_DATA_FILE: dataFile, ZHIPU_API_KEY: "", DASHSCOPE_API_KEY: "", CAMPUS_RESET_TOKEN: "fixture-reset-token" },
+  env: {
+    ...process.env,
+    CAMPUS_DATA_FILE: dataFile,
+    CAMPUS_STORAGE_ENGINE: "json",
+    CAMPUS_SQLITE_FILE: "",
+    ZHIPU_API_KEY: "",
+    DASHSCOPE_API_KEY: "",
+    CAMPUS_RESET_TOKEN: "fixture-reset-token",
+  },
   stdio: ["ignore", "pipe", "pipe"],
   windowsHide: true,
 });
@@ -77,8 +87,8 @@ try {
     })) assert.equal(response.headers.get(header), value, path + " " + header);
     if (path === "/") {
       const html = await response.text();
-      assert.match(html, /<nav class="app-nav app-nav--desktop" aria-label="主要导航">/u);
-      assert.match(html, /<nav class="app-nav app-nav--mobile" aria-label="底部导航">/u);
+      assert.match(html, /<nav class="app-nav app-nav--desktop"[^>]*aria-label="主要导航"[^>]*>/u);
+      assert.match(html, /<nav class="app-nav app-nav--mobile"[^>]*aria-label="底部导航"[^>]*>/u);
     } else await response.body?.cancel();
   }
   async function checkHealth(counts = {}) {
@@ -111,6 +121,7 @@ try {
   assert.deepEqual(filtered.items.map(({ id }) => id), ["demo-found-umbrella"]);
   await api("/api/items?status=invalid", { status: 400 });
 
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWNImXYiZdoJBggFAC+2BwnJpbJdAAAAAElFTkSuQmCC";
   const fixture = {
     type: "found", title: "自测方格笔袋", description: "教学楼靠窗位置发现。",
     location: "教学楼", category: "书籍文具", tags: ["方格", "笔袋"], color: "蓝色",
@@ -122,6 +133,28 @@ try {
   assert.equal(item.canVerify, true);
   assert.equal(item.isDemo, false);
   const itemPath = `/api/items/${item.id}`;
+  // Uploaded images must be re-encoded to local files; the database stores only a short URL.
+  const uploadedItem = await api("/api/items", {
+    method: "POST",
+    status: 201,
+    body: {
+      type: "lost", title: "带图寻物测试", description: "用于验证图片改为文件存储。",
+      location: "图书馆", category: "生活用品", color: "黑色", tags: ["测试"],
+      imageUrl: `data:image/png;base64,${png}`,
+    },
+  });
+  const uploadedImageUrl = uploadedItem.item.imageUrl;
+  assert.match(uploadedImageUrl, /^\/uploads\/items\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.webp$/);
+  const uploadedResponse = await fetch(url + uploadedImageUrl);
+  assert.equal(uploadedResponse.status, 200);
+  assert.equal(uploadedResponse.headers.get("content-type"), "image/webp");
+  assert.match(uploadedResponse.headers.get("cache-control") ?? "", /immutable/);
+  assert.ok((await uploadedResponse.arrayBuffer()).byteLength > 0);
+  const storedAfterUpload = JSON.parse(await readFile(dataFile, "utf8"));
+  assert.equal(storedAfterUpload.items.find(record => record.item.id === uploadedItem.item.id).item.imageUrl, uploadedImageUrl);
+  assert.ok(!JSON.stringify(storedAfterUpload).includes("data:image/"));
+  assert.deepEqual(await api("/api/items/" + uploadedItem.item.id, { method: "DELETE" }), { deleted: true, itemId: uploadedItem.item.id });
+  assert.equal((await fetch(url + uploadedImageUrl)).status, 404);
   const detailHtml = await fetch(url + "/items/" + item.id).then(r => r.text());
   assert.ok(detailHtml.includes(item.title));
   assert.doesNotMatch(detailHtml, /demo_finder_01|鹅黄色划痕|青色月亮|紫色恐龙挂件/u);
@@ -190,7 +223,6 @@ try {
   assert.equal(draft.color, "白色");
   assert.ok(draft.tags.includes("充电盒"));
   assert.ok(draft.suggestedSecretHint);
-  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l7kAAAAASUVORK5CYII=";
   const imageDraft = await post(analyzePath, { imageBase64: `data:image/png;base64,${png}` });
   assert.equal(imageDraft.usedMock, true);
   assert.equal(imageDraft.title, "待辨认物品");
@@ -782,7 +814,14 @@ try {
   // A fresh process with only the cache must initialize without calling either provider.
   await rm(dataFile);
   const cold = spawn(process.execPath, ["node_modules/tsx/dist/cli.mjs", "scripts/backfill-embeddings.ts"], {
-    env: { ...process.env, CAMPUS_DATA_FILE: dataFile, DASHSCOPE_API_KEY: "", ZHIPU_API_KEY: "" },
+    env: {
+      ...process.env,
+      CAMPUS_DATA_FILE: dataFile,
+      CAMPUS_STORAGE_ENGINE: "json",
+      CAMPUS_SQLITE_FILE: "",
+      DASHSCOPE_API_KEY: "",
+      ZHIPU_API_KEY: "",
+    },
     stdio: "ignore", windowsHide: true,
   });
   assert.equal(await new Promise((resolve, reject) => { cold.on("error", reject); cold.on("close", resolve); }), 0);
@@ -822,6 +861,28 @@ try {
   }
   // Polling has its own budget, even after the same session exhausts the AI budget.
   await api(taskPath, { headers: { Cookie: quotaCookie }, status: 404 });
+
+  // Publish budget is independent from AI and rejects bursts with 429 after 20 requests/min.
+  const publishCookie = await session();
+  const publishRequest = () => fetch(url + "/api/items", {
+    method: "POST", headers: { Cookie: publishCookie, "Content-Type": "application/json", "x-demo-role": "finder" },
+    body: "{}",
+  });
+  for (let n = 0; n < 20; n++) {
+    const response = await publishRequest();
+    assert.equal(response.status, 400);
+    await response.arrayBuffer();
+  }
+  const limitedPublish = await publishRequest();
+  assert.equal(limitedPublish.status, 429);
+  const publishRetryAfter = Number(limitedPublish.headers.get("retry-after"));
+  assert.ok(publishRetryAfter >= 1 && publishRetryAfter <= 60);
+  const limitedPublishBody = await limitedPublish.json();
+  assert.equal(limitedPublishBody.error.code, "rate_limited");
+  assert.ok(typeof limitedPublishBody.error.requestId === "string");
+  const listAfterPublishLimit = await fetch(url + "/api/items", { headers: { Cookie: publishCookie } });
+  assert.equal(listAfterPublishLimit.status, 200);
+  await listAfterPublishLimit.arrayBuffer();
   console.log("核心业务及无 Key 的 AI 接口自测全部通过。");
 } catch (error) {
   console.error(output);
@@ -829,7 +890,5 @@ try {
 } finally {
   server.kill();
   await closed;
-  await rm(dataFile, { force: true });
-  await rm(cacheFile, { force: true });
-  await rmdir(directory);
+  await rm(directory, { recursive: true, force: true });
 }

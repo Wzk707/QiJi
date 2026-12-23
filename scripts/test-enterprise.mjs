@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -305,6 +305,42 @@ async function main() {
       headers: { cookie, "x-demo-role": "loser" },
     });
     assert.equal(delRes.status, 200);
+
+    // 5b. Uploaded image becomes a local file under data/uploads and SQLite stores only its URL.
+    const enterprisePng = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWNImXYiZdoJBggFAC+2BwnJpbJdAAAAAElFTkSuQmCC";
+    const uploadRes = await fetch(`${baseUrl}/api/items`, {
+      method: "POST",
+      headers: { cookie, "x-demo-role": "loser", "content-type": "application/json" },
+      body: JSON.stringify({
+        type: "lost", title: "SQLite 图片文件测试", description: "验证 SQLite 模式下图片写入 uploads 目录。",
+        category: "其他", location: "图书馆", campusPlaceId: "library",
+        imageUrl: `data:image/png;base64,${enterprisePng}`,
+      }),
+    });
+    assert.equal(uploadRes.status, 201);
+    const uploadedItem = await uploadRes.json();
+    const uploadedUrl = uploadedItem.item.imageUrl;
+    assert.match(uploadedUrl, /^\/uploads\/items\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.webp$/);
+    const uploadedPath = join(tempDir, "uploads", ...uploadedUrl.slice("/uploads/".length).split("/"));
+    assert.equal(existsSync(uploadedPath), true, "上传图片必须落盘到数据目录 uploads 下");
+    const uploadedFetch = await fetch(baseUrl + uploadedUrl);
+    assert.equal(uploadedFetch.status, 200);
+    assert.equal(uploadedFetch.headers.get("content-type"), "image/webp");
+    await uploadedFetch.arrayBuffer();
+    const verifySqliteMod = process.getBuiltinModule("node:sqlite");
+    const verifyDb = new verifySqliteMod.DatabaseSync(sqliteFile);
+    try {
+      const row = verifyDb.prepare("SELECT image_url FROM items WHERE id = ?").get(uploadedItem.item.id);
+      assert.equal(row.image_url, uploadedUrl);
+      assert.ok(!String(row.image_url).startsWith("data:image/"));
+    } finally {
+      verifyDb.close();
+    }
+    const deleteUploaded = await fetch(`${baseUrl}/api/items/${encodeURIComponent(uploadedItem.item.id)}`, {
+      method: "DELETE", headers: { cookie, "x-demo-role": "loser" },
+    });
+    assert.equal(deleteUploaded.status, 200);
+    assert.equal(existsSync(uploadedPath), false, "删除物品后应清理未被引用的上传文件");
 
     const diagAfter = await (await fetch(`${baseUrl}/api/admin/diagnostics`, {
       headers: { cookie, "x-demo-role": "admin" },
