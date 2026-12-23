@@ -1,0 +1,42 @@
+{
+  "name": "zhixun-campus",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test:api": "node scripts/smoke-api.mjs",
+    "test:enterprise": "node scripts/test-enterprise.mjs",
+    "eval:ai": "tsx scripts/eval-ai-matching.ts",
+    "db:migrate": "tsx scripts/migrate-json-to-sqlite.ts",
+    "db:backup": "node scripts/db-backup.mjs",
+    "check:deploy": "node scripts/deploy-check.mjs",
+    "verify:live": "node scripts/verify-live.mjs",
+    "embedding:backfill": "tsx --env-file-if-exists=.env.local scripts/backfill-embeddings.ts",
+    "package:source": "node scripts/package-source.mjs"
+  },
+  "dependencies": {
+    "next": "^16.5.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "sharp": "0.35.6"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^20.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "eslint": "^9.0.0",
+    "eslint-config-next": "^16.5.3",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,185 @@
+export interface SqlMigration {
+  version: number;
+  name: string;
+  sql: string;
+}
+
+export const SQLITE_MIGRATIONS: readonly SqlMigration[] = [
+  {
+    version: 1,
+    name: "001_enterprise_initial_schema",
+    sql: `
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS items (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL CHECK (type IN ('lost', 'found')),
+        title TEXT NOT NULL,
+        category TEXT NOT NULL,
+        location TEXT NOT NULL,
+        campus_place_id TEXT,
+        location_detail TEXT,
+        color TEXT NOT NULL DEFAULT '',
+        tags_json TEXT NOT NULL DEFAULT '[]',
+        description TEXT NOT NULL,
+        image_url TEXT,
+        status TEXT NOT NULL CHECK (status IN ('open', 'verifying', 'claimed', 'resolved')),
+        is_demo INTEGER NOT NULL DEFAULT 0 CHECK (is_demo IN (0, 1)),
+        can_verify INTEGER NOT NULL DEFAULT 0 CHECK (can_verify IN (0, 1)),
+        occurred_at TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        owner_id TEXT,
+        secret_hint TEXT,
+        private_place TEXT,
+        private_time TEXT,
+        contact_info TEXT,
+        has_reported_time INTEGER,
+        first_matched_at TEXT,
+        embedding_json TEXT,
+        embedding_model TEXT,
+        embedding_dim INTEGER,
+        embedding_updated_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_items_type_status_created ON items(type, status, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_items_place ON items(campus_place_id);
+      CREATE INDEX IF NOT EXISTS idx_items_owner ON items(owner_id);
+
+      CREATE TABLE IF NOT EXISTS claims (
+        id TEXT PRIMARY KEY,
+        item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+        claimant_name TEXT NOT NULL,
+        passed INTEGER NOT NULL DEFAULT 0 CHECK (passed IN (0, 1)),
+        status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected')),
+        method TEXT CHECK (method IS NULL OR method IN ('automatic', 'manual')),
+        evidence TEXT,
+        applicant_id TEXT,
+        finder_id TEXT,
+        failures INTEGER NOT NULL DEFAULT 0,
+        score INTEGER,
+        round_json TEXT,
+        note TEXT,
+        claimant_confirmed INTEGER NOT NULL DEFAULT 0 CHECK (claimant_confirmed IN (0, 1)),
+        finder_confirmed INTEGER NOT NULL DEFAULT 0 CHECK (finder_confirmed IN (0, 1)),
+        resolved_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_claims_item ON claims(item_id, status);
+      CREATE INDEX IF NOT EXISTS idx_claims_applicant ON claims(applicant_id);
+      CREATE INDEX IF NOT EXISTS idx_claims_finder ON claims(finder_id);
+
+      CREATE TABLE IF NOT EXISTS point_ledger (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        actor_id TEXT NOT NULL,
+        claim_id TEXT NOT NULL REFERENCES claims(id) ON DELETE CASCADE,
+        item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+        delta INTEGER NOT NULL CHECK (delta > 0),
+        reason TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE(claim_id, reason)
+      );
+      CREATE INDEX IF NOT EXISTS idx_point_ledger_actor ON point_ledger(actor_id);
+
+      CREATE TABLE IF NOT EXISTS agent_tasks (
+        id TEXT PRIMARY KEY,
+        session_id TEXT,
+        intent TEXT NOT NULL DEFAULT 'lost' CHECK (intent IN ('lost', 'found')),
+        details_json TEXT NOT NULL,
+        clues_json TEXT NOT NULL,
+        embedding_json TEXT,
+        initial_json TEXT NOT NULL DEFAULT '[]',
+        updates_json TEXT NOT NULL DEFAULT '[]',
+        seq INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_agent_tasks_session ON agent_tasks(session_id);
+
+      CREATE TABLE IF NOT EXISTS agent_photo_drafts (
+        id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        embedding_json TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        PRIMARY KEY (id, session_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_agent_photo_expires ON agent_photo_drafts(expires_at);
+
+      CREATE TABLE IF NOT EXISTS claim_notices (
+        id TEXT PRIMARY KEY,
+        recipient TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        text TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        seq INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_claim_notices_recipient ON claim_notices(recipient, seq DESC);
+
+      CREATE TABLE IF NOT EXISTS idempotency_keys (
+        scope TEXT NOT NULL,
+        key_hash TEXT NOT NULL,
+        payload_hash TEXT NOT NULL,
+        status_code INTEGER NOT NULL,
+        response_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        PRIMARY KEY (scope, key_hash)
+      );
+      CREATE INDEX IF NOT EXISTS idx_idempotency_expires ON idempotency_keys(expires_at);
+
+      CREATE TABLE IF NOT EXISTS background_jobs (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        dedupe_key TEXT,
+        payload_json TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'running', 'completed', 'failed')),
+        attempts INTEGER NOT NULL DEFAULT 0,
+        max_attempts INTEGER NOT NULL DEFAULT 3,
+        last_error TEXT,
+        run_after INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_jobs_status_run_after ON background_jobs(status, run_after);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_active_dedupe
+        ON background_jobs(kind, dedupe_key)
+        WHERE dedupe_key IS NOT NULL AND status IN ('pending', 'running');
+
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        request_id TEXT NOT NULL,
+        actor_id TEXT NOT NULL,
+        actor_role TEXT NOT NULL,
+        action TEXT NOT NULL,
+        resource_type TEXT NOT NULL,
+        resource_id TEXT NOT NULL,
+        outcome TEXT NOT NULL CHECK (outcome IN ('success', 'denied', 'failed')),
+        metadata_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_audit_logs_resource ON audit_logs(resource_type, resource_id);
+    `,
+  },
+  {
+    version: 2,
+    name: "002_job_worker_lease",
+    sql: `
+      ALTER TABLE background_jobs ADD COLUMN worker_pid INTEGER;
+      ALTER TABLE background_jobs ADD COLUMN worker_id TEXT;
+      ALTER TABLE background_jobs ADD COLUMN lease_until INTEGER;
+      CREATE INDEX IF NOT EXISTS idx_jobs_running_lease ON background_jobs(status, lease_until);
+    `,
+  },
+  {
+    version: 3,
+    name: "003_fencing_tokens",
+    sql: `
+      ALTER TABLE idempotency_keys ADD COLUMN owner_token TEXT;
+      ALTER TABLE background_jobs ADD COLUMN claim_token TEXT;
+    `,
+  },
+];
