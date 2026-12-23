@@ -4,38 +4,59 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import type { ItemCategory } from "@/types/api";
 
-interface ThumbMeta {
-  icon: string;
-  label: string;
-  tone: string;
+type IconKind = "card" | "device" | "book" | "umbrella" | "bottle" | "wear" | "key" | "glasses" | "box";
+
+function resolveIcon(title: string, category: ItemCategory): { kind: IconKind; label: string } {
+  if (/眼镜|墨镜/u.test(title)) return { kind: "glasses", label: "眼镜" };
+  if (/钥匙/u.test(title)) return { kind: "key", label: "钥匙" };
+  if (/伞/u.test(title)) return { kind: "umbrella", label: "雨伞" };
+  if (/杯|水壶/u.test(title)) return { kind: "bottle", label: "水杯" };
+  if (/卡|钱包|身份证/u.test(title)) return { kind: "card", label: "卡证" };
+  if (/耳机|U盘|u盘|硬盘|充电/u.test(title)) return { kind: "device", label: "数码" };
+  if (/笔记|书|课本|笔袋|文具/u.test(title)) return { kind: "book", label: "文具" };
+  if (/帽|围巾|手套|衣/u.test(title)) return { kind: "wear", label: "衣物" };
+  switch (category) {
+    case "证件卡包": return { kind: "card", label: "证件" };
+    case "电子数码": return { kind: "device", label: "数码" };
+    case "书籍文具": return { kind: "book", label: "文具" };
+    case "生活用品": return { kind: "bottle", label: "日用" };
+    case "衣物饰品": return { kind: "wear", label: "衣物" };
+    default: return { kind: "box", label: "物品" };
+  }
 }
 
-const categoryMeta: Record<ItemCategory, ThumbMeta> = {
-  证件卡包: { icon: "🪪", label: "证件卡包", tone: "bg-sky-50/90 text-sky-700 border-sky-200/60" },
-  电子数码: { icon: "🎧", label: "电子数码", tone: "bg-indigo-50/90 text-indigo-700 border-indigo-200/60" },
-  书籍文具: { icon: "📓", label: "书籍文具", tone: "bg-violet-50/90 text-violet-700 border-violet-200/60" },
-  生活用品: { icon: "☂️", label: "生活用品", tone: "bg-emerald-50/90 text-emerald-700 border-emerald-200/60" },
-  衣物饰品: { icon: "🧢", label: "衣物饰品", tone: "bg-amber-50/90 text-amber-700 border-amber-200/60" },
-  其他: { icon: "📦", label: "校园物品", tone: "bg-stone-100/90 text-stone-600 border-stone-200/70" },
-};
-
-const titleMatchers: Array<[RegExp, ThumbMeta]> = [
-  [/眼镜|墨镜/u, { icon: "👓", label: "眼镜", tone: "bg-sky-50/90 text-sky-700 border-sky-200/60" }],
-  [/围巾|手套/u, { icon: "🧣", label: "围巾", tone: "bg-amber-50/90 text-amber-700 border-amber-200/60" }],
-  [/帽/u, { icon: "🧢", label: "帽子", tone: "bg-amber-50/90 text-amber-700 border-amber-200/60" }],
-  [/钥匙/u, { icon: "🔑", label: "钥匙", tone: "bg-stone-100/90 text-stone-700 border-stone-200/70" }],
-  [/U盘|u盘|硬盘/u, { icon: "💾", label: "存储", tone: "bg-indigo-50/90 text-indigo-700 border-indigo-200/60" }],
-  [/耳机/u, { icon: "🎧", label: "耳机", tone: "bg-indigo-50/90 text-indigo-700 border-indigo-200/60" }],
-  [/伞/u, { icon: "☂️", label: "雨伞", tone: "bg-emerald-50/90 text-emerald-700 border-emerald-200/60" }],
-  [/杯|水壶/u, { icon: "🥤", label: "水杯", tone: "bg-emerald-50/90 text-emerald-700 border-emerald-200/60" }],
-  [/笔袋|文具/u, { icon: "✏️", label: "笔袋", tone: "bg-violet-50/90 text-violet-700 border-violet-200/60" }],
-  [/笔记|书|课本/u, { icon: "📓", label: "书籍", tone: "bg-violet-50/90 text-violet-700 border-violet-200/60" }],
-  [/卡|钱包|身份证/u, { icon: "🪪", label: "卡证", tone: "bg-sky-50/90 text-sky-700 border-sky-200/60" }],
-];
-
-function resolveThumbMeta(title: string, category: ItemCategory): ThumbMeta {
-  const matched = titleMatchers.find(([pattern]) => pattern.test(title));
-  return matched?.[1] ?? categoryMeta[category] ?? categoryMeta["其他"];
+function PlaceholderSvg({ kind, size }: { kind: IconKind; size: number }) {
+  const props = {
+    width: size,
+    height: size,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.6,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true as const,
+  };
+  switch (kind) {
+    case "card":
+      return <svg {...props}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h4" /></svg>;
+    case "device":
+      return <svg {...props}><path d="M4 13a8 8 0 0 1 16 0" /><rect x="3" y="13" width="4" height="6" rx="1.5" /><rect x="17" y="13" width="4" height="6" rx="1.5" /></svg>;
+    case "book":
+      return <svg {...props}><path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2V4Z" /><path d="M9 8h5M9 12h4" /></svg>;
+    case "umbrella":
+      return <svg {...props}><path d="M4 12a8 8 0 0 1 16 0H4Z" /><path d="M12 12v6a2 2 0 0 1-4 0" /></svg>;
+    case "bottle":
+      return <svg {...props}><path d="M9 3h6v3l1.5 2v11a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2V8L9 6V3Z" /><path d="M9 6h6" /></svg>;
+    case "wear":
+      return <svg {...props}><path d="M5 14a7 7 0 0 1 14 0v2H5v-2Z" /><path d="M3 16h18" /></svg>;
+    case "key":
+      return <svg {...props}><circle cx="8" cy="14" r="3.5" /><path d="m10.8 11.2 7.7-7.7M16 6l2.5 2.5M13.5 8.5l2 2" /></svg>;
+    case "glasses":
+      return <svg {...props}><circle cx="7" cy="13" r="3" /><circle cx="17" cy="13" r="3" /><path d="M10 13h4M4 13l1-5M20 13l-1-5" /></svg>;
+    default:
+      return <svg {...props}><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M4 10h16" /></svg>;
+  }
 }
 
 function retryUrl(src: string, attempt: number): string {
@@ -49,12 +70,12 @@ export function ItemThumb({
   src,
   alt,
   category,
-  size = "card",
+  size = "row",
 }: {
   src?: string;
   alt: string;
   category: ItemCategory;
-  size?: "card" | "match" | "cover";
+  size?: "row" | "card" | "match" | "cover";
 }) {
   const [retryState, setRetryState] = useState<{ src: string; count: number; waiting: boolean }>({
     src: src ?? "",
@@ -74,34 +95,33 @@ export function ItemThumb({
     return () => window.clearTimeout(timer);
   }, [src, activeWaiting, activeCount]);
 
-  const meta = resolveThumbMeta(alt, category);
+  const { kind, label } = resolveIcon(alt, category);
   const isCover = size === "cover";
   const boxClass = isCover
     ? "h-full w-full"
     : size === "match"
-      ? "size-12 rounded-lg"
-      : "size-[4.35rem] rounded-xl";
+      ? "size-16 rounded-lg"
+      : size === "card"
+        ? "size-12 rounded-lg"
+        : "size-[4.6rem] rounded-lg";
+  const svgSize = isCover ? 34 : size === "card" ? 20 : 24;
 
   if (!src || activeCount > MAX_RETRIES) {
     return (
       <div
         aria-hidden="true"
-        className={`${boxClass} shrink-0 flex flex-col items-center justify-center gap-1 ${isCover ? "" : "border"} ${meta.tone} select-none`}
+        className={`${boxClass} shrink-0 flex flex-col items-center justify-center gap-1 bg-slate-100 text-slate-400 select-none`}
       >
-        <span className={isCover ? "text-3xl leading-none" : size === "match" ? "text-lg leading-none" : "text-2xl leading-none"}>
-          {meta.icon}
-        </span>
-        {(isCover || size === "card") && (
-          <span className={`max-w-full truncate px-2 font-semibold opacity-75 ${isCover ? "text-xs" : "text-[10px]"}`}>
-            {meta.label}
-          </span>
+        <PlaceholderSvg kind={kind} size={svgSize} />
+        {(isCover || size === "row") && (
+          <span className="text-[10.5px] font-medium text-slate-500">{label}</span>
         )}
       </div>
     );
   }
 
   if (activeWaiting) {
-    return <div aria-hidden="true" className={`${boxClass} campus-skeleton shrink-0 ${isCover ? "rounded-none" : "border border-black/5"}`} />;
+    return <div aria-hidden="true" className={`${boxClass} campus-skeleton shrink-0`} />;
   }
 
   return (
@@ -109,13 +129,13 @@ export function ItemThumb({
       unoptimized
       src={retryUrl(src, activeCount)}
       alt={alt}
-      width={isCover ? 480 : size === "match" ? 48 : 72}
-      height={isCover ? 300 : size === "match" ? 48 : 72}
+      width={isCover ? 480 : 148}
+      height={isCover ? 300 : 148}
       onError={() => {
         const next = activeCount + 1;
         setRetryState({ src, count: next, waiting: next <= MAX_RETRIES });
       }}
-      className={`${boxClass} shrink-0 ${isCover ? "" : "border border-black/5"} bg-campus-bg object-cover`}
+      className={`${boxClass} shrink-0 bg-slate-100 object-cover`}
     />
   );
 }

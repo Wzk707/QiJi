@@ -19,7 +19,7 @@
 - **框架**：Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4（部署于阿里云 ECS + Apache 反代 + systemd）
 - **数据持久化**：双引擎架构——支持 **Node.js 24 原生 SQLite 3 WAL 事务库**（`CAMPUS_STORAGE_ENGINE=sqlite` / `CAMPUS_SQLITE_FILE`，9 张规范化表、外键级联、不可变 `point_ledger`、`idempotency_keys`、`background_jobs`、`audit_logs`）与向后兼容的本地 JSON 存储（`data/campus.json`，内置种子向量缓存 `data/seed-embeddings.json` 支持毫秒级重置恢复；无持久化磁盘时自动降级内存态）。提供 `npm run db:migrate` 迁移与 `npm run db:backup` 热备恢复。
 - **企业级横切能力（`src/lib/domain/*`）**：统一 `X-Request-Id` 请求链路追踪、关键写接口 `Idempotency-Key` 幂等重放与 `409` 冲突拦截、脱敏审计日志、HTTP/AI/匹配滑动窗口指标与管理员诊断接口 `GET /api/admin/diagnostics`。
-- **识图与多轮对话 AI**：智谱 `glm-4v-flash` / `glm-4-flash`（`ZHIPU_API_KEY`），支持小智多轮上下文自然对话（`chat` / `collect` / `search` 三模式）、发图识物、发布页 AI 帮填与后台静默提取特征词。防冒领核验采用经队长确认的**混合方案 A**（2 道 AI 动态 4 选 1 位置/时间选择题 + 1 道物品定制开放细节题；纯特征发帖首题保持开放不泄题），评分结合通用口语/模糊归一化（含颜色冲突与数字冲突防护）及智谱语义评分，答对 ≥ 2 题解锁联系方式。
+- **识图与多轮对话 AI**：智谱 `glm-4v-flash` / `glm-4-flash`（`ZHIPU_API_KEY`），支持小智多轮上下文自然对话（`chat` / `collect` / `search` 三模式）、发图识物、发布页 AI 帮填与后台静默提取特征词。防冒领核验由失主开放描述、拾主裁决。AI 只做材料整理、公开信息重合标记和追问建议。拾主通过后才交换双方联系方式，线下核对交接码并由双方确认交接。
 - **跨模态匹配核心（已实测验收）**：
   - 阿里云百炼 `tongyi-embedding-vision-flash`（768 维，`DASHSCOPE_API_KEY`），支持文字搜图 / 以图搜图与寻物/招领双向检索；
   - 双模态余弦相似度校准（针对百炼实测分布避免同模态饱和与跨模态低分噪音）：

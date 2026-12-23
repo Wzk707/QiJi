@@ -55,6 +55,10 @@ try {
   assert.equal((await fetch(url + "/items/unknown-demo-item")).status, 404);
   const otherCookie = await session();
   async function api(path, { method = "GET", body, status = 200, headers } = {}) {
+    if (path === "/api/items" && method === "POST" && body?.type === "found" && !body.secretHint && !body.privatePlace && !body.privateTime) {
+      body = { secretHint: "内侧有未公开的测试记号", ...body };
+      body.secretHint ||= "内侧有未公开的测试记号";
+    }
     const response = await fetch(url + path, {
       method,
       headers: { "Content-Type": "application/json", Cookie: cookie, ...headers },
@@ -119,7 +123,9 @@ try {
   const { item } = await api("/api/items", { method: "POST", body: fixture, status: 201 });
   assertPublic(item);
   assert.equal(item.status, "open");
-  assert.equal(item.canVerify, true);
+  assert.equal(item.canVerify, false);
+  assert.equal(item.color, "");
+  assert.deepEqual(item.tags, []);
   assert.equal(item.isDemo, false);
   const itemPath = `/api/items/${item.id}`;
   const detailHtml = await fetch(url + "/items/" + item.id).then(r => r.text());
@@ -131,45 +137,64 @@ try {
   await api(itemPath, { method: "PATCH", body: { status: "resolved" }, status: 409 });
 
   const finder = { "x-demo-role": "finder" };
-  const step = (itemId, action, fields = {}, headers) => api("/api/claims", {
-    method: "POST", body: { itemId, action, ...fields }, headers,
+  const step = (itemId, action, fields = {}, headers, status = 200) => api("/api/claims", {
+    method: "POST", body: { itemId, action, ...fields }, headers, status,
   });
-  const reply = (itemId, question, answer, headers) => step(itemId, "answer", {
-    round: question.round, number: question.number, answer,
-  }, headers);
-  const review = (id, action, status = 200, headers = finder) => api("/api/claims/" + id, {
-    method: "PATCH", body: { action }, headers, status,
+  const review = (id, action, status = 200, headers = finder, fields = {}) => api("/api/claims/" + id, {
+    method: "PATCH", body: { action, ...fields }, headers, status,
   });
-  const before = await api(claimsPath);
-  assert.equal(before.phase, "ready");
-  assert.equal(Object.hasOwn(before, "contactInfo"), false);
-  const first = await step(item.id, "start");
-  assert.equal(first.question.total, 3);
-  assert.doesNotMatch(JSON.stringify(first), /鹅黄色|青色月亮|紫色恐龙|demo_finder_01/);
-  const second = await reply(item.id, first.question, "鹅黄色划痕");
-  assert.equal(Object.hasOwn(second, "contactInfo"), false);
-  const third = await reply(item.id, second.question, "不知道");
-  const passed = await reply(item.id, third.question, "紫色恐龙挂件");
-  assert.equal(passed.score, 2);
+  const sampleContact = "fixture_loser_01";
+  const submitClaim = (id, evidence) => step(id, "submit", { evidence, contactInfo: sampleContact });
+  assert.equal((await api(claimsPath)).phase, "ready");
+  await step(item.id, "start", {}, {}, 400);
+  await step(item.id, "answer", { answer: "鹅黄色划痕" }, {}, 400);
+  await step(item.id, "received", {}, {}, 403);
+  const evidence = "自测方格笔袋，里面有鹅黄色划痕和紫色恐龙挂件";
+  const pending = await submitClaim(item.id, evidence);
+  assert.equal(pending.phase, "pending");
+  assert.equal(pending.contactInfo, undefined);
+  assert.equal(pending.handoffCode, undefined);
+  assert.equal(pending.question, undefined);
+  const approval = (await api("/api/me", { headers: finder })).reviews.find(entry => entry.item.id === item.id);
+  assert.equal(approval.evidence, evidence);
+  assert.ok(approval.brief.publicMatches.includes("自测方格笔袋"));
+  assert.ok(approval.brief.suggestions.length);
+  assert.ok(approval.verificationDetails.includes("鹅黄色划痕"));
+  assert.doesNotMatch(JSON.stringify(approval), /fixture_loser_01|demo_finder_01/);
+  await review(approval.id, "approve", 404, { ...finder, Cookie: otherCookie });
+  await review(approval.id, "ask", 400, finder, { question: "是否有紫色恐龙挂件？" });
+  for (const [question, reply] of [["笔袋里面有什么标记？", "夹层有贴纸"], ["标记是什么形状？", "月亮形状"]]) {
+    await review(approval.id, "ask", 200, finder, { question });
+    const followUp = await api(claimsPath);
+    assert.equal(followUp.phase, "follow_up");
+    assert.equal(followUp.contactInfo, undefined);
+    await review(approval.id, "approve", 409);
+    const round = followUp.rounds.at(-1);
+    assert.equal(round.question, question);
+    await step(item.id, "reply", { roundId: round.id, reply }, { Cookie: otherCookie }, 409);
+    assert.equal((await step(item.id, "reply", { roundId: round.id, reply })).phase, "pending");
+    await step(item.id, "reply", { roundId: round.id, reply }, {}, 409);
+  }
+  await review(approval.id, "approve");
+  const passed = await api(claimsPath);
   assert.equal(passed.phase, "approved");
-  assert.equal(passed.contactInfo, "demo_finder_01");
-  assert.equal((await api(itemPath)).item.status, "claimed");
-  const outsider = await api(claimsPath, { headers: { Cookie: otherCookie } });
-  assert.equal(Object.hasOwn(outsider, "contactInfo"), false);
-  const dashboard = await fetch(url + "/api/stats").then(r => r.json());
-  assert.equal(dashboard.resolvedCount, 3);
-  const me = await api("/api/me", { headers: finder });
-  const approval = me.reviews.find(entry => entry.item.id === item.id);
-  assert.ok(approval);
-  assert.equal(me.points, 0);
-  assert.ok(me.notifications.some(entry => entry.itemId === item.id && entry.text === "有人通过验证认领了你的物品"));
-  await review(approval.id, "handed", 404, { ...finder, Cookie: otherCookie });
+  assert.equal(passed.contactInfo, fixture.contactInfo);
+  assert.match(passed.handoffCode, /^\d{8}$/u);
+  const approvedReview = (await api("/api/me", { headers: finder })).reviews.find(entry => entry.id === approval.id);
+  assert.equal(approvedReview.contactInfo, sampleContact);
+  assert.equal(approvedReview.handoffCode, undefined);
+  assert.equal(approvedReview.rounds.length, 2);
+  assert.equal((await api(claimsPath, { headers: { Cookie: otherCookie } })).contactInfo, undefined);
+  assert.doesNotMatch(JSON.stringify(await api(itemPath)), /fixture_loser_01|demo_finder_01|鹅黄色划痕|青色月亮|紫色恐龙挂件/u);
+  await step(item.id, "received", {}, {}, 409);
+  await review(approval.id, "handed", 409, finder, { code: "00000000" });
+  await review(approval.id, "handed", 404, { ...finder, Cookie: otherCookie }, { code: passed.handoffCode });
   await step(item.id, "note", { note: "今天下午在校园服务台碰面" });
-  await api("/api/claims", { method: "POST", body: { itemId: item.id, action: "note", note: "第二条" }, status: 409 });
-  assert.equal((await api("/api/me", { headers: finder })).reviews[0].note, "今天下午在校园服务台碰面");
-  assert.equal((await review(approval.id, "handed")).item.status, "claimed");
-  assert.equal((await step(item.id, "received")).itemStatus, "resolved");
-  await review(approval.id, "handed");
+  assert.equal((await review(approval.id, "handed", 200, finder, { code: passed.handoffCode })).item.status, "claimed");
+  const closed = await step(item.id, "received");
+  assert.equal(closed.itemStatus, "resolved");
+  assert.equal(closed.handoffCode, undefined);
+  await review(approval.id, "handed", 200, finder, { code: passed.handoffCode });
   assert.equal((await api("/api/me", { headers: finder })).points, 10);
 
   const stats = await api("/api/stats");
@@ -226,99 +251,17 @@ try {
   await api(matchPath, { method: "POST", body: { description: "黑伞", targetType: "invalid" }, status: 400 });
 
   await api("/api/ai/verify", { method: "POST", body: { action: "check", itemId: item.id }, status: 409 });
-  const { item: recheck } = await api("/api/items", { method: "POST", body: {
-    ...fixture, title: "三次核验测试笔袋",
-  }, status: 201 });
-  const oldQuestions = new Set();
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    let next = await step(recheck.id, "start");
-    while (next.question) {
-      assert.ok(!oldQuestions.has(next.question.text));
-      oldQuestions.add(next.question.text);
-      next = await reply(recheck.id, next.question, "完全记不清了");
-    }
-    assert.equal(next.failures, attempt);
-    assert.equal(next.phase, attempt === 3 ? "pending" : "ready");
-    assert.equal(Object.hasOwn(next, "contactInfo"), false);
-  }
-  assert.equal((await step(recheck.id, "start")).phase, "pending");
-  const alerts = await api("/api/me", { headers: { "x-demo-role": "admin" } });
-  assert.ok(alerts.notifications.some(entry => entry.itemId === recheck.id && entry.text.includes("已锁定")));
-  assert.equal(alerts.reviews.length, 0);
-  const manual = (await api("/api/me", { headers: finder })).reviews.find(entry => entry.item.id === recheck.id);
-  assert.match(manual.evidence, /记不清/);
-  await review(manual.id, "approve", 403, { "x-demo-role": "admin" });
-  assert.equal((await review(manual.id, "approve")).item.status, "claimed");
-  const reviewed = await api("/api/claims?itemId=" + recheck.id);
-  assert.equal(reviewed.contactInfo, fixture.contactInfo);
-  assert.equal((await api("/api/me", { headers: finder })).points, 10);
-
-  const { item: reorderedItem } = await api("/api/items", { method: "POST", status: 201, body: {
-    ...fixture, title: "换序核验测试笔袋",
+  const { item: recheck } = await api("/api/items", { method: "POST", status: 201, body: {
+    ...fixture, title: "待下架的复核物品",
   } });
-  // Repeating the same single feature detail across all 3 prompts must only count once (score = 1, not approved).
-  let dupStep = await step(reorderedItem.id, "start");
-  dupStep = await reply(reorderedItem.id, dupStep.question, "鹅黄色划痕");
-  dupStep = await reply(reorderedItem.id, dupStep.question, "鹅黄色划痕");
-  dupStep = await reply(reorderedItem.id, dupStep.question, "鹅黄色划痕");
-  assert.equal(dupStep.score, 1);
-  assert.equal(dupStep.phase, "ready");
-  assert.equal(Object.hasOwn(dupStep, "contactInfo"), false);
-  // Answering all 3 distinct hidden features in a cyclic-shifted order must pass with 3/3.
-  let shiftStep = await step(reorderedItem.id, "start");
-  shiftStep = await reply(reorderedItem.id, shiftStep.question, "紫色恐龙挂件");
-  shiftStep = await reply(reorderedItem.id, shiftStep.question, "鹅黄色划痕");
-  shiftStep = await reply(reorderedItem.id, shiftStep.question, "青色月亮");
-  assert.equal(shiftStep.score, 3);
-  assert.equal(shiftStep.phase, "approved");
-  assert.equal(shiftStep.contactInfo, fixture.contactInfo);
-
-  const { item: needsContext } = await api("/api/items", { method: "POST", status: 201, body: {
-    ...fixture, title: "场景题笔袋", secretHint: undefined, privatePlace: "三楼靠窗第4个座位", privateTime: "周三晚自习结束前",
-  } });
-  const contextRound = await step(needsContext.id, "start");
-  assert.equal(contextRound.question.total, 2);
-  assert.equal(contextRound.question.options?.length, 4, "place question should offer 4 shuffled options");
-  assert.ok(contextRound.question.options.includes("三楼靠窗第4个座位"));
-  const timeQuestion = await reply(needsContext.id, contextRound.question, "可能是三楼靠窗第四个座位");
-  assert.equal(timeQuestion.question.options?.length, 4, "time question should offer 4 shuffled options");
-  assert.ok(timeQuestion.question.options.includes("周三晚自习结束前"));
-  assert.equal((await reply(needsContext.id, timeQuestion.question, "周三晚自习结束前")).phase, "approved");
-
-  // Private place, time and feature clues stay server-side while supported spoken variants still score.
-  const { item: hybridItem } = await api("/api/items", { method: "POST", status: 201, body: {
-    ...fixture,
-    title: "测试黑色晴雨伞",
-    location: "图书馆",
-    secretHint: "红色五角星贴纸",
-    privatePlace: "靠近西侧书架第3排",
-    privateTime: "昨晚闭馆前约9点半",
-  } });
-  const h1 = await step(hybridItem.id, "start");
-  assert.equal(h1.question.options?.length, 4);
-  assert.ok(h1.question.options.includes("靠近西侧书架第3排"));
-  const h2 = await reply(hybridItem.id, h1.question, "西边书架第三排");
-  assert.equal(h2.question.options?.length, 4);
-  assert.ok(h2.question.options.includes("昨晚闭馆前约9点半"));
-  const h3 = await reply(hybridItem.id, h2.question, "可能是昨晚9点半");
-  assert.equal(h3.question.options, undefined, "3rd question (hidden feature) should be open-ended");
-  const hDone = await reply(hybridItem.id, h3.question, "伞内有红五角星");
-  assert.equal(hDone.score, 3);
-  assert.equal(hDone.phase, "approved");
-  assert.equal(hDone.contactInfo, fixture.contactInfo);
-
-  const { item: needsReview } = await api("/api/items", { method: "POST", status: 201, body: {
-    ...fixture, title: "人工复核测试笔袋", secretHint: undefined,
-  } });
-  const manualRound = await step(needsReview.id, "start");
-  const nextScene = await reply(needsReview.id, manualRound.question, "前排靠墙的椅子旁");
-  assert.equal((await reply(needsReview.id, nextScene.question, "昨天上课前")).phase, "pending");
-  const pendingReview = (await api("/api/me", { headers: finder })).reviews.find(entry => entry.item.id === needsReview.id);
-  assert.match(pendingReview.evidence, /椅子旁/);
+  await submitClaim(recheck.id, "里面有一个物品记号");
+  const pendingReview = (await api("/api/me", { headers: finder })).reviews.find(entry => entry.item.id === recheck.id);
   await review(pendingReview.id, "reject");
-  const rejected = await api("/api/claims?itemId=" + needsReview.id);
+  const rejected = await api("/api/claims?itemId=" + recheck.id);
   assert.equal(rejected.phase, "rejected");
-  assert.equal(Object.hasOwn(rejected, "contactInfo"), false);
+  assert.equal(rejected.contactInfo, undefined);
+  assert.ok((await api("/api/me")).notifications.some(entry => entry.itemId === recheck.id && entry.text.includes("拒绝")));
+  await step(recheck.id, "submit", { evidence: "再次提交", contactInfo: sampleContact }, {}, 409);
 
   const mapped = {
     ...fixture, title: "东区测试笔袋", location: "食堂", campusPlaceId: "east-dining",
@@ -327,8 +270,8 @@ try {
   const { item: mappedItem } = await api("/api/items", { method: "POST", body: mapped, status: 201 });
   const mappedDetail = (await api(`/api/items/${mappedItem.id}`)).item;
   assert.equal(mappedDetail.campusPlaceId, "east-dining");
-  assert.equal(mappedDetail.locationDetail, "二楼饮水机旁");
-  const campusSearch = new URLSearchParams({ location: "食堂", q: "东区食堂 二楼饮水机" });
+  assert.equal(mappedDetail.locationDetail, undefined);
+  const campusSearch = new URLSearchParams({ location: "食堂", q: "东区测试笔袋" });
   assert.deepEqual((await api("/api/items?" + campusSearch)).items.map(({ id }) => id), [mappedItem.id]);
   await api("/api/items", { method: "POST", body: { ...mapped, location: "操场" }, status: 400 });
   await api("/api/items", { method: "POST", body: { ...mapped, campusPlaceId: "unknown" }, status: 400 });
@@ -447,7 +390,7 @@ try {
     "posting a matching found item must notify the lost post owner");
   // Direct manual claim when canVerify === false + full dual handoff loop.
   assert.equal(foundBottle.canVerify, false);
-  const directManual = await step(foundBottle.id, "manual", { evidence: "杯底贴着软实251小贴纸" });
+  const directManual = await submitClaim(foundBottle.id, "杯底贴着软实251小贴纸");
   assert.equal(directManual.phase, "pending");
   const bottleReview = (await api("/api/me", { headers: { Cookie: otherCookie, ...finder } }))
     .reviews.find(entry => entry.item.id === foundBottle.id);
@@ -455,8 +398,8 @@ try {
   await review(bottleReview.id, "approve", 200, { Cookie: otherCookie, ...finder });
   const unlockedBottle = await api("/api/claims?itemId=" + foundBottle.id);
   assert.equal(unlockedBottle.contactInfo, "bottle_finder_01");
-  await step(foundBottle.id, "received");
-  assert.equal((await review(bottleReview.id, "handed", 200, { Cookie: otherCookie, ...finder })).item.status, "resolved");
+  await review(bottleReview.id, "handed", 200, { Cookie: otherCookie, ...finder }, { code: unlockedBottle.handoffCode });
+  assert.equal((await step(foundBottle.id, "received")).itemStatus, "resolved");
   // Lost post owner can mark their lost post as resolved; outsider gets 403.
   await api("/api/items/" + lostBottle.id, {
     method: "PATCH", body: { status: "resolved" }, headers: { Cookie: otherCookie }, status: 403,
@@ -668,7 +611,8 @@ try {
   const demoReview = (await api("/api/me", { headers: finder })).reviews.find(entry => entry.id === "demo-claim-card-review");
   assert.ok(demoReview && demoReview.item.id === "demo-found-card");
   assert.equal((await review(demoReview.id, "approve")).item.status, "claimed");
-  assert.equal((await review(demoReview.id, "handed")).item.status, "claimed");
+  const demoCode = (await api("/api/claims?itemId=demo-found-card")).handoffCode;
+  assert.equal((await review(demoReview.id, "handed", 200, finder, { code: demoCode })).item.status, "claimed");
   const loserDemoMe = await api("/api/me");
   assert.ok(loserDemoMe.myClaims.some(entry => entry.item.id === "demo-found-card" && entry.phase === "approved"));
   const demoOutsider = await api("/api/claims?itemId=demo-found-card", { headers: { Cookie: otherCookie } });
@@ -678,7 +622,7 @@ try {
   assert.equal(demoResolved.phase, "resolved");
   assert.equal(demoResolved.itemStatus, "resolved");
   assert.equal((await api("/api/me", { headers: finder })).points, pointsBeforeDemo + 10);
-  await review(demoReview.id, "handed");
+  await review(demoReview.id, "handed", 200, finder, { code: demoCode });
   assert.equal((await api("/api/me", { headers: finder })).points, pointsBeforeDemo + 10);
 
   // An upgraded DB can already exceed both limits. Subsequent appends evict the oldest entries.
@@ -694,7 +638,7 @@ try {
   const { item: manualItem } = await api("/api/items", { method: "POST", status: 201, body: {
     ...fixture, secretHint: undefined, title: "裁剪测试物品",
   } });
-  await step(manualItem.id, "manual", { evidence: "教学楼窗边" });
+  await submitClaim(manualItem.id, "教学楼窗边");
   const appended = JSON.parse(await readFile(dataFile, "utf8"));
   assert.deepEqual(appended.agentTasks.map(task => task.id), [...bounded.agentTasks.slice(1).map(task => task.id), fastId]);
   assert.equal(appended.claimNotices.length, 200);
@@ -710,57 +654,35 @@ try {
     assert.equal((await api("/api/items/" + externalItem.id)).item.title, title);
   }
 
-  // Exercise the scoring guard with an incorrect but well-formed model response.
-  const { applyClaim } = loadTs("../src/lib/db/claim-flow.ts", import.meta.url);
+  // Provider output can inform the brief but cannot award or reject a claim.
   const originalFetch = globalThis.fetch;
-  const { gradeClaim } = loadTs("../src/lib/ai/claim-verification.ts", import.meta.url);
-  const featureQuestions = [["黄色星形挂件", "柠檬黄星形挂件"], ["红色星形挂件"], ["内侧蓝色贴纸"]]
-    .map(answers => ({ kind: "feature", prompt: "描述一处未公开的细节", answers }));
+  const { summarizeClaim } = loadTs("../src/lib/ai/claim-brief.ts", import.meta.url);
   process.env.ZHIPU_API_KEY = "synthetic-fixture";
-  globalThis.fetch = async () => Response.json({
-    choices: [{ message: { content: '{"featureClueMatch":[0,1,-1],"contextCorrect":[]}' } }],
-  });
+  globalThis.fetch = async () => Response.json({ choices: [{ message: { content:
+    '{"summary":"材料摘要","publicMatches":["自测方格笔袋","未公开答案"],"suggestions":["内侧有什么标记？"],"passed":true,"status":"approved"}'
+  } }] });
   try {
-    const record = { item: reorderedItem };
-    const grade = answer => gradeClaim(record, featureQuestions, ["黄色星形挂件", answer, "银色金属纽扣"]);
-    assert.equal(await grade("我记得，有一个黄色星形挂件。"), 1, "normalized duplicate cannot earn a second point");
-    assert.equal(await grade("柠檬黄星形挂件"), 1, "a known alias cannot be reassigned to another clue by the model");
-    assert.equal(await grade("星形挂件是红色的"), 2, "a distinct valid detail can still be matched semantically");
-    const { singleClueMatch } = loadTs("../src/lib/db/verification.ts", import.meta.url);
-    assert.equal(singleClueMatch("靠近西侧书架第3排", "西侧书架第4排"), false);
-    assert.equal(singleClueMatch("昨晚闭馆前约9点半", "昨晚8点半"), false);
+    const brief = await summarizeClaim(evidence, item, []);
+    assert.deepEqual(brief.publicMatches, ["自测方格笔袋"]);
+    assert.deepEqual(Object.keys(brief).sort(), ["publicMatches", "suggestions", "summary"]);
   } finally {
     globalThis.fetch = originalFetch;
     process.env.ZHIPU_API_KEY = "";
   }
 
-  // Change the verification clues while the mock question provider is working.
-  let beginQuestion;
-  let finishQuestion;
-  const startedQuestion = new Promise(resolve => { beginQuestion = resolve; });
-  const finishedQuestion = new Promise(resolve => { finishQuestion = resolve; });
-  process.env.ZHIPU_API_KEY = "synthetic-fixture";
-  globalThis.fetch = async () => {
-    beginQuestion();
-    await finishedQuestion;
-    return Response.json({ choices: [{ message: { content: '{"indices":[0,0,0]}' } }] });
-  };
-  try {
-    const claimant = "smoke-race:loser";
-    const result = applyClaim({ action: "start", itemId: externalItem.id }, claimant, "smoke-race");
-    const rejectedRound = assert.rejects(result, { status: 409, code: "claim_item_changed" });
-    await Promise.race([startedQuestion, result]);
-    const changedDuringQuestion = JSON.parse(await readFile(dataFile, "utf8"));
-    changedDuringQuestion.items.find(record => record.item.id === externalItem.id).secretHint = "金色竹叶刺绣";
-    await writeFile(dataFile, JSON.stringify(changedDuringQuestion));
-    finishQuestion();
-    await rejectedRound;
-    assert.ok(JSON.parse(await readFile(dataFile, "utf8")).claims.every(claim => claim.applicantId !== claimant));
-  } finally {
-    finishQuestion();
-    globalThis.fetch = originalFetch;
-    process.env.ZHIPU_API_KEY = "";
-  }
+  // Reopening an unfinished automatic approval must never reveal contact details.
+  const legacyDb = JSON.parse(await readFile(dataFile, "utf8"));
+  const legacyClaim = legacyDb.claims.find(claim => claim.itemId === manualItem.id);
+  const legacyItem = legacyDb.items.find(record => record.item.id === manualItem.id).item;
+  Object.assign(legacyClaim, { method: "automatic", status: "approved", passed: true, finderConfirmed: true });
+  legacyItem.status = "claimed";
+  await writeFile(dataFile, JSON.stringify(legacyDb));
+  const reopened = await api("/api/claims?itemId=" + manualItem.id);
+  assert.equal(reopened.phase, "pending");
+  assert.equal(reopened.itemStatus, "open");
+  assert.equal(reopened.contactInfo, undefined);
+  assert.equal(reopened.handoffCode, undefined);
+  assert.equal((await api(claimsPath)).phase, "resolved");
 
   await api("/api/admin/reset", admin);
   await api(taskPath, { status: 404 });

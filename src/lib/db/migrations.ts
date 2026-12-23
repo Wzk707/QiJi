@@ -182,4 +182,9 @@ export const SQLITE_MIGRATIONS: readonly SqlMigration[] = [
       ALTER TABLE background_jobs ADD COLUMN claim_token TEXT;
     `,
   },
+  {
+    version: 4,
+    name: "004_claim_manual_review",
+    sql: "ALTER TABLE claims ADD COLUMN review_json TEXT;",
+  },
 ];

@@ -1,47 +1,51 @@
 import { CampusZoneMap } from "@/components/campus-zone-map";
-import { formatCampusDate } from "@/components/item-card";
 import { StatsAdminLink } from "@/components/stats-admin-link";
-import { hasEmbedding } from "@/lib/ai/embedding-vector.mjs";
 import { campusDashboard, type CampusDashboard } from "@/lib/campus-dashboard";
-import { readDatabase, storageEngineInfo } from "@/lib/db/store";
+import { storageEngineInfo } from "@/lib/db/store";
 
 export const metadata = { title: "数据看板 · 智寻校园" };
 export const dynamic = "force-dynamic";
 
-function Ranking({
-  title,
-  scope,
-  entries,
-  accent = "brand",
-}: {
-  title: string;
-  scope: string;
-  entries: CampusDashboard["locations"];
-  accent?: "brand" | "ai";
-}) {
+function LocationRanking({ entries }: { entries: CampusDashboard["locations"] }) {
   const scale = Math.max(3, ...entries.map((entry) => entry.count));
   return (
-    <section className="campus-panel p-5 sm:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-base font-bold tracking-tight sm:text-lg">{title}</h2>
-        <span className="text-xs text-campus-muted">{scope}</span>
+    <section className="campus-panel p-4 sm:p-5">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-[15px] font-bold text-campus-ink">高发地点分布</h2>
+        <span className="text-xs text-campus-muted">寻物记录</span>
       </div>
-      <ol className="mt-4 space-y-3.5">
+      <ol className="mt-3 space-y-2.5">
         {entries.map(({ label, count }, i) => (
           <li key={label}>
-            <div className="flex items-center gap-3">
-              <span aria-hidden="true" className="rank-number" data-top={i < 3 ? String(i + 1) : undefined}>
-                {String(i + 1).padStart(2, "0")}
-              </span>
-              <span className="grow text-sm font-medium">{label}</span>
-              <strong className="text-sm font-bold tabular-nums">{count} 件</strong>
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span className={i === 0 ? "font-semibold text-campus-ink" : "font-medium text-slate-700"}>{label}</span>
+              <strong className="font-bold text-campus-navy tabular-nums">{count} 件</strong>
             </div>
-            <span aria-hidden="true" className={`rank-track ${accent === "ai" ? "rank-track--ai" : ""}`}>
+            <span aria-hidden="true" className={`rank-track ${i === 0 ? "rank-track--top" : ""}`}>
               <i style={{ width: `${Math.round((100 * count) / scale)}%` }} />
             </span>
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+function ObjectGrid({ entries }: { entries: CampusDashboard["objects"] }) {
+  return (
+    <section className="campus-panel p-4 sm:p-5">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-[15px] font-bold text-campus-ink">常见遗失类别</h2>
+        <span className="text-xs text-campus-muted">寻物记录</span>
+      </div>
+      <ul className="mt-3.5 grid grid-cols-2 gap-2.5">
+        {entries.map(({ label, count }) => (
+          <li key={label} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2.5 text-sm">
+            <span className="truncate text-slate-600">{label}</span>
+            <strong className="shrink-0 font-bold text-campus-navy tabular-nums">{count} 件</strong>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -56,80 +60,63 @@ function formatMatchDuration(ms: number | null): { value: string; unit: string }
 }
 
 export default async function StatsPage() {
-  const [data, db] = await Promise.all([campusDashboard(), readDatabase()]);
+  const data = await campusDashboard();
   const storage = storageEngineInfo();
-  const embeddedCount = db.items.filter(({ embedding }) => hasEmbedding(embedding)).length;
-  const embeddedPct = db.items.length ? Math.round((100 * embeddedCount) / db.items.length) : 0;
-
   const rateNum = data.monthlyLost ? Math.round((100 * data.monthlyRecovered) / data.monthlyLost) : 0;
   const rate = data.monthlyLost ? `${rateNum}%` : "—";
   const matchSpeed = formatMatchDuration(data.averageMatchDurationMs);
 
   return (
-    <main id="campus-content" tabIndex={-1} className="campus-width space-y-5 py-5 sm:py-8">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="app-page-title">数据看板</h1>
-            {data.simulated && (
-              <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-                含 {data.demoCount} 条模拟数据
+    <main id="campus-content" tabIndex={-1}>
+      {/* Deep Maritime Navy Executive Metrics Hero Band */}
+      <section className="navy-band pt-2 pb-6 sm:pt-4 sm:pb-7" aria-label="核心运营指标">
+        <div className="campus-width space-y-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">数据看板</h1>
+              <span className="text-xs text-white/65">
+                {data.month}{data.simulated ? ` · 含 ${data.demoCount} 条模拟数据` : ""}
               </span>
-            )}
+            </div>
+            <StatsAdminLink
+              storageLabel={storage.engine === "sqlite" ? `SQLite WAL v${storage.schemaVersion}` : "本地存储"}
+            />
           </div>
-          <p className="mt-1 text-xs text-campus-muted">
-            {data.month} · 共 {data.totalItems} 条 · 更新于 <time dateTime={data.updatedAt}>{formatCampusDate(data.updatedAt)}</time>
-          </p>
+
+          <dl className="grid grid-cols-3 gap-2 sm:max-w-xl sm:gap-4">
+            <div>
+              <dt className="text-xs text-white/65">本月寻回率</dt>
+              <dd className="mt-1 text-2xl font-bold tracking-tight text-white tabular-nums sm:text-3xl">{rate}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-white/65">累计寻回</dt>
+              <dd className="mt-1 text-2xl font-bold tracking-tight text-white tabular-nums sm:text-3xl">
+                {data.totalRecovered}<span className="ml-0.5 text-sm font-medium text-white/75">件</span>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-white/65">平均匹配耗时</dt>
+              <dd className="mt-1 text-2xl font-bold tracking-tight text-white tabular-nums sm:text-3xl">
+                {matchSpeed.value}{matchSpeed.unit && <span className="ml-0.5 text-sm font-medium text-white/75">{matchSpeed.unit}</span>}
+              </dd>
+            </div>
+          </dl>
         </div>
-        <StatsAdminLink
-          storageLabel={storage.engine === "sqlite" ? `SQLite WAL v${storage.schemaVersion}` : "本地存储"}
+      </section>
+
+      <div className="campus-width space-y-4 py-4 pb-10 sm:py-6">
+        <div className="grid gap-4 md:grid-cols-2">
+          <LocationRanking entries={data.locations} />
+          <ObjectGrid entries={data.objects} />
+        </div>
+
+        <CampusZoneMap
+          places={data.zonePlaces}
+          totalItems={data.totalItems}
+          mappedPlaceItems={data.mappedPlaceItems}
+          unmappedPlaceItems={data.unmappedPlaceItems}
         />
-      </header>
-
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <section className="dashboard-stat">
-          <h2>本月寻回率</h2>
-          <strong>{rate}</strong>
-          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-campus-soft" aria-hidden="true">
-            <div className="h-full rounded-full bg-campus-brand" style={{ width: `${rateNum}%` }} />
-          </div>
-          <p>寻物 {data.monthlyLost} · 找回 {data.monthlyRecovered}</p>
-        </section>
-        <section className="dashboard-stat">
-          <h2>累计寻回</h2>
-          <strong>
-            {data.totalRecovered} <small>件</small>
-          </strong>
-          <p>含结案与已交接</p>
-        </section>
-        <section className="dashboard-stat dashboard-stat--ai">
-          <h2>✦ 首次匹配耗时</h2>
-          <strong>
-            {matchSpeed.value} {matchSpeed.unit && <small>{matchSpeed.unit}</small>}
-          </strong>
-          <p>发布到 AI 命中均值</p>
-        </section>
-        <section className="dashboard-stat dashboard-stat--ai">
-          <h2>✦ AI 检索索引</h2>
-          <strong>{embeddedPct}%</strong>
-          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-campus-ai-soft" aria-hidden="true">
-            <div className="h-full rounded-full bg-campus-ai" style={{ width: `${embeddedPct}%` }} />
-          </div>
-          <p>已索引 {embeddedCount}/{db.items.length} 件</p>
-        </section>
       </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <Ranking title="高发地点" scope="寻物启事" entries={data.locations} accent="brand" />
-        <Ranking title="高频遗失物品" scope="寻物启事" entries={data.objects} accent="ai" />
-      </div>
-
-      <CampusZoneMap
-        places={data.zonePlaces}
-        totalItems={data.totalItems}
-        mappedPlaceItems={data.mappedPlaceItems}
-        unmappedPlaceItems={data.unmappedPlaceItems}
-      />
     </main>
   );
 }

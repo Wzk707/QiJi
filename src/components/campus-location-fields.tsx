@@ -18,9 +18,7 @@ function toLocalDateTime(date: Date): string {
 function presetDateTime(preset: TimePreset): string {
   const now = new Date();
   if (preset === "now") return toLocalDateTime(now);
-  if (preset === "earlier") {
-    return toLocalDateTime(new Date(now.getTime() - 2 * 60 * 60 * 1000));
-  }
+  if (preset === "earlier") return toLocalDateTime(new Date(now.getTime() - 2 * 60 * 60 * 1000));
   return toLocalDateTime(new Date(now.getTime() - 24 * 60 * 60 * 1000));
 }
 
@@ -64,12 +62,12 @@ export function CampusLocationFields({
   }
 
   return (
-    <section className="campus-panel min-w-0 space-y-4 p-4 sm:p-5" aria-labelledby="publish-location-title">
-      <h2 id="publish-location-title" className="text-base font-bold text-campus-ink">
-        2. {isFound ? "拾到地点与时间" : "遗失地点与时间"}
+    <section className="campus-panel min-w-0 space-y-3.5 p-4 sm:p-5" aria-labelledby="publish-location-title">
+      <h2 id="publish-location-title" className="text-sm font-bold text-campus-ink">
+        {isFound ? "拾到地点与时间" : "遗失地点与时间"}
       </h2>
       <div className="grid gap-1.5">
-        <label htmlFor="publish-place" className="text-xs font-semibold text-campus-ink">
+        <label htmlFor="publish-place" className="text-xs font-semibold text-campus-muted">
           {isFound ? "拾到地点" : "遗失地点"} <span className="text-red-700" aria-hidden="true">*</span>
         </label>
         <select id="publish-place" name="place" className="campus-control w-full" required
@@ -105,22 +103,11 @@ export function CampusLocationFields({
             ["earlier", "2 小时前"],
             ["yesterday", "昨天"],
           ] as const).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              className="clean-pill"
-              aria-pressed={preset === key}
-              onClick={() => applyPreset(key)}
-            >
+            <button key={key} type="button" className="clean-pill" aria-pressed={preset === key} onClick={() => applyPreset(key)}>
               {label}
             </button>
           ))}
-          <button
-            type="button"
-            className="clean-pill"
-            aria-pressed={showCustomTime}
-            onClick={() => setShowCustomTime((open) => !open)}
-          >
+          <button type="button" className="clean-pill" aria-pressed={showCustomTime} onClick={() => setShowCustomTime((open) => !open)}>
             自选时间
           </button>
         </div>

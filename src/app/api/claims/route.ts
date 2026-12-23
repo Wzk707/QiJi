@@ -21,22 +21,17 @@ export function POST(request: Request) {
     const viewer = await actor(request, "loser");
     const body = await readObject(request);
     const itemId = requiredString(body.itemId, "物品 ID", 80);
-    const action = choice(body.action, ["start", "answer", "manual", "note", "received"], "认领操作");
+    const action = choice(body.action, ["submit", "reply", "note", "received"], "认领操作");
     let input: ClaimInput;
     switch (action) {
-      case "answer": {
-        if (body.number !== 1 && body.number !== 2 && body.number !== 3) invalid("请按顺序回答。");
-        input = {
-          action,
-          itemId,
-          number: body.number,
-          round: requiredString(body.round, "核验编号", 36),
-          answer: requiredString(body.answer, "回答", 240),
-        };
+      case "submit": {
+        const contactInfo = requiredString(body.contactInfo, "私密联系方式", 25);
+        if (!/^(?:1\d{10}|[A-Za-z][A-Za-z0-9_-]{5,19})$/u.test(contactInfo)) invalid("请输入有效手机号或微信号。");
+        input = { action, itemId, evidence: requiredString(body.evidence, "归属描述", 600), contactInfo };
         break;
       }
-      case "manual":
-        input = { action, itemId, evidence: requiredString(body.evidence, "补充说明", 600) };
+      case "reply":
+        input = { action, itemId, reply: requiredString(body.reply, "回复", 600), roundId: requiredString(body.roundId, "追问编号", 36) };
         break;
       case "note":
         input = { action, itemId, note: requiredString(body.note, "交接留言", 200) };
@@ -47,7 +42,7 @@ export function POST(request: Request) {
 
     const result = await withIdempotency<ClaimProgress>(
       request,
-      `claims:post:${viewer.id}`,
+      `claims:review-v2:post:${viewer.id}`,
       input,
       async (idempotency) => {
         const progress = await applyClaim(input, viewer.id, viewer.session, {

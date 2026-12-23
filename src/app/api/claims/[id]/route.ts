@@ -1,10 +1,11 @@
 import { finderUpdate } from "@/lib/db/claim-flow";
 import { recordAudit } from "@/lib/domain/audit";
 import { withIdempotency } from "@/lib/domain/idempotency";
+import type { FinderInput } from "@/types/claim";
 import type { ItemResponse } from "@/types/api";
 import { json, respond } from "../../_http";
 import { actor } from "../../_session";
-import { choice, readObject } from "../../_validation";
+import { choice, invalid, readObject, requiredString } from "../../_validation";
 
 export const runtime = "nodejs";
 
@@ -13,14 +14,21 @@ export function PATCH(request: Request, { params }: { params: Promise<{ id: stri
     const viewer = await actor(request, "finder");
     const claimId = (await params).id;
     const input = await readObject(request);
-    const action = choice(input.action, ["approve", "reject", "handed"], "认领操作");
+    const action = choice(input.action, ["approve", "reject", "ask", "handed"], "认领操作");
+    let command: FinderInput;
+    if (action === "ask") command = { action, question: requiredString(input.question, "追问", 240) };
+    else if (action === "handed") {
+      const code = requiredString(input.code, "交接码", 8);
+      if (!/^\d{8}$/u.test(code)) invalid("请输入八位数字交接码。");
+      command = { action, code };
+    } else command = { action };
 
     const result = await withIdempotency<ItemResponse>(
       request,
-      `claims:patch:${viewer.id}:${claimId}`,
-      { claimId, action },
+      `claims:review-v2:patch:${viewer.id}:${claimId}`,
+      { claimId, command },
       async (idempotency) => {
-        const updated = await finderUpdate(claimId, action, viewer.id, {
+        const updated = await finderUpdate(claimId, command, viewer.id, {
           afterWriteLocked: (engine, committed) => idempotency.commitInTx(engine, 200, committed),
         });
         recordAudit({

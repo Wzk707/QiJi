@@ -1,19 +1,29 @@
 import type { ItemStatus, PublicItem } from "./api";
 
-export const MAX_CLAIM_FAILURES = 3;
-export type ClaimPhase = "ready" | "answering" | "manual" | "pending" | "approved" | "rejected" | "resolved" | "unavailable";
+export type ClaimPhase = "ready" | "follow_up" | "pending" | "approved" | "rejected" | "resolved" | "unavailable";
 
 export interface ClaimProgress {
   phase: ClaimPhase;
   itemStatus: ItemStatus;
-  failures: number;
-  score?: number;
-  question?: { text: string; options?: string[]; number: number; total: number; round: string };
-  remaining?: number;
+  rounds?: ClaimRound[];
+  needsContact?: boolean;
+  handoffCode?: string;
   contactInfo?: string;
   note?: string;
   claimantConfirmed?: boolean;
   finderConfirmed?: boolean;
+}
+
+export interface ClaimRound {
+  id: string;
+  question: string;
+  reply?: string;
+}
+
+export interface ClaimBrief {
+  summary: string;
+  publicMatches: string[];
+  suggestions: string[];
 }
 
 export interface ClaimReviewEntry {
@@ -21,6 +31,11 @@ export interface ClaimReviewEntry {
   item: PublicItem;
   phase: "pending" | "approved" | "rejected" | "resolved";
   evidence?: string;
+  brief?: ClaimBrief;
+  rounds?: ClaimRound[];
+  verificationDetails?: string[];
+  contactInfo?: string;
+  needsContact?: boolean;
   note?: string;
   claimantConfirmed?: boolean;
   finderConfirmed?: boolean;
@@ -43,9 +58,13 @@ export interface MyCampus {
 }
 
 export type ClaimInput =
-  | { action: "start" | "received"; itemId: string }
-  | { action: "answer"; itemId: string; answer: string; number: number; round: string }
-  | { action: "manual"; itemId: string; evidence: string }
+  | { action: "received"; itemId: string }
+  | { action: "reply"; itemId: string; reply: string; roundId: string }
+  | { action: "submit"; itemId: string; evidence: string; contactInfo: string }
   | { action: "note"; itemId: string; note: string };
 
-export type FinderAction = "approve" | "reject" | "handed";
+export type FinderAction = "approve" | "reject" | "ask" | "handed";
+export type FinderInput =
+  | { action: "approve" | "reject" }
+  | { action: "ask"; question: string }
+  | { action: "handed"; code: string };

@@ -26,20 +26,13 @@ function RelatedItems({ source }: { source: PublicItem }) {
   }, [source, attempt]);
 
   return (
-    <section className="py-7" aria-labelledby="item-related-heading">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h2 id="item-related-heading" className="text-xl font-bold text-campus-ai sm:text-2xl">可能匹配的物品</h2>
-          {result?.matches.length ? (
-            <span className="ai-chip">✦ {result.usedMock ? "关键词匹配" : "AI 智能匹配"}</span>
-          ) : null}
-        </div>
-      </div>
-      {!result && !error && <p className="text-campus-muted" role="status">正在查找匹配记录…</p>}
+    <section className="pt-5" aria-labelledby="item-related-heading">
+      <h2 id="item-related-heading" className="mb-3 text-base font-bold text-campus-ink">相近记录</h2>
+      {!result && !error && <p className="text-sm text-campus-muted" role="status">正在查找相近记录…</p>}
       {error && (
         <ErrorBanner
           message={error}
-          retryLabel="重试匹配"
+          retryLabel="重试"
           onRetry={() => {
             setError("");
             setAttempt(attempt + 1);
@@ -49,7 +42,7 @@ function RelatedItems({ source }: { source: PublicItem }) {
       {result && (
         result.matches.length
           ? <MatchCards matches={result.matches} />
-          : <p className="campus-panel p-5 text-campus-muted">暂时没有找到相近的物品。</p>
+          : <p className="campus-panel p-4 text-sm text-campus-muted">暂时没有相近记录。</p>
       )}
     </section>
   );
@@ -59,9 +52,7 @@ function ItemPhotoPreview({ src, title }: { src: string; title: string }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [retryState, setRetryState] = useState<{ src: string; count: number; waiting: boolean }>({
-    src,
-    count: 0,
-    waiting: false,
+    src, count: 0, waiting: false,
   });
   const count = retryState.src === src ? retryState.count : 0;
   const waiting = retryState.src === src && retryState.waiting;
@@ -99,26 +90,21 @@ function ItemPhotoPreview({ src, title }: { src: string; title: string }) {
 
   if (count > maxRetries) {
     return (
-      <div className="flex h-52 w-full flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-campus-line bg-campus-bg/70 px-4 text-center text-sm text-campus-muted">
-        <span aria-hidden="true" className="text-2xl opacity-70">🖼️</span>
-        <span>照片暂时加载失败</span>
-        <button
-          type="button"
-          className="campus-button campus-button--secondary min-h-9 px-3.5 text-xs"
-          onClick={() => setRetryState({ src, count: 1, waiting: false })}
-        >
-          重新加载照片
+      <div className="flex h-52 w-full flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-campus-line bg-slate-50 px-4 text-center text-sm text-campus-muted">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="m21 15-4.5-4.5L9 18" />
+        </svg>
+        <span>照片加载失败</span>
+        <button type="button" className="campus-button campus-button--secondary min-h-9 px-3.5 text-xs"
+          onClick={() => setRetryState({ src, count: 1, waiting: false })}>
+          重新加载
         </button>
       </div>
     );
   }
 
   if (waiting) {
-    return (
-      <div className="campus-skeleton flex h-56 w-full items-center justify-center rounded-xl text-xs text-campus-muted">
-        正在重新加载照片…
-      </div>
-    );
+    return <div className="campus-skeleton flex h-56 w-full items-center justify-center rounded-xl text-xs text-campus-muted">正在加载照片…</div>;
   }
 
   return (
@@ -126,7 +112,7 @@ function ItemPhotoPreview({ src, title }: { src: string; title: string }) {
       <button
         type="button"
         onClick={() => dialogRef.current?.showModal()}
-        className="group relative block w-full overflow-hidden rounded-xl border border-campus-line bg-campus-bg text-left cursor-zoom-in"
+        className="group relative block w-full overflow-hidden rounded-xl border border-campus-line bg-slate-100 text-left cursor-zoom-in"
         aria-label={`放大查看「${title}」的照片`}
       >
         <Image unoptimized src={resolvedSrc} alt={title} width={720} height={420}
@@ -134,17 +120,12 @@ function ItemPhotoPreview({ src, title }: { src: string; title: string }) {
             const next = count + 1;
             setRetryState({ src, count: next, waiting: next <= maxRetries });
           }}
-          className="max-h-96 w-full object-contain transition-transform duration-200 group-hover:scale-[1.015]" />
-        <span className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white">
-          点击查看大图
+          className="max-h-88 w-full object-cover transition-transform duration-200 group-hover:scale-[1.01]" />
+        <span className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-md bg-[#0e223d]/75 px-2.5 py-1 text-xs font-medium text-white">
+          查看大图
         </span>
       </button>
-      <dialog
-        ref={dialogRef}
-        aria-labelledby={titleId}
-        className="photo-lightbox"
-        {...({ closedby: "any" } as Record<string, string>)}
-      >
+      <dialog ref={dialogRef} aria-labelledby={titleId} className="photo-lightbox" {...({ closedby: "any" } as Record<string, string>)}>
         <div className="flex items-center justify-between gap-4 border-b border-white/10 px-4 py-3">
           <h1 id={titleId} className="truncate text-sm font-semibold">{title}</h1>
           <form method="dialog">
@@ -234,42 +215,34 @@ export function ItemDetail({ id, initialItem }: { id: string; initialItem?: Publ
   }
 
   return (
-    <main id="campus-content" tabIndex={-1} className="campus-width py-3 sm:py-7">
+    <main id="campus-content" tabIndex={-1} className="campus-width py-3 pb-10 sm:py-6">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <Link href="/" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-campus-brand hover:underline">
-          <span aria-hidden="true">←</span> 返回物品广场
+        <Link href="/" className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-campus-brand hover:underline">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+          返回广场
         </Link>
         {item && (
           <button type="button" className="campus-button campus-button--secondary min-h-9 px-3 text-xs"
             onClick={() => void copyItemLink()}>
-            {copiedLink ? "链接已复制 ✓" : "复制链接"}
+            {copiedLink ? "已复制链接" : "复制链接"}
           </button>
         )}
       </div>
+
       {!item && !error && (
-        <div className="campus-panel space-y-4 p-5 sm:p-8" role="status" aria-label="正在加载物品详情">
-          <div className="flex gap-2">
-            <div className="campus-skeleton h-6 w-20" />
-            <div className="campus-skeleton h-6 w-16" />
-          </div>
-          <div className="campus-skeleton h-9 w-2/3" />
-          <div className="grid gap-4 pt-3 md:grid-cols-2">
-            <div className="campus-skeleton h-56 w-full" />
-            <div className="space-y-3">
-              <div className="campus-skeleton h-4 w-full" />
-              <div className="campus-skeleton h-4 w-4/5" />
-              <div className="grid grid-cols-2 gap-3 pt-4">
-                <div className="campus-skeleton h-16" />
-                <div className="campus-skeleton h-16" />
-              </div>
-            </div>
-          </div>
+        <div className="campus-panel space-y-4 p-5" role="status" aria-label="正在加载物品详情">
+          <div className="campus-skeleton h-52 w-full" />
+          <div className="campus-skeleton h-7 w-1/2" />
+          <div className="campus-skeleton h-4 w-3/4" />
         </div>
       )}
+
       {error && (
-        <div className="campus-panel space-y-4 p-6">
-          <h1 className="text-2xl font-semibold">{error.missing ? "物品不存在" : "无法加载详情"}</h1>
-          <p role="alert">{error.message}</p>
+        <div className="campus-panel space-y-3 p-6">
+          <h1 className="text-xl font-bold">{error.missing ? "物品不存在" : "无法加载详情"}</h1>
+          <p role="alert" className="text-sm text-campus-muted">{error.message}</p>
           {!error.missing && (
             <button type="button" className="campus-button" onClick={() => {
               setError(undefined);
@@ -278,98 +251,91 @@ export function ItemDetail({ id, initialItem }: { id: string; initialItem?: Publ
           )}
         </div>
       )}
+
       {item && (
-        <>
-          <article className="campus-panel p-5 sm:p-8">
-            <div className="mb-3.5 flex flex-wrap items-center gap-2">
-              <span className="type-pill" data-type={item.type}>{itemTypeLabels[item.type]}</span>
-              <ItemStatusBadge status={item.status} type={item.type} />
-              {item.type === "found" && item.canVerify && <span className="ai-chip">✦ AI 核验</span>}
-              {item.isDemo && <span className="rounded-full border border-campus-line bg-campus-bg px-2.5 py-0.5 text-xs text-campus-muted">模拟记录</span>}
-            </div>
-            <h1 className="app-page-title wrap-break-word">{item.title}</h1>
-            <div className={`mt-6 grid items-start gap-7 ${item.imageUrl ? "md:grid-cols-[1.05fr_1fr]" : ""}`}>
-              {item.imageUrl && <ItemPhotoPreview src={item.imageUrl} title={item.title} />}
-              <div className="min-w-0 space-y-5">
-                {item.description !== item.title && (
-                  <p className="whitespace-pre-wrap wrap-break-word text-[15px] leading-relaxed text-campus-muted">
-                    {item.description}
-                  </p>
-                )}
-                <dl className="rounded-2xl border border-campus-line bg-campus-bg/60 px-4 py-1">
-                  <div className="notion-prop-row">
-                    <dt className="text-xs font-semibold text-campus-muted">校园地点</dt>
-                    <dd className="text-right text-sm font-semibold text-campus-ink">{formatItemLocation(item)}</dd>
-                  </div>
-                  <div className="notion-prop-row">
-                    <dt className="text-xs font-semibold text-campus-muted">发生时间</dt>
-                    <dd className="text-right text-sm font-semibold text-campus-ink tabular-nums">
-                      <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
-                    </dd>
-                  </div>
-                  <div className="notion-prop-row">
-                    <dt className="text-xs font-semibold text-campus-muted">物品类别</dt>
-                    <dd className="text-right text-sm font-semibold text-campus-ink">{item.category}</dd>
-                  </div>
-                  {item.color && (
-                    <div className="notion-prop-row">
-                      <dt className="text-xs font-semibold text-campus-muted">外观颜色</dt>
-                      <dd className="text-right text-sm font-semibold text-campus-ink">{item.color}</dd>
-                    </div>
-                  )}
-                  {item.type === "found" && (
-                    <div className="notion-prop-row">
-                      <dt className="text-xs font-semibold text-campus-muted">隐私保护</dt>
-                      <dd className="text-right text-xs font-semibold text-campus-ai">
-                        {item.canVerify ? "✦ 联系方式服务端隔离 · 核验通过解锁" : "人工复核确认后解锁联系方式"}
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-                {item.tags.length > 0 && (
-                  <ul className="flex flex-wrap gap-1.5" aria-label="物品特征">
-                    {item.tags.map((tag) => (
-                      <li className="rounded-full border border-campus-line bg-white px-3 py-1 text-xs font-medium text-campus-muted" key={tag}>
-                        # {tag}
-                      </li>
-                    ))}
-                  </ul>
-                )}
+        <div className="space-y-3.5">
+          {item.imageUrl && (
+            <div className="relative">
+              <ItemPhotoPreview src={item.imageUrl} title={item.title} />
+              <div className="pointer-events-none absolute top-3 right-3">
+                <ItemStatusBadge status={item.status} type={item.type} />
               </div>
             </div>
+          )}
+
+          <article className="campus-panel p-4 sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h1 className="text-xl font-bold tracking-tight text-campus-ink sm:text-2xl wrap-break-word">{item.title}</h1>
+                <p className="mt-1 text-xs text-campus-muted">
+                  {formatItemLocation(item)} · <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <span className="type-pill" data-type={item.type}>{itemTypeLabels[item.type]}</span>
+                {!item.imageUrl && <ItemStatusBadge status={item.status} type={item.type} />}
+              </div>
+            </div>
+
+            {item.description !== item.title && (
+              <p className="mt-3 border-t border-slate-100 pt-3 whitespace-pre-wrap wrap-break-word text-sm leading-relaxed text-slate-700">
+                {item.description}
+              </p>
+            )}
+
+            <dl className="mt-3 border-t border-slate-100 pt-1 text-sm">
+              <div className="notion-prop-row">
+                <dt className="text-xs font-medium text-campus-muted">物品类别</dt>
+                <dd className="font-semibold text-campus-ink">{item.category}</dd>
+              </div>
+              {item.color && (
+                <div className="notion-prop-row">
+                  <dt className="text-xs font-medium text-campus-muted">外观颜色</dt>
+                  <dd className="font-semibold text-campus-ink">{item.color}</dd>
+                </div>
+              )}
+              {item.isDemo && (
+                <div className="notion-prop-row">
+                  <dt className="text-xs font-medium text-campus-muted">数据来源</dt>
+                  <dd className="text-xs font-medium text-campus-muted">模拟记录</dd>
+                </div>
+              )}
+            </dl>
           </article>
+
           {item.type === "found" && (
             role === "loser"
               ? <ClaimFlow item={item} onStatus={updateStatus} />
               : (
-                <section className="campus-panel mt-5 flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-                  <h2 className="text-sm font-bold sm:text-base">当前为「{role === "finder" ? "拾主" : "管理员"}」视角</h2>
+                <section className="campus-panel flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+                  <h2 className="text-sm font-semibold text-campus-ink">当前为「{role === "finder" ? "拾主" : "管理员"}」视角</h2>
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" className="campus-button ai-button min-h-9 px-3.5 text-xs" onClick={() => switchRole("loser")}>
+                    <button type="button" className="campus-button min-h-9 px-3.5 text-xs" onClick={() => switchRole("loser")}>
                       切换失主认领
                     </button>
                     <Link className="campus-button campus-button--secondary min-h-9 px-3.5 text-xs" href="/me">
-                      去「我的」查看 →
+                      查看我的记录 ›
                     </Link>
                   </div>
                 </section>
               )
           )}
+
           {item.type === "lost" && item.status !== "resolved" && (
-            <section className="campus-panel mt-5 space-y-3 p-4 sm:p-5">
+            <section className="campus-panel space-y-3 p-4 sm:p-5">
               {ownsLost && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-campus-soft/70 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-campus-deep">我发布的寻物启事</p>
+                    <p className="text-sm font-semibold text-campus-ink">已找回这件物品？</p>
                     {resolveError && <p role="alert" className="mt-1 text-xs text-red-800">{resolveError}</p>}
                   </div>
-                  <button type="button" className="campus-button min-h-9 shrink-0 px-3.5 text-xs" disabled={resolving} onClick={() => void markLostResolved()}>
-                    {resolving ? "更新中…" : "✓ 我已找回"}
+                  <button type="button" className="campus-button campus-button--primary-blue min-h-9 shrink-0 px-3.5 text-xs" disabled={resolving} onClick={() => void markLostResolved()}>
+                    {resolving ? "更新中…" : "标记已找回"}
                   </button>
                 </div>
               )}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-sm font-bold sm:text-base">捡到了类似物品？</h2>
+                <h2 className="text-sm font-semibold text-campus-ink">捡到了这件物品？</h2>
                 <Link
                   className="campus-button min-h-9 px-3.5 text-xs"
                   href={{
@@ -383,13 +349,14 @@ export function ItemDetail({ id, initialItem }: { id: string; initialItem?: Publ
                     },
                   }}
                 >
-                  发布招领 →
+                  发布招领 ›
                 </Link>
               </div>
             </section>
           )}
+
           <RelatedItems source={item} key={`${item.id}-${item.status === "resolved"}`} />
-        </>
+        </div>
       )}
     </main>
   );
