@@ -1,3 +1,4 @@
+import { deleteUploadedImage, isUploadedImageUrl } from "@/lib/image-storage";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
 import { recordAudit } from "@/lib/domain/audit";
 import { ITEM_STATUSES, type ItemResponse } from "@/types/api";
@@ -58,6 +59,8 @@ export function DELETE(request: Request, context: Context): Promise<Response> {
     const viewer = await actor(request);
     const { id } = await context.params;
     const admin = viewer.role === "admin" && hasAdminCredential(request);
+    let removedImage: string | undefined;
+    let imageStillReferenced = false;
     const response = await updateDatabase(database => {
       const record = findItem(database.items, id);
       if (record.ownerId !== viewer.id && !admin) {
@@ -70,6 +73,7 @@ export function DELETE(request: Request, context: Context): Promise<Response> {
       if (record.item.status === "resolved" || database.claims.some(claim => claim.itemId === id && claim.resolvedAt)) {
         throw new ApiError(409, "item_handoff_completed", "已完成交接的帖子不能下架。");
       }
+      removedImage = isUploadedImageUrl(record.item.imageUrl) ? record.item.imageUrl : undefined;
 
       database.items = database.items.filter(({ item }) => item.id !== id);
       database.claims = database.claims.filter(claim => claim.itemId !== id);
@@ -78,8 +82,12 @@ export function DELETE(request: Request, context: Context): Promise<Response> {
         task.initial = task.initial.filter(match => match.itemId !== id);
         task.updates = task.updates.filter(match => match.itemId !== id);
       }
+      imageStillReferenced = Boolean(removedImage && database.items.some(({ item }) => item.imageUrl === removedImage));
       return { deleted: true as const, itemId: id };
     });
+    if (removedImage && !imageStillReferenced) {
+      await deleteUploadedImage(removedImage).catch(() => undefined);
+    }
     recordAudit({
       requestId, actorId: viewer.id, actorRole: viewer.role,
       action: "item.delete", resourceType: "item", resourceId: id, outcome: "success",

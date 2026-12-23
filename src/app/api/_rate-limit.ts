@@ -1,11 +1,19 @@
 import { isIP } from "node:net";
 import { demoSession } from "./_session";
-import { json, respond } from "./_http";
+import { json, respond, type RequestContext } from "./_http";
 
 const windowMs = 60_000;
-const sessionLimit = 45;
-const ipLimit = 180; // Allow multiple demo browsers behind the same campus gateway.
 const maxBuckets = 8_192;
+
+export interface RateLimitPolicy {
+  group: string;
+  sessionLimit: number;
+  ipLimit: number;
+}
+
+export const AI_RATE_LIMIT: RateLimitPolicy = { group: "ai", sessionLimit: 45, ipLimit: 180 };
+export const PUBLISH_RATE_LIMIT: RateLimitPolicy = { group: "publish", sessionLimit: 20, ipLimit: 60 };
+
 const shared = globalThis as typeof globalThis & {
   campusAiLimits?: { hits: Map<string, number[]>; nextSweep: number };
 };
@@ -19,7 +27,7 @@ function clientIp(request: Request) {
   return isIP(last) === 4 ? last : "local";
 }
 
-function retryAfter(request: Request, session?: string): number {
+function retryAfter(request: Request, session: string | undefined, policy: RateLimitPolicy): number {
   const now = Date.now();
   const cutoff = now - windowMs;
   if (now >= state.nextSweep) {
@@ -29,11 +37,12 @@ function retryAfter(request: Request, session?: string): number {
     state.nextSweep = now + windowMs;
   }
 
-  const group = request.method === "GET" ? "poll" : "ai";
+  // GET polling keeps its own budget and never consumes the write/AI budgets.
+  const group = request.method === "GET" ? "poll" : policy.group;
   const ip = clientIp(request);
   const quotas: [string, number][] = [
-    [`${group}:ip:${ip}`, ipLimit],
-    [session ? `${group}:session:${session}` : `${group}:anonymous:${ip}`, sessionLimit],
+    [`${group}:ip:${ip}`, policy.ipLimit],
+    [session ? `${group}:session:${session}` : `${group}:anonymous:${ip}`, policy.sessionLimit],
   ];
   const accepted: [string, number[]][] = [];
   let wait = 0;
@@ -53,12 +62,31 @@ function retryAfter(request: Request, session?: string): number {
   return 0;
 }
 
-export function rateLimited(request: Request, handle: () => Promise<Response>) {
-  return respond(async () => {
-    const seconds = retryAfter(request, await demoSession());
-    if (!seconds) return handle();
-    const response = json({ error: { code: "rate_limited", message: `操作有点频繁，请在 ${seconds} 秒后再试。` } }, 429);
-    response.headers.set("Retry-After", String(seconds));
-    return response;
-  });
+/** Returns 0 when allowed, otherwise the Retry-After seconds. */
+export function rateLimitWait(request: Request, session: string | undefined, policy: RateLimitPolicy = AI_RATE_LIMIT): number {
+  return retryAfter(request, session, policy);
+}
+
+export function rateLimitExceeded(seconds: number, requestId?: string): Response {
+  const response = json({
+    error: {
+      code: "rate_limited",
+      message: `操作有点频繁，请在 ${seconds} 秒后再试。`,
+      ...(requestId ? { requestId } : {}),
+    },
+  }, 429);
+  response.headers.set("Retry-After", String(seconds));
+  return response;
+}
+
+export function rateLimited(
+  request: Request,
+  handle: (context: RequestContext) => Promise<Response>,
+  policy: RateLimitPolicy = AI_RATE_LIMIT,
+) {
+  return respond(async (context) => {
+    const seconds = rateLimitWait(request, await demoSession(), policy);
+    if (seconds) return rateLimitExceeded(seconds, context.requestId);
+    return handle(context);
+  }, request);
 }

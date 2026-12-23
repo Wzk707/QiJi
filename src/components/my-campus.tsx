@@ -105,9 +105,15 @@ function MyCampusView({ role }: { role: DemoRole }) {
       } finally { loading = false; }
     }
     void update();
-    const timer = window.setInterval(update, 5000);
+    const timer = window.setInterval(update, 15000);
     window.addEventListener("focus", update);
-    return () => { controller.abort(); clearInterval(timer); window.removeEventListener("focus", update); };
+    window.addEventListener("campus:me-updated", update);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      window.removeEventListener("focus", update);
+      window.removeEventListener("campus:me-updated", update);
+    };
   }, [role, refresh]);
 
   async function handleReview(claimId: string, action: FinderAction) {
@@ -228,16 +234,10 @@ function MyCampusView({ role }: { role: DemoRole }) {
               </>
             )}
             {role === "finder" && (
-              <>
-                <div className="me-stat-tile">
-                  <span>待处理复核/交接</span>
-                  <strong>{pendingCount}</strong>
-                </div>
-                <div className="me-stat-tile me-stat-tile--ai">
-                  <span>✦ 拾主荣誉积分</span>
-                  <strong>{data.points}</strong>
-                </div>
-              </>
+              <div className="me-stat-tile">
+                <span>待处理复核/交接</span>
+                <strong>{pendingCount}</strong>
+              </div>
             )}
             {role === "admin" && health && (
               <>

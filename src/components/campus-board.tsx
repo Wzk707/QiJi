@@ -7,7 +7,7 @@ import { campusApi, getErrorMessage, itemsQueryString } from "@/lib/api-client";
 import { preparePhoto, supportedPhotos } from "@/lib/item-photo";
 import { savePendingSearchPhoto } from "@/lib/search-transfer";
 import {
-  CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, campusPlace,
+  CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_PAGE_SIZE, ITEM_STATUSES, campusPlace,
   type ItemListResponse, type ItemsQuery,
 } from "@/types/api";
 import { ItemCard, ItemRow, itemStatusLabels, itemTypeLabels } from "./item-card";
@@ -35,6 +35,8 @@ export function CampusBoard({
   const [result, setResult] = useState<BoardResult | undefined>(
     initialData ? { query: initialQuery, data: initialData } : undefined,
   );
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState("");
   const [slowLoading, setSlowLoading] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState<"gallery" | "list">("gallery");
@@ -62,7 +64,7 @@ export function CampusBoard({
     const controller = new AbortController();
     const slowTimer = window.setTimeout(() => setSlowLoading(true), 3000);
     const timeoutTimer = window.setTimeout(() => controller.abort(), 12000);
-    campusApi.items(query, controller.signal)
+    campusApi.items({ ...query, limit: ITEM_PAGE_SIZE }, controller.signal)
       .then((data) => {
         window.clearTimeout(slowTimer);
         window.clearTimeout(timeoutTimer);
@@ -89,8 +91,26 @@ export function CampusBoard({
   }, [query]);
 
   function runSearch(next: ItemsQuery) {
+    setLoadMoreError("");
     window.history.replaceState(null, "", `/${itemsQueryString(next)}`);
     setQuery(next);
+  }
+
+  async function loadMore() {
+    if (loadingMore || !data?.nextCursor) return;
+    setLoadingMore(true);
+    setLoadMoreError("");
+    try {
+      const next = await campusApi.items({ ...query, limit: ITEM_PAGE_SIZE, cursor: data.nextCursor });
+      setResult((previous) => {
+        if (!previous || !("data" in previous) || previous.query !== query) return previous;
+        return { query, data: { ...next, items: [...previous.data.items, ...next.items] } };
+      });
+    } catch (error) {
+      setLoadMoreError(getErrorMessage(error));
+    } finally {
+      setLoadingMore(false);
+    }
   }
 
   function clearAll() {
@@ -199,9 +219,6 @@ export function CampusBoard({
                 </button>
               ))}
             </div>
-            <span role="status" className="text-xs font-medium text-campus-muted tabular-nums">
-              {data ? `${data.total} 条 · 最新` : ""}
-            </span>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -358,15 +375,17 @@ export function CampusBoard({
           )}
           {error && <ErrorBanner message={error} onRetry={() => runSearch({ ...query })} retryLabel="重新加载" />}
           {data && (
-            data.items.length > 0
-              ? viewMode === "list"
-                ? <ul className="item-row-list" aria-label="物品列表">
-                    {data.items.map((item) => <li key={item.id}><ItemRow item={item} /></li>)}
-                  </ul>
-                : <ul className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3" aria-label="物品列表">
-                    {data.items.map((item) => <li key={item.id}><ItemCard item={item} /></li>)}
-                  </ul>
-              : <EmptyState
+            <>
+              {data.items.length > 0 ? (
+                viewMode === "list"
+                  ? <ul className="item-row-list" aria-label="物品列表">
+                      {data.items.map((item) => <li key={item.id}><ItemRow item={item} /></li>)}
+                    </ul>
+                  : <ul className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3" aria-label="物品列表">
+                      {data.items.map((item) => <li key={item.id}><ItemCard item={item} /></li>)}
+                    </ul>
+              ) : (
+                <EmptyState
                   title={`暂无符合条件的${query.type ? itemTypeLabels[query.type] : "物品"}`}
                   hint="放宽筛选或交给小智持续留意"
                   actions={
@@ -379,6 +398,17 @@ export function CampusBoard({
                     </>
                   }
                 />
+              )}
+              {data.items.length > 0 && data.hasMore && data.nextCursor && (
+                <div className="mt-4 flex flex-col items-center gap-2">
+                  {loadMoreError && <p role="alert" className="text-xs text-red-800">{loadMoreError}</p>}
+                  <button type="button" className="campus-button campus-button--secondary min-h-10 px-5 text-sm"
+                    disabled={loadingMore} onClick={() => { void loadMore(); }}>
+                    {loadingMore ? "加载中…" : `加载更多（已显示 ${data.items.length}/${data.total} 条）`}
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </section>

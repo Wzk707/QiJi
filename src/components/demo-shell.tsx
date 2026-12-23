@@ -66,6 +66,64 @@ function NavIcon({ kind }: { kind: "board" | "publish" | "stats" | "agent" | "me
   }
 }
 
+function AppNav({
+  label,
+  className,
+  activeKey,
+  children,
+}: {
+  label: string;
+  className: string;
+  activeKey?: string;
+  children: ReactNode;
+}) {
+  const navRef = useRef<HTMLElement>(null);
+  const indicatorRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    const indicator = indicatorRef.current;
+    if (!nav || !indicator) return;
+    const update = () => {
+      const active = activeKey ? nav.querySelector<HTMLElement>(`[data-nav-key="${activeKey}"]`) : null;
+      const navRect = nav.getBoundingClientRect();
+      if (!active || navRect.width === 0) {
+        indicator.style.opacity = "0";
+        return;
+      }
+      const rect = active.getBoundingClientRect();
+      const first = indicator.dataset.ready !== "true";
+      if (first) indicator.style.transition = "none";
+      indicator.style.width = `${rect.width}px`;
+      indicator.style.height = `${rect.height}px`;
+      indicator.style.transform = `translate3d(${rect.left - navRect.left}px, ${rect.top - navRect.top}px, 0)`;
+      indicator.style.opacity = "1";
+      if (first) {
+        void indicator.offsetWidth;
+        indicator.style.transition = "";
+        indicator.dataset.ready = "true";
+      }
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(nav);
+    const active = activeKey ? nav.querySelector<HTMLElement>(`[data-nav-key="${activeKey}"]`) : null;
+    if (active) observer.observe(active);
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [activeKey]);
+
+  return (
+    <nav ref={navRef} className={className} aria-label={label} data-active={activeKey}>
+      <span ref={indicatorRef} className="nav-indicator" aria-hidden="true" />
+      {children}
+    </nav>
+  );
+}
+
 export function DemoShell({ children }: { children: ReactNode }) {
   const role = useSyncExternalStore<DemoRole>(subscribeRole, getRoleSnapshot, () => "loser");
   const pathname = usePathname();
@@ -114,27 +172,39 @@ export function DemoShell({ children }: { children: ReactNode }) {
     toastTimer.current = window.setTimeout(() => setToast(""), 1800);
   }
 
+  const activeNavKey = pathname === "/" || pathname.startsWith("/items/")
+    ? "board"
+    : pathname === "/publish"
+      ? "publish"
+      : pathname === "/agent"
+        ? "agent"
+        : pathname === "/stats"
+          ? "stats"
+          : pathname === "/me"
+            ? "me"
+            : undefined;
+
   const navLinks = (
     <>
-      <Link href="/" aria-current={pathname === "/" ? "page" : pathname.startsWith("/items/") ? "location" : undefined}>
+      <Link data-nav-key="board" href="/" aria-current={pathname === "/" ? "page" : pathname.startsWith("/items/") ? "location" : undefined}>
         <NavIcon kind="board" />
         <span>广场</span>
       </Link>
-      <Link href="/publish" aria-current={publishing ? "page" : undefined}>
+      <Link data-nav-key="publish" href="/publish" aria-current={publishing ? "page" : undefined}>
         <NavIcon kind="publish" />
         <span className="hidden lg:inline">发布物品</span>
         <span className="lg:hidden">发布</span>
       </Link>
-      <Link href="/agent" className="agent-nav-link" aria-current={pathname === "/agent" ? "page" : undefined}>
+      <Link data-nav-key="agent" href="/agent" className="agent-nav-link" aria-current={pathname === "/agent" ? "page" : undefined}>
         <NavIcon kind="agent" />
         <span>小智</span>
       </Link>
-      <Link href="/stats" aria-current={pathname === "/stats" ? "page" : undefined}>
+      <Link data-nav-key="stats" href="/stats" aria-current={pathname === "/stats" ? "page" : undefined}>
         <NavIcon kind="stats" />
         <span className="hidden lg:inline">数据看板</span>
         <span className="lg:hidden">看板</span>
       </Link>
-      <Link href="/me" className="relative" aria-current={pathname === "/me" ? "page" : undefined}
+      <Link data-nav-key="me" href="/me" className="relative" aria-current={pathname === "/me" ? "page" : undefined}
         aria-label={meBadge > 0 ? `我的，${meBadge} 条待处理` : undefined}>
         <NavIcon kind="me" />
         <span>我的</span>
@@ -160,9 +230,9 @@ export function DemoShell({ children }: { children: ReactNode }) {
                 <span className="hidden text-xs font-medium text-campus-muted sm:inline">莆田学院</span>
               </span>
             </Link>
-            <nav className="app-nav app-nav--desktop" aria-label="主要导航">
+            <AppNav label="主要导航" className="app-nav app-nav--desktop" activeKey={activeNavKey}>
               {navLinks}
-            </nav>
+            </AppNav>
             <div className="role-pill" data-role={role}>
               <span className="role-dot" aria-hidden="true" />
               <label htmlFor="demo-role" className="sr-only text-xs font-medium text-campus-muted sm:not-sr-only">演示身份</label>
@@ -183,9 +253,9 @@ export function DemoShell({ children }: { children: ReactNode }) {
           </div>
         )}
         {children}
-        <nav className="app-nav app-nav--mobile" aria-label="底部导航">
+        <AppNav label="底部导航" className="app-nav app-nav--mobile" activeKey={activeNavKey}>
           {navLinks}
-        </nav>
+        </AppNav>
       </SwitchRoleContext.Provider>
     </RoleContext.Provider>
   );

@@ -1,13 +1,12 @@
 import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
 import type { Claim, ResetDemoResult, StoredItem } from "@/types/api";
+import { resolveStoragePaths } from "@/lib/storage-paths";
 import { seedItems } from "./seed";
 import { syncSeedEmbeddings } from "./seed-embeddings";
 import { writeJson } from "./json-file";
 import { privateVerification } from "./verification";
-import { isNodeSqliteAvailable, SqliteEngine } from "./sqlite-engine";
+import { isNodeSqliteAvailable, isSqliteBusyError, SqliteEngine } from "./sqlite-engine";
 import type { AgentPhotoDraft, StoredAgentTask } from "@/lib/ai/agent-tasks";
 import type { ClaimQuestion } from "@/lib/ai/claim-verification";
 import type { ClaimNotice } from "@/types/claim";
@@ -40,42 +39,7 @@ export interface StorageEngineInfo {
   journalMode?: string;
 }
 
-const rawDataFile = process.env.CAMPUS_DATA_FILE?.trim();
-const rawSqliteFile = process.env.CAMPUS_SQLITE_FILE?.trim();
-const requestedEngine = process.env.CAMPUS_STORAGE_ENGINE?.trim().toLowerCase();
-
-function resolveStorageConfig() {
-  const defaultDir = process.env.VERCEL ? join(tmpdir(), "zhixun-campus") : "data";
-  const isSqlitePath = (value?: string) => Boolean(value && /\.(?:sqlite|sqlite3|db)$/i.test(value));
-  // Explicit CAMPUS_STORAGE_ENGINE always takes highest precedence (enabling instant json rollback).
-  const wantSqlite = requestedEngine === "json"
-    ? false
-    : requestedEngine === "sqlite"
-      || Boolean(rawSqliteFile)
-      || isSqlitePath(rawDataFile);
-  const useSqlite = wantSqlite && isNodeSqliteAvailable();
-
-  if (useSqlite) {
-    const sqliteFile = resolve(rawSqliteFile || (isSqlitePath(rawDataFile) ? rawDataFile! : join(defaultDir, "campus.sqlite")));
-    const jsonFallbackFile = resolve(rawDataFile && !isSqlitePath(rawDataFile) ? rawDataFile : join(dirname(sqliteFile), "campus.json"));
-    return {
-      mode: "sqlite" as const,
-      file: sqliteFile,
-      jsonImportFile: jsonFallbackFile,
-      seedCacheFile: join(dirname(sqliteFile), "seed-embeddings.json"),
-    };
-  }
-
-  const jsonFile = resolve(/*turbopackIgnore: true*/ rawDataFile || join(defaultDir, "campus.json"));
-  return {
-    mode: "json" as const,
-    file: jsonFile,
-    jsonImportFile: jsonFile,
-    seedCacheFile: join(dirname(jsonFile), "seed-embeddings.json"),
-  };
-}
-
-const config = resolveStorageConfig();
+const config = resolveStoragePaths(isNodeSqliteAvailable());
 
 interface StorageState {
   queue: Promise<void>;
@@ -102,7 +66,8 @@ function getOrOpenSqlite(): SqliteEngine | undefined {
   if (!storage.sqlite) {
     try {
       storage.sqlite = new SqliteEngine(config.file);
-    } catch {
+    } catch (error) {
+      if (isSqliteBusyError(error)) throw error;
       switchToMemory("SQLite");
       return undefined;
     }
@@ -188,7 +153,8 @@ async function save(database: Database): Promise<void> {
     if (!engine) return;
     try {
       engine.writeSnapshot(database);
-    } catch {
+    } catch (error) {
+      if (isSqliteBusyError(error)) throw error;
       switchToMemory("SQLite");
     }
     return;
@@ -223,7 +189,8 @@ async function load(): Promise<Database> {
         storage.snapshot = structuredClone(database);
       }
       return database;
-    } catch {
+    } catch (error) {
+      if (isSqliteBusyError(error)) throw error;
       switchToMemory("SQLite");
       const database = restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
       return database;
@@ -314,9 +281,11 @@ export function updateDatabase<T>(
         if (!engine.hasItems()) await load();
         let callbackThrew = false;
         try {
+          let itemsChanged = false;
           const { result, snapshot } = engine.inTransaction(() => {
             // Read latest committed state AFTER acquiring BEGIN IMMEDIATE lock so concurrent processes never lose updates.
-            const database = restoreClaimState(engine.readSnapshot());
+            const baseline = engine.readSnapshot();
+            const database = restoreClaimState(structuredClone(baseline));
             let outcome: T;
             try {
               outcome = change(database);
@@ -325,16 +294,18 @@ export function updateDatabase<T>(
               throw err;
             }
             trimHistories(database);
-            engine.writeSnapshotLocked(database);
+            engine.writeSnapshotDiffLocked(baseline, database);
             options?.afterWriteLocked?.(engine, outcome);
+            itemsChanged = JSON.stringify(baseline.items) !== JSON.stringify(database.items);
             return { result: outcome, snapshot: database };
           });
           storage.snapshot = structuredClone(snapshot);
-          await syncSeedEmbeddings(config.seedCacheFile, snapshot.items);
+          if (itemsChanged) await syncSeedEmbeddings(config.seedCacheFile, snapshot.items);
           return result;
         } catch (error) {
           // Business or ordinary callback errors MUST roll back and propagate verbatim — never degrade to memory or re-run!
-          if (callbackThrew || !isStorageIoError(error)) throw error;
+          // Lock contention must surface as a retryable error instead of silently writing into process memory.
+          if (callbackThrew || isSqliteBusyError(error) || !isStorageIoError(error)) throw error;
           switchToMemory("SQLite");
         }
       }

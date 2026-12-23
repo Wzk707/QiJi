@@ -2,6 +2,14 @@
 
 > 本文件为 **Antigravity（项目主导 / 全栈与 UI 统筹）**、**Codex（GPT）** 与 **Muse** 的共享上下文与协同开发契约。修改任何代码前，请先阅读本文件与近期 `git log`。
 
+## 交接快速入口
+- [docs/HANDOFF.md](docs/HANDOFF.md)：下一会话交接入口（现状、启动门禁、目录地图、风险与开工清单）
+- [docs/README.md](docs/README.md)：全量文档索引与推荐阅读顺序
+- [docs/handoff-architecture.md](docs/handoff-architecture.md)：架构、数据层、AI 参数与部署交接
+- [docs/handoff-rules.md](docs/handoff-rules.md)：竞赛与重构铁律、验收底线
+- [docs/api-contract.md](docs/api-contract.md)：全量 API 契约
+- [BACKEND_HANDOFF.md](BACKEND_HANDOFF.md)：后端接口与环境变量速查
+
 ---
 
 ## 1. 项目基本信息
@@ -17,7 +25,7 @@
 
 ## 2. 技术栈与已验收核心逻辑（严禁擅自推翻）
 - **框架**：Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4（部署于阿里云 ECS + Apache 反代 + systemd）
-- **数据持久化**：双引擎架构——支持 **Node.js 24 原生 SQLite 3 WAL 事务库**（`CAMPUS_STORAGE_ENGINE=sqlite` / `CAMPUS_SQLITE_FILE`，9 张规范化表、外键级联、不可变 `point_ledger`、`idempotency_keys`、`background_jobs`、`audit_logs`）与向后兼容的本地 JSON 存储（`data/campus.json`，内置种子向量缓存 `data/seed-embeddings.json` 支持毫秒级重置恢复；无持久化磁盘时自动降级内存态）。提供 `npm run db:migrate` 迁移与 `npm run db:backup` 热备恢复。
+- **数据持久化**：双引擎架构——支持 **Node.js 24 原生 SQLite 3 WAL 事务库**（`CAMPUS_STORAGE_ENGINE=sqlite` / `CAMPUS_SQLITE_FILE`，9 张业务表 + `schema_migrations` 共 10 张，外键级联、不可变 `point_ledger`、`idempotency_keys`、`background_jobs`、`audit_logs`）与向后兼容的本地 JSON 存储（`data/campus.json`，内置种子向量缓存 `data/seed-embeddings.json` 支持毫秒级重置恢复；无持久化磁盘时自动降级内存态）。提供 `npm run db:migrate` 迁移与 `npm run db:backup` 热备恢复。
 - **企业级横切能力（`src/lib/domain/*`）**：统一 `X-Request-Id` 请求链路追踪、关键写接口 `Idempotency-Key` 幂等重放与 `409` 冲突拦截、脱敏审计日志、HTTP/AI/匹配滑动窗口指标与管理员诊断接口 `GET /api/admin/diagnostics`。
 - **识图与多轮对话 AI**：智谱 `glm-4v-flash` / `glm-4-flash`（`ZHIPU_API_KEY`），支持小智多轮上下文自然对话（`chat` / `collect` / `search` 三模式）、发图识物、发布页 AI 帮填与后台静默提取特征词。防冒领核验采用经队长确认的**混合方案 A**（2 道 AI 动态 4 选 1 位置/时间选择题 + 1 道物品定制开放细节题；纯特征发帖首题保持开放不泄题），评分结合通用口语/模糊归一化（含颜色冲突与数字冲突防护）及智谱语义评分，答对 ≥ 2 题解锁联系方式。
 - **跨模态匹配核心（已实测验收）**：
