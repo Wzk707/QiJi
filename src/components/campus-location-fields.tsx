@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useCampusZonePrompt } from "./use-campus-zone-prompt";
 import { CAMPUS_ZONES, CAMPUS_PLACES, campusPlace, type CampusZone, type CampusLocation, type CampusPlaceId, type PostType } from "@/types/api";
 
 type TimePreset = "now" | "earlier" | "yesterday";
@@ -36,6 +37,7 @@ export function CampusLocationFields({
   onLocation,
 }: CampusLocationFieldsProps) {
   const [zone, setZone] = useState<CampusZone | "">(campusPlace(placeId)?.zone ?? "");
+  const { zoneRef, prompt, showPrompt, clearPrompt } = useCampusZonePrompt();
   const [occurredAt, setOccurredAt] = useState(() => initialOccurredAt || presetDateTime("now"));
   const [preset, setPreset] = useState<TimePreset | undefined>(initialOccurredAt ? undefined : "now");
   const [showCustomTime, setShowCustomTime] = useState(Boolean(initialOccurredAt));
@@ -63,7 +65,8 @@ export function CampusLocationFields({
       </h2>
       <div className="grid gap-1.5">
         <label htmlFor="publish-zone" className="text-xs font-semibold text-campus-muted">校区</label>
-        <select id="publish-zone" className="campus-control w-full" required value={zone} onChange={event => {
+        <select ref={zoneRef} id="publish-zone" className={`campus-control w-full ${prompt ? "ring-2 ring-campus-brand ring-offset-2" : ""}`} required value={zone} onChange={event => {
+          clearPrompt();
           const next = CAMPUS_ZONES.find(value => value === event.target.value) ?? "";
           setZone(next);
           onLocation("");
@@ -74,14 +77,21 @@ export function CampusLocationFields({
         <label htmlFor="publish-place" className="text-xs font-semibold text-campus-muted">
           {isFound ? "拾到地点" : "遗失地点"} <span className="text-red-700" aria-hidden="true">*</span>
         </label>
-        <select id="publish-place" name="place" className="campus-control w-full" required
-          value={placeId ?? ""} disabled={!zone}
+        {zone ? <select id="publish-place" name="place" className="campus-control w-full" required
+          value={placeId ?? ""}
           onChange={(event) => choose(event.target.value)}>
           <option value="" disabled>选择该区建筑或地标</option>
           {CAMPUS_PLACES.filter(place => place.zone === zone).map(place => (
             <option value={place.id} key={place.id}>{place.name}</option>
           ))}
-        </select>
+        </select> : (
+          <button id="publish-place" type="button" onClick={showPrompt}
+            className="campus-control flex w-full items-center justify-between text-left">
+            选择该区建筑或地标
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+          </button>
+        )}
+        {prompt && <div className="role-toast" role="status">请先选择校区</div>}
       </div>
       <label className="grid gap-1.5 text-xs font-semibold text-campus-muted">
         具体位置（选填）

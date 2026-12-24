@@ -11,6 +11,7 @@ import {
 import { ItemRow, itemStatusLabels, itemTypeLabels } from "./item-card";
 import { MatchCards, MatchScan, scanDuration } from "./match-results";
 import { EmptyState, ErrorBanner } from "./ui/primitives";
+import { useCampusZonePrompt } from "./use-campus-zone-prompt";
 
 const boardTypes: Array<{ type: ItemsQuery["type"]; label: string }> = [
   { type: undefined, label: "全部" },
@@ -30,6 +31,7 @@ export function CampusBoard({
   const [query, setQuery] = useState(initialQuery);
   const [draft, setDraft] = useState(initialQuery);
   const [zone, setZone] = useState<CampusZone | "">(campusPlace(initialQuery.campusPlaceId)?.zone ?? "");
+  const { zoneRef, prompt, showPrompt, clearPrompt } = useCampusZonePrompt();
   const [result, setResult] = useState<BoardResult | undefined>(
     initialData ? { query: initialQuery, data: initialData } : undefined,
   );
@@ -95,6 +97,7 @@ export function CampusBoard({
   }
 
   function clearAll() {
+    clearPrompt();
     setZone("");
     setDraft({});
     setSearchText("");
@@ -235,8 +238,9 @@ export function CampusBoard({
 
           <div className="flex min-w-0 flex-wrap items-center gap-1">
             <label className="sr-only" htmlFor="quick-zone-select">选择校区</label>
-            <select id="quick-zone-select" className="h-9 rounded-md bg-white px-1 text-xs font-medium text-slate-600"
+            <select ref={zoneRef} id="quick-zone-select" className={`h-9 rounded-md bg-white px-1 text-xs font-medium text-slate-600 ${prompt ? "ring-2 ring-campus-brand ring-offset-2" : ""}`}
               value={zone} onChange={event => {
+                clearPrompt();
                 setZone(CAMPUS_ZONES.find(value => value === event.target.value) ?? "");
                 const next = { ...query, campusPlaceId: undefined, location: undefined };
                 setDraft(next);
@@ -246,11 +250,11 @@ export function CampusBoard({
               {CAMPUS_ZONES.map(value => <option key={value}>{value}</option>)}
             </select>
             <label className="sr-only" htmlFor="quick-place-select">选择地点</label>
-            <select
+            {zone ? <select
               id="quick-place-select"
               aria-label="按校园地标筛选"
-className="h-9 min-w-0 max-w-[5.25rem] truncate rounded-md bg-white px-1 text-xs font-medium text-slate-600 focus:border-campus-brand sm:max-w-[8.5rem]"
-              value={query.campusPlaceId ?? ""} disabled={!zone}
+              className="h-9 min-w-0 max-w-[5.25rem] truncate rounded-md bg-white px-1 text-xs font-medium text-slate-600 focus:border-campus-brand sm:max-w-[8.5rem]"
+              value={query.campusPlaceId ?? ""}
               onChange={(event) => {
                 const placeId = (event.target.value || undefined) as CampusPlaceId | undefined;
                 const next: ItemsQuery = { ...query, campusPlaceId: placeId, location: undefined };
@@ -262,7 +266,14 @@ className="h-9 min-w-0 max-w-[5.25rem] truncate rounded-md bg-white px-1 text-xs
               {CAMPUS_PLACES.filter(place => place.zone === zone).map((place) => (
                 <option key={place.id} value={place.id}>{place.label}</option>
               ))}
-            </select>
+            </select> : (
+              <button id="quick-place-select" type="button" onClick={showPrompt}
+                className="inline-flex h-9 items-center gap-1 rounded-md bg-white px-1 text-xs font-medium text-slate-600">
+                全部地点
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+              </button>
+            )}
+            {prompt && <div className="role-toast" role="status">请先选择校区</div>}
             <button
               type="button"
               className="clean-pill"
