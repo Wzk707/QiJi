@@ -101,6 +101,20 @@ try {
   await api("/api/admin/reset", { method: "POST", status: 403 });
   await api("/api/admin/reset", { ...admin, headers: { ...admin.headers, "x-campus-reset-token": "wrong" }, status: 403 });
 
+  const { CAMPUS_PLACES, findCampusLandmark } = loadTs("../src/types/api.ts", import.meta.url);
+  assert.equal(new Set(CAMPUS_PLACES.map(place => place.id)).size, CAMPUS_PLACES.length);
+  for (const [prefix, count] of [["林庐", 25], ["渭庄", 20], ["沁园", 18]]) {
+    assert.equal(CAMPUS_PLACES.filter(place => place.location === "宿舍区" && place.name.startsWith(prefix)).length, count);
+  }
+  assert.equal(findCampusLandmark("沁园12号楼下")?.place.id, "qinyuan-12");
+  assert.equal(findCampusLandmark("沁园 １２号楼下")?.place.id, "qinyuan-12");
+  assert.equal(findCampusLandmark("沁园19号楼"), undefined);
+  assert.equal(findCampusLandmark("中区的食堂")?.place.id, "weizhuang-dining");
+  assert.equal(findCampusLandmark("图书馆")?.place.id, "library");
+  assert.equal(findCampusLandmark("中5楼")?.place.id, "central-5");
+  assert.equal(findCampusLandmark("西区食堂")?.place.id, "linlu-dining");
+  assert.equal(findCampusLandmark("东区食堂")?.place.id, "east-dining");
+  assert.equal(findCampusLandmark("食堂"), undefined);
   const initial = await api("/api/items");
   assert.equal(initial.total, 18);
   assert.equal(initial.items.length, 18);
@@ -291,7 +305,7 @@ try {
   const agentTurn = (message, draft) => post("/api/agent", { id: taskId, message, draft });
   const opening = await agentTurn("我昨天在图书馆丢了把黑伞", { details: {}, asked: [] });
   assert.deepEqual(opening.draft.details, {
-    item: "伞", features: "黑色", place: "图书馆", time: "昨天", category: "生活用品",
+    item: "伞", features: "黑色", place: "中1楼（李文正图书馆）", time: "昨天", category: "生活用品",
   });
   assert.equal(opening.draft.pending, "features");
   const started = await agentTurn("伞柄有一个黄色小鸭挂件", opening.draft);
@@ -490,7 +504,7 @@ try {
     message: "我昨天在图书馆丢了把黑伞",
     draft: { details: {}, asked: [] },
   });
-  assert.equal(corr1.draft.details.place, "图书馆");
+  assert.equal(corr1.draft.details.place, "中1楼（李文正图书馆）");
   const corr2 = await post("/api/agent", {
     id: corrId,
     message: "不对，记错了，是在弘文楼",
@@ -532,7 +546,7 @@ try {
     id: photoTaskId, draft: photoOnly.draft, message: "我昨天在图书馆丢了黑伞", imageBase64,
   });
   assert.equal(photoAndText.draft.details.item, "伞");
-  assert.equal(photoAndText.draft.details.place, "图书馆");
+  assert.equal(photoAndText.draft.details.place, "中1楼（李文正图书馆）");
   await api("/api/agent", { method: "POST", body: { id: photoTaskId, draft: emptyDraft }, status: 400 });
   await api("/api/agent", { method: "POST", body: { id: photoTaskId, draft: emptyDraft, imageBase64: "https://example.com/cup.jpg" }, status: 400 });
   // Invalid image payloads must be rejected with 400, never silently accepted.

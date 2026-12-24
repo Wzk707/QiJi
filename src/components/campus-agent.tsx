@@ -49,17 +49,17 @@ const labels = { item: "物品", features: "特征", place: "地点", time: "时
 const startersByIntent: Record<PostType, readonly string[]> = {
   lost: [
     "昨天在图书馆丢了一把黑色折叠伞",
-    "午饭后在渭庄食堂掉了白色蓝牙耳机",
+    "午饭后在中区食堂掉了白色蓝牙耳机",
     "在操场捡到一个绿色水杯，查一下有没有人丢",
   ],
   found: [
     "在图书馆捡到一把黑色折叠伞，查一下有没有人丢",
     "在操场捡到一个水杯，帮我找失主",
-    "在渭庄食堂捡到白色蓝牙耳机",
+    "在中区食堂捡到白色蓝牙耳机",
   ],
 };
 const quickRepliesByField: Partial<Record<(typeof AGENT_FIELDS)[number], readonly string[]>> = {
-  place: ["李文正图书馆", "渭庄食堂", "弘文楼", "渭庄大操场", "东区食堂", "记不清地点"],
+  place: ["李文正图书馆", "中区食堂", "弘文楼", "中区大操场", "东区食堂", "记不清地点"],
   time: ["今天", "昨天", "前天", "记不清时间"],
   features: ["没有明显特征，直接找"],
 };

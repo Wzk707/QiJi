@@ -1,4 +1,4 @@
-import { CAMPUS_LOCATIONS, CAMPUS_PLACES, ITEM_CATEGORIES, POST_TYPES, type PostType, type PublicItem } from "@/types/api";
+import { CAMPUS_LOCATIONS, findCampusLandmark, ITEM_CATEGORIES, POST_TYPES, type PostType, type PublicItem } from "@/types/api";
 import { AGENT_FIELDS, type AgentDetails, type AgentDraft, type AgentHistoryEntry } from "@/types/agent";
 import { campusDay } from "@/lib/db/item-text";
 import type { Clues } from "./discovery";
@@ -128,33 +128,19 @@ function asksAboutPlaza(message: string) {
   return plazaQueryPattern.test(message) && !lostPhrase.test(message.split(/[，。！？；]/u)[0]);
 }
 
-const landmarkAliases: Array<[RegExp, (typeof CAMPUS_PLACES)[number]["id"]]> = [
-  [/李文正(?:图书馆)?/u, "library"],
-  [/弘文楼|中六/u, "hongwen"],
-  [/机电楼|中五/u, "engineering"],
-  [/渭庄(?:大)?操场|大操场/u, "central-field"],
-  [/渭庄食堂|二号食堂/u, "weizhuang-dining"],
-  [/林庐宿舍/u, "linlu-dorm"],
-  [/东区食堂/u, "east-dining"],
-  [/校园服务中心|服务中心/u, "service-center"],
-];
-
 function campusLocation(text: string) {
-  const matchedAlias = landmarkAliases.find(([pattern]) => pattern.test(text));
-  const landmark = (matchedAlias && CAMPUS_PLACES.find(place => place.id === matchedAlias[1]))
-    ?? CAMPUS_PLACES.find(place => text.includes(place.label.split("（")[0]));
-  return { landmark, location: landmark?.location ?? CAMPUS_LOCATIONS.find(place => place !== "其他" && text.includes(place)) };
+  const match = findCampusLandmark(text);
+  return { landmark: match?.place, alias: match?.alias, location: match?.place.location ?? CAMPUS_LOCATIONS.find(place => place !== "其他" && text.includes(place)) };
 }
-
 const featureModifiers = [
   "自动折叠", "折叠", "自动开合", "无线蓝牙", "蓝牙", "无线", "保温", "运动",
   "活页", "金属", "透明框", "带挂绳", "挂绳", "带充电盒", "充电盒", "带杯套", "杯套", "针织",
 ] as const;
 
 function localDetails(message: string): AgentDetails {
-  const { landmark, location } = campusLocation(message);
+  const { landmark, location, alias } = campusLocation(message);
   const time = message.match(timePattern)?.[0];
-  const objectText = [landmark?.label.split("（")[0], location, time].reduce<string>(
+  const objectText = [alias, location, time].reduce<string>(
     (text, part) => part ? text.replaceAll(part, " ") : text, message,
   );
   const kind = itemKind(objectText.replaceAll("图书馆", " "));

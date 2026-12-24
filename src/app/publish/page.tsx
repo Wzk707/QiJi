@@ -1,5 +1,5 @@
 import { PublishItem } from "@/components/publish-item";
-import { CAMPUS_LOCATIONS, CAMPUS_PLACES, ITEM_CATEGORIES, POST_TYPES, campusPlace } from "@/types/api";
+import { CAMPUS_LOCATIONS, findCampusLandmark, ITEM_CATEGORIES, POST_TYPES, campusPlace } from "@/types/api";
 
 export const metadata = { title: "发布物品 · 智寻校园" };
 
@@ -24,8 +24,7 @@ export default async function PublishPage({ searchParams }: { searchParams: Prom
   const initialColor = typeof params.color === "string" ? params.color.trim().slice(0, 30) : "";
   const place = campusPlace(params.place)
     ?? (typeof params.place === "string"
-      ? CAMPUS_PLACES.find((item) => params.place!.includes(item.label.split("（")[0]))
-        ?? (params.place.includes("图书馆") ? campusPlace("library") : undefined)
+      ? findCampusLandmark(params.place)?.place
       : undefined);
   const initialLocation = place?.location
     ?? CAMPUS_LOCATIONS.find((value) => value === params.location)

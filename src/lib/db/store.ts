@@ -3,6 +3,7 @@ import { readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Claim, ResetDemoResult, StoredItem } from "@/types/api";
+import { legacyDemoPlace } from "@/types/api";
 import { seedItems } from "./seed";
 import { syncSeedEmbeddings } from "./seed-embeddings";
 import { writeJson } from "./json-file";
@@ -142,6 +143,12 @@ async function initialDatabase(previous?: StoredItem[]): Promise<Database> {
 }
 
 function restoreClaimState(database: Database): Database {
+  for (const { item } of database.items) {
+    if (item.isDemo) {
+      item.campusPlaceId = legacyDemoPlace(item.id, item.campusPlaceId);
+      item.description = item.description.replaceAll("二号食堂", "中区食堂");
+    }
+  }
   const records = new Map(database.items.map(record => [record.item.id, record]));
   for (const claim of database.claims) {
     if (claim.resolvedAt) continue;

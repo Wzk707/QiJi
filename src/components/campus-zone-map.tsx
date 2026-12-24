@@ -2,12 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { CAMPUS_ZONES, type CampusZone } from "@/types/api";
 import type { ZonePlaceStat } from "@/lib/campus-dashboard";
 
-const zones = [
-  { id: "central" as const, short: "林庐 / 渭庄" },
-  { id: "east" as const, short: "东区校区" },
-];
+const zones = CAMPUS_ZONES.map(zone => ({ id: zone, short: zone }));
 
 export function CampusZoneMap({
   places,
@@ -19,19 +17,19 @@ export function CampusZoneMap({
   mappedPlaceItems: number;
   unmappedPlaceItems: number;
 }) {
-  const [zone, setZone] = useState<"central" | "east">("central");
+  const [zone, setZone] = useState<CampusZone>("中区");
   const current = places
     .filter((place) => place.zone === zone)
     .sort((a, b) => b.count - a.count);
   const max = Math.max(1, ...current.map((place) => place.count));
-  const zoneTotal = (id: "central" | "east") =>
+  const zoneTotal = (id: CampusZone) =>
     places.filter((place) => place.zone === id).reduce((sum, place) => sum + place.count, 0);
 
   return (
     <section className="campus-panel p-4 sm:p-5" aria-labelledby="zone-map-heading">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 id="zone-map-heading" className="text-[15px] font-bold text-campus-ink">双校区地标分布</h2>
+          <h2 id="zone-map-heading" className="text-[15px] font-bold text-campus-ink">三区地标分布</h2>
           <p className="mt-0.5 text-xs text-campus-muted">
             已标注地标 {mappedPlaceItems} / {totalItems} 条
           </p>

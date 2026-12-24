@@ -1,5 +1,5 @@
 import { publicItem } from "@/lib/db/public-item";
-import { CAMPUS_LOCATIONS, CAMPUS_PLACES, formatItemLocation, type CampusLocation, type CampusPlaceId, type DiscoveryMatch, type Item, type ItemCategory, type MatchResult, type PostType, type StoredItem } from "@/types/api";
+import { CAMPUS_LOCATIONS, findCampusLandmark, formatItemLocation, type CampusLocation, type CampusPlaceId, type DiscoveryMatch, type Item, type ItemCategory, type MatchResult, type PostType, type StoredItem } from "@/types/api";
 import { campusDay, normalizeText, searchTerms } from "@/lib/db/item-text";
 import { analyze } from "./analyze";
 import { calibratedScore, cosine, embed, hasEmbedding, itemEmbeddingText } from "./embedding";
@@ -25,17 +25,6 @@ function itemClues({ item, hasReportedTime }: StoredItem): Clues {
   };
 }
 
-const queryLandmarkAliases: Array<[RegExp, CampusPlaceId]> = [
-  [/李文正(?:图书馆)?/u, "library"],
-  [/弘文楼|中六/u, "hongwen"],
-  [/机电楼|中五/u, "engineering"],
-  [/渭庄(?:大)?操场|大操场/u, "central-field"],
-  [/渭庄食堂|二号食堂/u, "weizhuang-dining"],
-  [/林庐宿舍/u, "linlu-dorm"],
-  [/东区食堂/u, "east-dining"],
-  [/校园服务中心|服务中心/u, "service-center"],
-];
-
 function parseQueryDay(text: string): string | undefined {
   const iso = text.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
   if (iso) return iso;
@@ -55,11 +44,10 @@ function parseQueryDay(text: string): string | undefined {
 }
 
 async function searchClues(description: string, image?: string): Promise<Clues> {
-  const aliasId = queryLandmarkAliases.find(([pattern]) => pattern.test(description))?.[1];
-  const landmark = (aliasId && CAMPUS_PLACES.find(place => place.id === aliasId))
-    ?? CAMPUS_PLACES.find(place => description.includes(place.label.split("（")[0]));
+  const matchedLandmark = findCampusLandmark(description);
+  const landmark = matchedLandmark?.place;
   const location = landmark?.location ?? CAMPUS_LOCATIONS.find(location => description.includes(location));
-  const objectDescription = [landmark?.label.split("（")[0], location].reduce<string>((text, place) =>
+  const objectDescription = [matchedLandmark?.alias, location].reduce<string>((text, place) =>
     place ? text.replaceAll(place, " ") : text, description).trim();
   const analysis = await analyze(objectDescription, image?.startsWith("data:image/bmp;") ? undefined : image);
   const known = !["待补充名称的物品", "待辨认物品"].includes(analysis.title);

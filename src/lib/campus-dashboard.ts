@@ -1,10 +1,10 @@
-import { CAMPUS_PLACES, campusPlace, type CampusPlaceId } from "@/types/api";
+import { CAMPUS_PLACES, campusPlace, type CampusZone, type CampusPlaceId } from "@/types/api";
 import { itemKind } from "./ai/features";
 import { readDatabase } from "./db/store";
 
 export interface ZonePlaceStat {
   id: CampusPlaceId;
-  zone: "central" | "east";
+  zone: CampusZone;
   label: string;
   count: number;
   openCount: number;
