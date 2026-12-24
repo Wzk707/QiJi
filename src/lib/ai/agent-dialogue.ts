@@ -1,4 +1,4 @@
-import { CAMPUS_LOCATIONS, findCampusLandmark, ITEM_CATEGORIES, POST_TYPES, type PostType, type PublicItem } from "@/types/api";
+import { CAMPUS_LOCATIONS, CAMPUS_ZONES, findCampusLandmark, ITEM_CATEGORIES, POST_TYPES, type PostType, type PublicItem } from "@/types/api";
 import { AGENT_FIELDS, type AgentDetails, type AgentDraft, type AgentHistoryEntry } from "@/types/agent";
 import { campusDay } from "@/lib/db/item-text";
 import type { Clues } from "./discovery";
@@ -155,9 +155,9 @@ function localDetails(message: string): AgentDetails {
   const rawNamed = objectText.match(/(?:丢了|遗失了?|找不到|落下了?|落在了?|弄丢了?|捡到了?|拾到了?|捡了|拾了|拾获了?|捡着了?|其实是|换成了?)(?:一?[把个件顶只串本张部条双支块])?([^，。！？；\s]{1,20})/u)?.[1];
   const named = rawNamed?.replace(/(?:帮我|让我|查一下|有没有|看看|找失主).*$/u, "").trim() || undefined;
   return {
-    item: kind ? (kind.kind.name === "雨伞" ? "伞" : kind.kind.name) : named,
+    item: kind ? (kind.kind.name === "雨伞" ? "伞" : kind.kind.name === "校园卡套" ? kind.alias : kind.kind.name) : named,
     features: featureParts.length ? featureParts.join("、") : undefined,
-    place: landmark?.label ?? location,
+    place: landmark?.label ?? ([CAMPUS_ZONES.find(zone => message.includes(zone)), location].filter(Boolean).join("") || undefined),
     time,
     category: kind?.kind.category,
   };
@@ -243,7 +243,7 @@ async function modelTurn(
     reply,
     replaceFeatures,
     details: {
-      item: local.item === "伞" ? local.item : extracted.item ?? local.item,
+      item: local.item === "伞" || itemKind(local.item ?? "")?.kind.name === "校园卡套" ? local.item : extracted.item ?? local.item,
       features: color && !feature?.includes(color) ? [color, feature].filter(Boolean).join("、") : feature,
       color,
       place: local.place ?? (message ? extracted.place : undefined),

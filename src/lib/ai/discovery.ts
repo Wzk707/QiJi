@@ -1,5 +1,5 @@
 import { publicItem } from "@/lib/db/public-item";
-import { CAMPUS_LOCATIONS, findCampusLandmark, formatItemLocation, type CampusLocation, type CampusPlaceId, type DiscoveryMatch, type Item, type ItemCategory, type MatchResult, type PostType, type StoredItem } from "@/types/api";
+import { CAMPUS_LOCATIONS, CAMPUS_ZONES, campusPlace, findCampusLandmark, formatItemLocation, type CampusLocation, type CampusPlaceId, type DiscoveryMatch, type Item, type ItemCategory, type MatchResult, type PostType, type StoredItem } from "@/types/api";
 import { campusDay, normalizeText, searchTerms } from "@/lib/db/item-text";
 import { analyze } from "./analyze";
 import { calibratedScore, cosine, embed, hasEmbedding, itemEmbeddingText } from "./embedding";
@@ -115,7 +115,10 @@ function matchCard(clues: Clues, record: StoredItem, raw?: number, tag?: { score
   const candidateKind = itemKind([item.title, ...item.tags].join(" "))?.kind.name;
   const kindConflict = Boolean(queryKind && candidateKind && queryKind !== candidateKind);
   const category = clues.category === undefined ? undefined : (clues.category === item.category ? 100 : 0);
-  const location = clues.location === undefined ? undefined : clues.place && item.campusPlaceId
+  const sourceZone = campusPlace(clues.place)?.zone ?? CAMPUS_ZONES.find(zone => clues.text.includes(zone));
+  const targetZone = campusPlace(item.campusPlaceId)?.zone;
+  const crossZone = sourceZone && targetZone && sourceZone !== targetZone;
+  const location = crossZone ? 0 : clues.location === undefined ? (sourceZone && targetZone ? 60 : undefined) : clues.place && item.campusPlaceId
     ? (clues.place === item.campusPlaceId ? 100 : clues.location === item.location ? 60 : 0)
     : (clues.location === item.location ? 90 : 0);
   const gap = clues.day && record.hasReportedTime !== false

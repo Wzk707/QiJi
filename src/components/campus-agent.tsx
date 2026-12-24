@@ -40,6 +40,7 @@ interface MonitorStatus {
 interface CampusAgentProps {
   initialQuery?: string;
   initialIntent?: PostType;
+  initialTask?: string;
 }
 
 const storageKey = "campus:agent-conversations";
@@ -186,7 +187,15 @@ function buildPublishHref(details: AgentDetails, intent: PostType) {
   return { pathname: "/publish", query };
 }
 
-export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
+export function readAgentWatchTasks() {
+  return readHistory(snapshot()).conversations.flatMap(thread => {
+    if (!thread.started || !thread.draft.details.item) return [];
+    const intent: PostType = thread.draft.intent === "found" ? "found" : "lost";
+    return [{ id: thread.id, title: thread.draft.details.item, intent }];
+  });
+}
+
+export function CampusAgent({ initialQuery, initialIntent, initialTask }: CampusAgentProps) {
   const role = useDemoRole();
   const history = readHistory(useSyncExternalStore(subscribe, snapshot, () => emptyHistory));
   const conversation = history.conversations.find(item => item.id === history.activeId);
@@ -241,12 +250,18 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
   }, []);
 
   useEffect(() => {
-    if (!initialQuery) return;
-    if (history.activeId) {
-      saveHistory({ ...readHistory(snapshot()), activeId: undefined });
+    if (initialTask) {
+      const latest = readHistory(snapshot());
+      if (latest.conversations.some(item => item.id === initialTask)) {
+        saveHistory({ ...latest, activeId: initialTask });
+      }
+      return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialQuery]);
+    if (!initialQuery && !initialIntent) return;
+    const latest = readHistory(snapshot());
+    const target = initialQuery ? undefined : latest.conversations.filter(item => item.started && (item.draft.intent ?? "lost") === initialIntent).at(-1);
+    if (latest.activeId !== target?.id) saveHistory({ ...latest, activeId: target?.id });
+  }, [initialQuery, initialIntent, initialTask]);
 
   useEffect(() => {
     if (!activeTaskId) return;
@@ -373,28 +388,37 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
     ]);
     try {
       const result = await campusApi.agentTurn(current.id, current.draft, message, image?.dataUrl, recentHistory);
-      const turnIndex = current.turns.length;
+      const nextHistory = readHistory(snapshot());
+      const targetId = result.task?.id ?? current.id;
+      const target = targetId === current.id ? current
+        : nextHistory.conversations.find(item => item.id === targetId) ?? { ...current, id: targetId };
+      const turnIndex = target.turns.length;
       if (image?.dataUrl) {
-        setPhotoPreviews((prev) => ({ ...prev, [`${current.id}:${turnIndex}`]: image.dataUrl }));
+        setPhotoPreviews((prev) => ({ ...prev, [`${targetId}:${turnIndex}`]: image.dataUrl }));
       }
       const updated: Conversation = {
-        ...current,
+        ...target,
         draft: result.draft,
-        started: current.started || Boolean(result.task),
+        started: target.started || Boolean(result.task),
         cachedMatches: result.task
           ? { initial: compactForCache(result.task.initial), updates: compactForCache(result.task.updates) }
-          : current.cachedMatches,
-        turns: [...current.turns, { question: displayQuestion, answer: result.reply, hasPhoto: Boolean(image) }],
+          : target.cachedMatches,
+        turns: [...target.turns, { question: displayQuestion, answer: result.reply, hasPhoto: Boolean(image) }],
       };
-      const nextHistory = readHistory(snapshot());
-      saveHistory({ ...nextHistory, conversations: nextHistory.conversations.map(item => item.id === current.id ? updated : item) });
+      const conversations = nextHistory.conversations.filter(item => targetId === current.id || item.id !== current.id);
+      const updatedThreads = conversations.some(item => item.id === targetId)
+        ? conversations.map(item => item.id === targetId ? updated : item)
+        : [...conversations, updated];
+      saveHistory({ ...nextHistory, activeId: targetId, conversations: updatedThreads });
       if (result.task) {
         setTask(result.task);
-        setMonitorStatus({ taskId: current.id, state: "active" });
+        setMonitorStatus({ taskId: targetId, state: "active" });
         setMonitorRevision(r => r + 1);
       }
       const changedFields = AGENT_FIELDS.filter(field => result.draft.details[field] && result.draft.details[field] !== current.draft.details[field]);
-      if (changedFields.length) {
+      if (targetId !== current.id) {
+        announce("已打开原寻物任务");
+      } else if (changedFields.length) {
         announce(`已记录：${changedFields.map(field => labels[field]).join("、")}`);
       }
     } catch (error) {
@@ -490,6 +514,7 @@ export function CampusAgent({ initialQuery, initialIntent }: CampusAgentProps) {
                 </button>
                 <label>
                   <span className="sr-only">切换对话记录</span>
+                  <span className="text-xs text-campus-muted" aria-hidden="true">寻物 {history.conversations.filter(item => item.started && item.draft.details.item && item.draft.intent !== "found").length} · 招领 {history.conversations.filter(item => item.started && item.draft.details.item && item.draft.intent === "found").length}</span>
                   <select className="campus-control text-xs" value={conversation?.id ?? ""} disabled={Boolean(waiting)}
                     onChange={event => select(event.target.value || undefined)}>
                     <option value="">新对话</option>

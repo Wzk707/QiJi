@@ -10,6 +10,7 @@ import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
 import { formatCampusDate, ItemRow, ItemStatusBadge, itemTypeLabels } from "./item-card";
 import { ItemThumb } from "./item-thumb";
 import { ErrorBanner } from "./ui/primitives";
+import { readAgentWatchTasks } from "./campus-agent";
 
 const roleTitles: Record<DemoRole, string> = {
   loser: "我的",
@@ -27,19 +28,6 @@ const reviewPhaseLabel: Record<ClaimReviewEntry["phase"], string> = {
 export function MyCampusPage() {
   const role = useDemoRole();
   return <MyCampusView key={role} role={role} />;
-}
-
-function readTasks(targetIntent: PostType): Array<{ id: string; title: string; intent: PostType }> {
-  try {
-    const threads: Array<{ id?: unknown; started?: boolean; draft?: { intent?: unknown; details?: { item?: unknown } } }> =
-      JSON.parse(localStorage.getItem("campus:agent-conversations") ?? "{}")?.conversations;
-    if (!Array.isArray(threads)) return [];
-    return threads.flatMap(thread => {
-      if (!thread?.started || typeof thread.id !== "string" || typeof thread.draft?.details?.item !== "string") return [];
-      const intent: PostType = thread.draft.intent === "found" ? "found" : "lost";
-      return intent === targetIntent ? [{ id: thread.id, title: thread.draft.details.item, intent }] : [];
-    });
-  } catch { return []; }
 }
 
 function MyCampusView({ role }: { role: DemoRole }) {
@@ -94,7 +82,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
           setHealthFailed(Boolean(healthData && !healthData.ok));
           if (allItems) setAdminItems(allItems);
         }
-        setTasks(role === "loser" ? readTasks("lost") : role === "finder" ? readTasks("found") : []);
+        setTasks(role === "admin" ? [] : readAgentWatchTasks());
         setError("");
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -555,24 +543,31 @@ function MyCampusView({ role }: { role: DemoRole }) {
             </section>
 
             {/* Watch Tasks */}
-            {(role === "loser" || role === "finder") && tasks.length > 0 && (
-              <section className="inset-group" aria-labelledby="me-tasks-heading">
-                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                  <h2 id="me-tasks-heading" className="text-xs font-semibold text-campus-muted">
-                    {role === "finder" ? "寻主留意任务" : "寻物留意任务"}
-                  </h2>
-                  <Link href="/agent" className="text-xs font-semibold text-campus-brand hover:underline">打开小智 ›</Link>
-                </div>
-                <ul className="divide-y divide-slate-100">
-                  {tasks.map(task => (
-                    <li key={task.id} className="inset-row text-sm">
-                      <span className="font-medium text-campus-ink">{task.title}</span>
-                      <span className="text-xs text-campus-muted">留意中</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
+            {role !== "admin" && (["lost", "found"] as const).map(intent => {
+              const entries = tasks.filter(task => task.intent === intent);
+              return (
+                <section key={intent} className="inset-group" aria-labelledby={`me-tasks-${intent}`}>
+                  <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                    <h2 id={`me-tasks-${intent}`} className="text-xs font-semibold text-campus-muted">
+                      {intent === "found" ? "招领任务" : "寻物任务"}（{entries.length}）
+                    </h2>
+                    <Link href={{ pathname: "/agent", query: { intent } }} className="text-xs font-semibold text-campus-brand hover:underline">打开小智 ›</Link>
+                  </div>
+                  {entries.length ? (
+                    <ul className="divide-y divide-slate-100">
+                      {entries.map(task => (
+                        <li key={task.id}>
+                          <Link href={{ pathname: "/agent", query: { task: task.id } }} className="inset-row text-sm">
+                            <span className="font-medium text-campus-ink">{task.title}</span>
+                            <span className="text-xs text-campus-muted">留意中 ›</span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="px-4 py-3 text-sm text-campus-muted">暂无任务</p>}
+                </section>
+              );
+            })}
 
             {/* Notifications */}
             <section className="inset-group" aria-labelledby="me-notices-heading">

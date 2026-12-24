@@ -5,8 +5,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { campusApi, getErrorMessage, itemsQueryString } from "@/lib/api-client";
 import { preparePhoto, supportedPhotos } from "@/lib/item-photo";
 import {
-  CAMPUS_LOCATIONS, CAMPUS_PLACES, ITEM_CATEGORIES, ITEM_STATUSES, campusPlace,
-  type CampusPlaceId, type DiscoveryMatch, type ItemListResponse, type ItemsQuery, type PostType,
+  CAMPUS_LOCATIONS, CAMPUS_PLACES, CAMPUS_ZONES, ITEM_CATEGORIES, ITEM_STATUSES, campusPlace,
+  type CampusZone, type CampusPlaceId, type DiscoveryMatch, type ItemListResponse, type ItemsQuery, type PostType,
 } from "@/types/api";
 import { ItemRow, itemStatusLabels, itemTypeLabels } from "./item-card";
 import { MatchCards, MatchScan, scanDuration } from "./match-results";
@@ -29,6 +29,7 @@ export function CampusBoard({
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [draft, setDraft] = useState(initialQuery);
+  const [zone, setZone] = useState<CampusZone | "">(campusPlace(initialQuery.campusPlaceId)?.zone ?? "");
   const [result, setResult] = useState<BoardResult | undefined>(
     initialData ? { query: initialQuery, data: initialData } : undefined,
   );
@@ -49,7 +50,9 @@ export function CampusBoard({
 
   const filterCount = [query.location, query.category, query.status && query.status !== "open" ? query.status : undefined].filter(Boolean).length;
   const current = result?.query === query ? result : undefined;
-  const data = current && "data" in current ? current.data : undefined;
+  const rawData = current && "data" in current ? current.data : undefined;
+  const zoneItems = zone ? rawData?.items.filter(item => campusPlace(item.campusPlaceId)?.zone === zone) : undefined;
+  const data = zoneItems ? { items: zoneItems, total: zoneItems.length } : rawData;
   const error = current && "error" in current ? current.error : undefined;
 
   useEffect(() => {
@@ -92,6 +95,7 @@ export function CampusBoard({
   }
 
   function clearAll() {
+    setZone("");
     setDraft({});
     setSearchText("");
     setAiFile(undefined);
@@ -229,13 +233,24 @@ export function CampusBoard({
             </span>
           </div>
 
-          <div className="flex min-w-0 items-center gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
+            <label className="sr-only" htmlFor="quick-zone-select">选择校区</label>
+            <select id="quick-zone-select" className="h-9 rounded-md bg-white px-1 text-xs font-medium text-slate-600"
+              value={zone} onChange={event => {
+                setZone(CAMPUS_ZONES.find(value => value === event.target.value) ?? "");
+                const next = { ...query, campusPlaceId: undefined, location: undefined };
+                setDraft(next);
+                runSearch(next);
+              }}>
+              <option value="">全部校区</option>
+              {CAMPUS_ZONES.map(value => <option key={value}>{value}</option>)}
+            </select>
             <label className="sr-only" htmlFor="quick-place-select">选择地点</label>
             <select
               id="quick-place-select"
               aria-label="按校园地标筛选"
 className="h-9 min-w-0 max-w-[5.25rem] truncate rounded-md bg-white px-1 text-xs font-medium text-slate-600 focus:border-campus-brand sm:max-w-[8.5rem]"
-              value={query.campusPlaceId ?? ""}
+              value={query.campusPlaceId ?? ""} disabled={!zone}
               onChange={(event) => {
                 const placeId = (event.target.value || undefined) as CampusPlaceId | undefined;
                 const next: ItemsQuery = { ...query, campusPlaceId: placeId, location: undefined };
@@ -244,7 +259,7 @@ className="h-9 min-w-0 max-w-[5.25rem] truncate rounded-md bg-white px-1 text-xs
               }}
             >
               <option value="">全部地点</option>
-              {CAMPUS_PLACES.map((place) => (
+              {CAMPUS_PLACES.filter(place => place.zone === zone).map((place) => (
                 <option key={place.id} value={place.id}>{place.label}</option>
               ))}
             </select>
@@ -334,12 +349,12 @@ className="h-9 min-w-0 max-w-[5.25rem] truncate rounded-md bg-white px-1 text-xs
               />
             </div>
             <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor="board-location" className="text-xs font-medium text-campus-muted">区域</label>
+              <label htmlFor="board-location" className="text-xs font-medium text-campus-muted">地点类型</label>
               <select id="board-location" className="campus-control w-full" value={draft.location ?? ""}
                 onChange={(event) => setDraft({
                   ...draft, campusPlaceId: undefined, location: CAMPUS_LOCATIONS.find((location) => location === event.target.value),
                 })}>
-                <option value="">全部区域</option>
+                <option value="">全部地点类型</option>
                 {CAMPUS_LOCATIONS.map((location) => <option key={location}>{location}</option>)}
               </select>
             </div>
@@ -372,7 +387,7 @@ className="h-9 min-w-0 max-w-[5.25rem] truncate rounded-md bg-white px-1 text-xs
           </div>
         </div>
 
-        {(query.q || query.location || query.category || query.campusPlaceId || query.status) && (
+        {(zone || query.q || query.location || query.category || query.campusPlaceId || query.status) && (
           <div className="flex flex-wrap items-center gap-1.5" aria-label="已启用筛选">
             {query.status === "open" && (
               <button type="button" className="active-filter-pill" onClick={() => {
@@ -385,6 +400,13 @@ className="h-9 min-w-0 max-w-[5.25rem] truncate rounded-md bg-white px-1 text-xs
                 setDraft({ ...draft, q: undefined });
                 runSearch({ ...query, q: undefined });
               }}>{query.q} ×</button>
+            )}
+            {zone && (
+              <button type="button" className="active-filter-pill" onClick={() => {
+                setZone("");
+                setDraft({ ...draft, campusPlaceId: undefined });
+                runSearch({ ...query, campusPlaceId: undefined });
+              }}>{zone} ×</button>
             )}
             {query.campusPlaceId && (
               <button type="button" className="active-filter-pill" onClick={() => {

@@ -36,8 +36,8 @@ export function CampusLocationFields({
   onLocation,
 }: CampusLocationFieldsProps) {
   const [zone, setZone] = useState<CampusZone | "">(campusPlace(placeId)?.zone ?? "");
-  const [occurredAt, setOccurredAt] = useState(initialOccurredAt);
-  const [preset, setPreset] = useState<TimePreset>();
+  const [occurredAt, setOccurredAt] = useState(() => initialOccurredAt || presetDateTime("now"));
+  const [preset, setPreset] = useState<TimePreset | undefined>(initialOccurredAt ? undefined : "now");
   const [showCustomTime, setShowCustomTime] = useState(Boolean(initialOccurredAt));
   const isFound = type === "found";
 

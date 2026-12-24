@@ -93,7 +93,7 @@ export function POST(request: Request) {
       : (task.initial.length
         ? "帮你建好寻物任务了。先看看这几件可能匹配的物品。已帮你持续盯着，有新招领会自动比对。"
         : "帮你建好寻物任务了。暂时没有合适的结果。已帮你持续盯着，有新招领会自动比对。");
-    const reply = updatedNotice ?? defaultReply;
+    const reply = task.id !== id ? "已有相同物品和地点的寻物任务，已为你打开原任务。" : updatedNotice ?? defaultReply;
     return json<AgentTurnResult>({ draft: { intent, details: task.details, asked: turn.draft.asked }, reply, task });
   });
 }

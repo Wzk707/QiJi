@@ -312,6 +312,32 @@ try {
   assert.match(started.task.details.features, /黑色.*小鸭/u);
   assert.match(started.reply, /有新招领会自动比对/u);
   assert.ok(started.task.initial.length > 0);
+  // Duplicate lost task with another conversation and landmark alias must reuse the original.
+  const duplicateId = "11112222333344445555666677778888";
+  const duplicateTask = await post("/api/agent", { id: duplicateId, message: "开始找", draft: {
+    intent: "lost", details: { item: "伞", place: "图书馆", category: "生活用品" }, asked: [],
+  } });
+  assert.equal(duplicateTask.task.id, taskId);
+  assert.match(duplicateTask.reply, /已有.*任务/u);
+  await api("/api/agent?task=" + duplicateId, { status: 404 });
+  const { advanceDialogue: checkDialogue } = loadTs("../src/lib/ai/agent-dialogue.ts", import.meta.url);
+  const cardTurn = await checkDialogue({ details: {}, asked: [] }, "我在弘文楼丢了校园卡");
+  assert.equal(cardTurn.draft.details.item, "校园卡");
+  const cardCase = await checkDialogue({ details: {}, asked: [] }, "我在弘文楼丢了校园卡套");
+  assert.equal(cardCase.draft.details.item, "校园卡套");
+  const { matchFoundRecords } = loadTs("../src/lib/ai/discovery.ts", import.meta.url);
+  const demoRecords = JSON.parse(await readFile(dataFile, "utf8")).items;
+  const baseCard = demoRecords.find(record => record.item.id === "demo-found-card");
+  const sameZoneCard = { ...baseCard, item: { ...baseCard.item, id: "same-zone-card", campusPlaceId: "central-5" } };
+  const crossZoneCard = { ...baseCard, item: { ...baseCard.item, id: "cross-zone-card", campusPlaceId: "engineering" } };
+  const clues = { text: "校园卡", category: "证件卡包", location: "教学楼", place: "hongwen" };
+  const { matches: zoneMatches } = matchFoundRecords(clues, [sameZoneCard, crossZoneCard]);
+  const sameZone = zoneMatches.find(match => match.item.id === "same-zone-card");
+  const crossZone = zoneMatches.find(match => match.item.id === "cross-zone-card");
+  assert.equal(sameZone.location, 60);
+  assert.equal(crossZone.location, 0);
+  assert.ok(sameZone.score - crossZone.score >= 9);
+
   const { item: newFound } = await api("/api/items", { method: "POST", status: 201, body: {
     type: "found", title: "黑色雨伞", description: "图书馆捡到，伞柄有黄色小鸭挂件。",
     color: "黑色", tags: ["小鸭挂件"], location: "图书馆", category: "生活用品", contactInfo: "secret_finder_01",
@@ -361,6 +387,19 @@ try {
     id: fastId, message: "就这些，开始找", draft: partial.draft,
   })).task.id, fastId);
   assert.equal(JSON.parse(await readFile(dataFile, "utf8")).agentTasks.length, 2);
+  // A different place or another session must create its own task.
+  const distinctId = "11112222333344445555666677779999";
+  const distinct = await post("/api/agent", { id: distinctId, message: "开始找", draft: {
+    intent: "lost", details: { item: "伞", place: "东区食堂", category: "生活用品" }, asked: [],
+  } });
+  assert.equal(distinct.task.id, distinctId);
+  const otherId = "11112222333344445555666677770000";
+  const otherTask = await api("/api/agent", { method: "POST", headers: { Cookie: otherCookie }, body: {
+    id: otherId, message: "开始找", draft: { intent: "lost", details: { item: "伞", place: "图书馆", category: "生活用品" }, asked: [] },
+  } });
+  assert.equal(otherTask.task.id, otherId);
+  assert.equal(JSON.parse(await readFile(dataFile, "utf8")).agentTasks.length, 4);
+
 
   // Bidirectional XiaoZhi ("found" intent) + cross-post notification + lost post resolution loop.
   const { item: lostBottle } = await api("/api/items", {

@@ -3,7 +3,8 @@ import { embed, hasEmbedding } from "./embedding";
 import { matchRecords, type Clues } from "./discovery";
 import { agentClues } from "./agent-dialogue";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
-import type { DiscoveryMatch, PostType, StoredItem } from "@/types/api";
+import { findCampusLandmark, type DiscoveryMatch, type PostType, type StoredItem } from "@/types/api";
+import { normalizeText } from "@/lib/db/item-text";
 import type { AgentDetails, AgentTask } from "@/types/agent";
 
 type StoredMatch = Omit<DiscoveryMatch, "item"> & { itemId: string };
@@ -75,16 +76,28 @@ export function getAgentTask(database: Awaited<ReturnType<typeof readDatabase>>,
   return task && taskView(task, database.items);
 }
 
+function sameLostTask(task: StoredAgentTask, session: string, details: AgentDetails, intent: PostType) {
+  if (intent !== "lost" || (task.intent ?? "lost") !== "lost" || task.session !== session) return false;
+  const item = normalizeText(details.item ?? "");
+  const place = normalizeText(details.place ?? "");
+  if (!item || !place) return false;
+  const placeKey = (value: string) => findCampusLandmark(value)?.place.id ?? normalizeText(value);
+  return item === normalizeText(task.details.item ?? "") &&
+    placeKey(details.place ?? "") === placeKey(task.details.place ?? "");
+}
+
 export async function createAgentTask(id: string, session: string, details: AgentDetails, intent: PostType = "lost") {
   const snapshot = await readDatabase();
-  const existing = snapshot.agentTasks?.find(task => task.id === id && task.session === session);
+  const existing = snapshot.agentTasks?.find(task => task.id === id && task.session === session)
+    ?? snapshot.agentTasks?.find(task => sameLostTask(task, session, details, intent));
   if (existing) return taskView(existing, snapshot.items);
   const clues = agentClues(details);
   const photo = recentPhotoDrafts(snapshot.agentPhotoDrafts, session).find(draft => draft.id === id && draft.session === session);
   const textEmbedding = photo ? undefined : await embed({ description: clues.text });
   return updateDatabase(database => {
     const tasks = (database.agentTasks ??= []);
-    const previous = tasks.find(task => task.id === id && task.session === session);
+    const previous = tasks.find(task => task.id === id && task.session === session)
+      ?? tasks.find(task => sameLostTask(task, session, details, intent));
     if (previous) return taskView(previous, database.items);
     const savedPhoto = recentPhotoDrafts(database.agentPhotoDrafts, session).find(draft => draft.id === id && draft.session === session);
     const embedding = savedPhoto?.embedding ?? textEmbedding;
