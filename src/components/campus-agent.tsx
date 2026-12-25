@@ -204,7 +204,7 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
   const [photo, setPhoto] = useState<{ dataUrl: string; name: string }>();
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoPreviews, setPhotoPreviews] = useState<Record<string, string>>({});
-  const [waiting, setWaiting] = useState<{ text: string; photoUrl?: string }>();
+  const [waiting, setWaiting] = useState<{ text: string; photoUrl?: string; label: string }>();
   const [error, setError] = useState("");
   const [monitorStatus, setMonitorStatus] = useState<MonitorStatus>();
   const [monitorRevision, setMonitorRevision] = useState(0);
@@ -427,7 +427,9 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
     setPhoto(undefined);
     if (fileInput.current) fileInput.current.value = "";
     const displayQuestion = message || "已上传物品照片";
-    setWaiting({ text: displayQuestion, photoUrl: image?.dataUrl });
+    const isDirectSearch = /就这些|只有这些|开始找|先帮我找|直接找|开始匹配|立即查/u.test(message);
+    const waitingLabel = image ? "正在识别照片" : isDirectSearch ? "正在检索匹配" : "正在思考中";
+    setWaiting({ text: displayQuestion, photoUrl: image?.dataUrl, label: waitingLabel });
     const recentHistory: AgentHistoryEntry[] = current.turns.slice(-5).flatMap(turn => [
       { role: "user", text: turn.question },
       { role: "assistant", text: turn.answer },
@@ -764,7 +766,7 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
                 </div>
                 <div className="agent-row">
                   <p className="agent-bubble text-campus-muted inline-flex items-center gap-2">
-                    正在检索记录
+                    {waiting.label}
                     <span className="agent-typing" aria-hidden="true"><i /><i /><i /></span>
                   </p>
                 </div>
