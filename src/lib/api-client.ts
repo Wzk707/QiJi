@@ -97,6 +97,9 @@ export const campusApi = {
   publish(input: CreateItemInput, role: DemoRole) {
     return personal<ItemResponse>("/items", role, { method: "POST", body: JSON.stringify(input) });
   },
+  updateFinderContact(id: string, contactInfo: string) {
+    return personal<ItemResponse>(itemHref(id), "finder", { method: "PATCH", body: JSON.stringify({ contactInfo }) });
+  },
   resolveLostItem(id: string, role: DemoRole) {
     return personal<ItemResponse>(itemHref(id), role, { method: "PATCH", body: JSON.stringify({ status: "resolved" }) });
   },

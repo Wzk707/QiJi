@@ -19,6 +19,7 @@ const roleTitles: Record<DemoRole, string> = {
 };
 
 const reviewPhaseLabel: Record<ClaimReviewEntry["phase"], string> = {
+  follow_up: "待回复",
   pending: "待复核",
   approved: "待交接",
   rejected: "未通过",
@@ -41,13 +42,20 @@ function MyCampusView({ role }: { role: DemoRole }) {
   const [tasks, setTasks] = useState<Array<{ id: string; title: string; intent: PostType }>>([]);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
+  const [postError, setPostError] = useState("");
+  const [postNotice, setPostNotice] = useState("");
   const [reviewDraft, setReviewDraft] = useState<{ id: string; question: string }>();
+  const [rejectDraft, setRejectDraft] = useState<{ id: string; reason: string }>();
+  const [confirmApproveId, setConfirmApproveId] = useState<string>();
+  const [contactDraft, setContactDraft] = useState<{ id: string; value: string }>();
   const [handoffDraft, setHandoffDraft] = useState<{ id: string; code: string }>();
   const [busyId, setBusyId] = useState<string>();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string>();
   const [refresh, setRefresh] = useState(0);
   const pausingPoll = useRef(false);
-  useEffect(() => { pausingPoll.current = Boolean(confirmDeleteId); }, [confirmDeleteId]);
+  useEffect(() => {
+    pausingPoll.current = Boolean(confirmDeleteId || confirmApproveId || rejectDraft || reviewDraft || contactDraft || handoffDraft);
+  }, [confirmDeleteId, confirmApproveId, rejectDraft, reviewDraft, contactDraft, handoffDraft]);
 
   const load = useCallback(() => {
     setError("");
@@ -76,6 +84,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
         ]);
         if (controller.signal.aborted) return;
         setData(value);
+        window.dispatchEvent(new CustomEvent("campus:me-data", { detail: { role, data: value } }));
         if (role === "admin") {
           setHealth(healthData?.ok ? healthData.data : undefined);
           setDiagnostics(diagData);
@@ -104,6 +113,8 @@ function MyCampusView({ role }: { role: DemoRole }) {
     try {
       await campusApi.reviewClaim(claimId, action);
       setReviewDraft(undefined);
+      setRejectDraft(undefined);
+      setConfirmApproveId(undefined);
       setHandoffDraft(undefined);
       window.dispatchEvent(new Event("campus:me-updated"));
       setRefresh((value) => value + 1);
@@ -114,17 +125,36 @@ function MyCampusView({ role }: { role: DemoRole }) {
     }
   }
 
+  async function handleUpdateContact(itemId: string, contact: string) {
+    if (busyId) return;
+    setBusyId(itemId);
+    setPostError("");
+    setPostNotice("");
+    try {
+      await campusApi.updateFinderContact(itemId, contact);
+      setContactDraft(undefined);
+      setPostNotice("私密联系方式已更新。");
+      window.dispatchEvent(new Event("campus:me-updated"));
+      setRefresh((value) => value + 1);
+    } catch (err) {
+      setPostError(getErrorMessage(err));
+    } finally {
+      setBusyId(undefined);
+    }
+  }
+
   async function handleResolveLost(itemId: string) {
     if (busyId) return;
     setBusyId(itemId);
-    setActionError("");
+    setPostError("");
+    setPostNotice("");
     try {
       await campusApi.resolveLostItem(itemId, role);
       setConfirmDeleteId(undefined);
       window.dispatchEvent(new Event("campus:me-updated"));
       setRefresh((value) => value + 1);
     } catch (err) {
-      setActionError(getErrorMessage(err));
+      setPostError(getErrorMessage(err));
     } finally {
       setBusyId(undefined);
     }
@@ -133,14 +163,15 @@ function MyCampusView({ role }: { role: DemoRole }) {
   async function handleDelete(itemId: string) {
     if (busyId) return;
     setBusyId(itemId);
-    setActionError("");
+    setPostError("");
+    setPostNotice("");
     try {
       await campusApi.deleteItem(itemId, role);
       setConfirmDeleteId(undefined);
       window.dispatchEvent(new Event("campus:me-updated"));
       setRefresh((value) => value + 1);
     } catch (err) {
-      setActionError(getErrorMessage(err));
+      setPostError(getErrorMessage(err));
     } finally {
       setBusyId(undefined);
     }
@@ -303,7 +334,10 @@ function MyCampusView({ role }: { role: DemoRole }) {
                                 <Link href={itemHref(entry.item.id)} className="block truncate text-sm font-semibold text-campus-ink hover:text-campus-brand">
                                   {entry.item.title}
                                 </Link>
-                                <span className="text-xs text-campus-muted">{reviewPhaseLabel[entry.phase]}</span>
+                                <span className="text-xs text-campus-muted">
+                                  {reviewPhaseLabel[entry.phase]}
+                                  {entry.rejectionReason ? ` · ${entry.rejectionReason}` : ""}
+                                </span>
                               </div>
                             </div>
                             <ItemStatusBadge status={entry.item.status} type={entry.item.type} />
@@ -318,7 +352,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                               <span className="font-semibold">交接留言：</span>{entry.note}
                             </p>
                           )}
-                          {entry.phase === "pending" && (
+                          {(entry.phase === "pending" || entry.phase === "follow_up") && (
                             <div className="space-y-2 border-y border-campus-line py-2 text-xs wrap-break-word">
                               {entry.verificationDetails?.length ? <p><strong>我的验证细节：</strong>{entry.verificationDetails.join("；")}</p> : null}
                               {entry.brief && (
@@ -355,18 +389,58 @@ function MyCampusView({ role }: { role: DemoRole }) {
                               )}
                             </div>
                           )}
-                          {entry.phase === "pending" && (
-                            <div className="flex flex-wrap gap-2">
-                              <button type="button" className="campus-button campus-button--primary-blue min-h-9 px-3.5 text-xs" disabled={working || entry.needsContact || Boolean(entry.rounds?.at(-1) && !entry.rounds.at(-1)?.reply)}
-                                onClick={() => void handleReview(entry.id, { action: "approve" })}>
-                                {working ? "处理中…" : "通过并解锁联系方式"}
-                              </button>
-                              <button type="button" className="campus-button campus-button--secondary min-h-9 px-3.5 text-xs" disabled={working}
-                                onClick={() => void handleReview(entry.id, { action: "reject" })}>
-                                拒绝
-                              </button>
-                              <button type="button" className="campus-button campus-button--secondary" disabled={working || Boolean(entry.rounds?.at(-1) && !entry.rounds.at(-1)?.reply)}
-                                onClick={() => setReviewDraft({ id: entry.id, question: "" })}>追问</button>
+                          {(entry.phase === "pending" || entry.phase === "follow_up") && (
+                            <div className="space-y-2">
+                              {confirmApproveId === entry.id ? (
+                                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sky-200 bg-sky-50/70 px-3 py-2 text-xs">
+                                  <span className="font-medium text-campus-navy">确认通过并交换双方联系方式？</span>
+                                  <button type="button" className="campus-button campus-button--primary-blue min-h-8 px-3 text-xs" disabled={working}
+                                    onClick={() => void handleReview(entry.id, { action: "approve" })}>
+                                    {working ? "处理中…" : "确认通过"}
+                                  </button>
+                                  <button type="button" className="campus-button campus-button--secondary min-h-8 px-3 text-xs" disabled={working}
+                                    onClick={() => setConfirmApproveId(undefined)}>
+                                    取消
+                                  </button>
+                                </div>
+                              ) : rejectDraft?.id === entry.id ? (
+                                <form className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs" onSubmit={event => {
+                                  event.preventDefault();
+                                  void handleReview(entry.id, { action: "reject", reason: rejectDraft.reason.trim() || undefined });
+                                }}>
+                                  <label className="grid gap-1 font-medium text-amber-950">
+                                    拒绝理由（选填，请勿包含验证答案或联系方式）
+                                    <input className="campus-control bg-white text-xs" maxLength={120} placeholder="如：特征描述不符，可补充细节后重提"
+                                      value={rejectDraft.reason}
+                                      onChange={event => setRejectDraft({ id: entry.id, reason: event.target.value })}
+                                      disabled={working} />
+                                  </label>
+                                  <div className="flex flex-wrap gap-2">
+                                    <button type="submit" className="campus-button min-h-8 bg-red-700 px-3 text-xs text-white hover:bg-red-800" disabled={working}>
+                                      {working ? "处理中…" : "确认拒绝"}
+                                    </button>
+                                    <button type="button" className="campus-button campus-button--secondary min-h-8 px-3 text-xs" disabled={working}
+                                      onClick={() => setRejectDraft(undefined)}>
+                                      取消
+                                    </button>
+                                  </div>
+                                </form>
+                              ) : (
+                                <div className="flex flex-wrap gap-2">
+                                  <button type="button" className="campus-button campus-button--primary-blue min-h-9 px-3.5 text-xs" disabled={working || entry.needsContact || Boolean(entry.rounds?.at(-1) && !entry.rounds.at(-1)?.reply)}
+                                    onClick={() => { setReviewDraft(undefined); setRejectDraft(undefined); setConfirmApproveId(entry.id); }}>
+                                    {working ? "处理中…" : "通过并解锁联系方式"}
+                                  </button>
+                                  <button type="button" className="campus-button campus-button--secondary min-h-9 px-3.5 text-xs" disabled={working}
+                                    onClick={() => { setReviewDraft(undefined); setConfirmApproveId(undefined); setRejectDraft({ id: entry.id, reason: "" }); }}>
+                                    拒绝
+                                  </button>
+                                  <button type="button" className="campus-button campus-button--secondary min-h-9 px-3.5 text-xs" disabled={working || Boolean(entry.rounds?.at(-1) && !entry.rounds.at(-1)?.reply)}
+                                    onClick={() => { setConfirmApproveId(undefined); setRejectDraft(undefined); setReviewDraft({ id: entry.id, question: "" }); }}>
+                                    追问
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           )}
                           {entry.contactInfo && <p className="text-sm wrap-break-word">失主联系方式：{entry.contactInfo}</p>}
@@ -415,10 +489,11 @@ function MyCampusView({ role }: { role: DemoRole }) {
                 <h2 id="me-claims-heading" className="text-xs font-semibold text-campus-brand">
                   {data.myClaims.some((entry) => entry.phase === "approved" && !entry.claimantConfirmed) ? "待确认交接" : "认领与交接"}
                 </h2>
+                {actionError && <p role="alert" className="mt-2 text-xs text-red-800">{actionError}</p>}
                 {data.myClaims.length > 0 ? (
                   <ul className="mt-3 divide-y divide-slate-100">
                     {data.myClaims.map((entry) => (
-                      <li key={entry.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                      <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                         <div className="flex min-w-0 items-center gap-3">
                           <ItemThumb src={entry.item.imageUrl} alt={entry.item.title} category={entry.item.category} size="card" />
                           <div className="min-w-0">
@@ -427,6 +502,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                             </Link>
                             <p className="text-xs text-campus-muted">
                               {reviewPhaseLabel[entry.phase]}
+                              {entry.rejectionReason ? ` · ${entry.rejectionReason}` : ""}
                               {entry.phase === "approved" && entry.claimantConfirmed && " · 待拾主确认"}
                             </p>
                           </div>
@@ -439,6 +515,25 @@ function MyCampusView({ role }: { role: DemoRole }) {
                         >
                           {entry.phase === "approved" && !entry.claimantConfirmed ? "查看交接" : "详情 ›"}
                         </Link>
+                        {entry.phase === "follow_up" && <form key={entry.rounds?.at(-1)?.id} className="grid w-full basis-full gap-2 rounded-lg bg-slate-50/80 p-3" onSubmit={async event => {
+                          event.preventDefault();
+                          const form = event.currentTarget;
+                          const round = entry.rounds?.at(-1);
+                          if (!round || busyId) return;
+                          setBusyId(entry.id); setActionError("");
+                          try {
+                            await campusApi.claim({ action: "reply", itemId: entry.item.id, roundId: round.id, reply: String(new FormData(form).get("reply") ?? "").trim() });
+                            load(); window.dispatchEvent(new Event("campus:me-updated"));
+                          } catch (error) { setActionError(getErrorMessage(error)); } finally { setBusyId(undefined); }
+                        }}>
+                          <label className="grid gap-1.5 text-xs font-medium text-campus-ink">
+                            <span>拾主追问：{entry.rounds?.at(-1)?.question}</span>
+                            <textarea className="campus-control w-full bg-white text-sm font-normal" rows={2} required maxLength={600} name="reply" placeholder="请补充说明细节…" />
+                          </label>
+                          <button disabled={Boolean(busyId)} className="campus-button min-h-9 w-full text-xs sm:w-auto">
+                            {busyId === entry.id ? "提交中…" : "提交回复"}
+                          </button>
+                        </form>}
                       </li>
                     ))}
                   </ul>
@@ -490,19 +585,22 @@ function MyCampusView({ role }: { role: DemoRole }) {
                 </h2>
                 <Link href="/publish" className="text-xs font-semibold text-campus-brand hover:underline">+ 发布</Link>
               </div>
-              {actionError && role !== "finder" && <p role="alert" className="px-4 pt-2 text-xs text-red-800">{actionError}</p>}
+              {postError && <p role="alert" className="px-4 pt-2 text-xs text-red-800">{postError}</p>}
+              {postNotice && <p role="status" className="px-4 pt-2 text-xs font-medium text-campus-brand">{postNotice}</p>}
               {data.posts.length > 0 ? (
                 <ul className="divide-y divide-slate-100">
                   {data.posts.map((item) => {
                     const canDelete = !item.isDemo && item.status !== "resolved";
                     const canResolveLost = !item.isDemo && item.type === "lost" && item.status !== "resolved";
+                    const canEditContact = role === "finder" && !item.isDemo && item.type === "found" && ["open", "verifying"].includes(item.status);
                     const working = busyId === item.id;
                     const confirming = confirmDeleteId === item.id;
+                    const editingContact = contactDraft?.id === item.id;
                     return (
                       <li key={item.id}>
                         <ItemRow item={item} />
-                        {(canDelete || canResolveLost) && (
-                          <div className="flex items-center justify-end gap-3 bg-slate-50/70 px-4 py-2 text-xs">
+                        {(canDelete || canResolveLost || canEditContact) && (
+                          <div className="flex flex-wrap items-center justify-end gap-3 bg-slate-50/70 px-4 py-2 text-xs">
                             {confirming ? (
                               <>
                                 <span className="font-medium text-red-700">确认下架？</span>
@@ -515,8 +613,41 @@ function MyCampusView({ role }: { role: DemoRole }) {
                                   取消
                                 </button>
                               </>
+                            ) : editingContact ? (
+                              <form className="flex w-full flex-wrap items-center gap-2" onSubmit={event => {
+                                event.preventDefault();
+                                const next = contactDraft.value.trim();
+                                if (!next) return;
+                                void handleUpdateContact(item.id, next);
+                              }}>
+                                <input
+                                  aria-label="新的私密联系方式"
+                                  className="campus-control min-w-0 flex-1 bg-white py-1.5 text-xs"
+                                  type="text"
+                                  autoComplete="off"
+                                  maxLength={25}
+                                  required
+                                  placeholder="新的手机号或微信号"
+                                  value={contactDraft.value}
+                                  onChange={event => setContactDraft({ id: item.id, value: event.target.value })}
+                                  disabled={working}
+                                />
+                                <button type="submit" className="font-semibold text-campus-brand hover:underline" disabled={working}>
+                                  {working ? "保存中…" : "保存"}
+                                </button>
+                                <button type="button" className="text-campus-muted hover:underline" disabled={working}
+                                  onClick={() => { setContactDraft(undefined); setPostError(""); }}>
+                                  取消
+                                </button>
+                              </form>
                             ) : (
                               <>
+                                {canEditContact && (
+                                  <button type="button" className="font-semibold text-campus-brand hover:underline" disabled={working}
+                                    onClick={() => { setConfirmDeleteId(undefined); setPostError(""); setPostNotice(""); setContactDraft({ id: item.id, value: "" }); }}>
+                                    修改联系方式
+                                  </button>
+                                )}
                                 {canResolveLost && (
                                   <button type="button" className="font-semibold text-campus-brand hover:underline" disabled={working}
                                     onClick={() => void handleResolveLost(item.id)}>
@@ -525,7 +656,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                                 )}
                                 {canDelete && (
                                   <button type="button" className="text-campus-muted hover:text-red-700" disabled={working}
-                                    onClick={() => setConfirmDeleteId(item.id)}>
+                                    onClick={() => { setContactDraft(undefined); setConfirmDeleteId(item.id); }}>
                                     下架删除
                                   </button>
                                 )}

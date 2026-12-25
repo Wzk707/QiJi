@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { itemHref } from "@/lib/api-client";
 import { formatItemLocation, type DiscoveryMatch } from "@/types/api";
-import { formatCampusDate } from "./item-card";
+import { formatCampusDate, ItemStatusBadge } from "./item-card";
 import { ItemThumb } from "./item-thumb";
 
 const phases = ["正在查找相关记录…", "正在比对地点与特征…", "即将呈现结果…"];
@@ -43,8 +43,9 @@ export function MatchCards({ matches }: { matches: DiscoveryMatch[] }) {
                     {item.title}
                   </Link>
                 </h3>
-                <span className="shrink-0 text-xs font-semibold text-campus-brand">
-                  {item.type === "found" ? "进入核验认领 ›" : "查看详情 ›"}
+                <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-campus-brand">
+                  <ItemStatusBadge status={item.status} type={item.type} />
+                  <span aria-hidden="true" className="text-slate-400">›</span>
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2 text-xs text-campus-muted">

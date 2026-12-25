@@ -150,6 +150,7 @@ try {
   await api("/api/items/missing", { status: 404 });
   await api(itemPath, { method: "PATCH", body: { status: "resolved" }, status: 409 });
 
+  await api(claimsPath, { headers: { Cookie: "" }, status: 401 });
   const finder = { "x-demo-role": "finder" };
   const step = (itemId, action, fields = {}, headers, status = 200) => api("/api/claims", {
     method: "POST", body: { itemId, action, ...fields }, headers, status,
@@ -163,6 +164,13 @@ try {
   await step(item.id, "start", {}, {}, 400);
   await step(item.id, "answer", { answer: "鹅黄色划痕" }, {}, 400);
   await step(item.id, "received", {}, {}, 403);
+  await step(item.id, "submit", { evidence: "测".repeat(601), contactInfo: sampleContact }, {}, 400);
+  await api(itemPath, { method: "PATCH", body: { contactInfo: "bad!" }, headers: finder, status: 400 });
+  await api(itemPath, { method: "PATCH", body: { contactInfo: "demo_finder_02" }, headers: { ...finder, Cookie: otherCookie }, status: 403 });
+  const beforeContactPatch = (await api(itemPath)).item.updatedAt;
+  await new Promise(resolve => setTimeout(resolve, 15));
+  const afterContactPatch = (await api(itemPath, { method: "PATCH", body: { contactInfo: fixture.contactInfo }, headers: finder })).item;
+  assert.notEqual(afterContactPatch.updatedAt, beforeContactPatch);
   const evidence = "自测方格笔袋，里面有鹅黄色划痕和紫色恐龙挂件";
   const pending = await submitClaim(item.id, evidence);
   assert.equal(pending.phase, "pending");
@@ -181,6 +189,9 @@ try {
     await review(approval.id, "ask", 200, finder, { question });
     const followUp = await api(claimsPath);
     assert.equal(followUp.phase, "follow_up");
+    const mine = (await api("/api/me")).myClaims.find(entry => entry.item.id === item.id);
+    assert.equal(mine.phase, "follow_up");
+    assert.equal(mine.rounds.at(-1).id, followUp.rounds.at(-1).id);
     assert.equal(followUp.contactInfo, undefined);
     await review(approval.id, "approve", 409);
     const round = followUp.rounds.at(-1);
@@ -189,13 +200,20 @@ try {
     assert.equal((await step(item.id, "reply", { roundId: round.id, reply })).phase, "pending");
     await step(item.id, "reply", { roundId: round.id, reply }, {}, 409);
   }
+  const changedContact = "changed_loser_01";
+  assert.equal((await step(item.id, "contact", { contactInfo: changedContact })).contactInfo, undefined);
   await review(approval.id, "approve");
   const passed = await api(claimsPath);
   assert.equal(passed.phase, "approved");
+  await api(claimsPath, { headers: { Cookie: "" }, status: 401 });
+  await api(claimsPath, { headers: finder, status: 403 });
+  const outsider = await api(claimsPath, { headers: { Cookie: otherCookie } });
+  assert.equal(outsider.handoffCode, undefined);
+  assert.equal(outsider.contactInfo, undefined);
   assert.equal(passed.contactInfo, fixture.contactInfo);
   assert.match(passed.handoffCode, /^\d{8}$/u);
   const approvedReview = (await api("/api/me", { headers: finder })).reviews.find(entry => entry.id === approval.id);
-  assert.equal(approvedReview.contactInfo, sampleContact);
+  assert.equal(approvedReview.contactInfo, changedContact);
   assert.equal(approvedReview.handoffCode, undefined);
   assert.equal(approvedReview.rounds.length, 2);
   assert.equal((await api(claimsPath, { headers: { Cookie: otherCookie } })).contactInfo, undefined);
@@ -270,10 +288,12 @@ try {
   } });
   await submitClaim(recheck.id, "里面有一个物品记号");
   const pendingReview = (await api("/api/me", { headers: finder })).reviews.find(entry => entry.item.id === recheck.id);
-  await review(pendingReview.id, "reject");
+  await review(pendingReview.id, "reject", 200, finder, { reason: "标记位置不同" });
   const rejected = await api("/api/claims?itemId=" + recheck.id);
   assert.equal(rejected.phase, "rejected");
   assert.equal(rejected.contactInfo, undefined);
+  assert.equal(rejected.rejectionReason, "标记位置不同");
+  assert.equal((await submitClaim(recheck.id, "补充未公开的内侧标记")).phase, "pending");
   assert.ok((await api("/api/me")).notifications.some(entry => entry.itemId === recheck.id && entry.text.includes("拒绝")));
   await step(recheck.id, "submit", { evidence: "再次提交", contactInfo: sampleContact }, {}, 409);
 
@@ -658,8 +678,10 @@ try {
   assert.equal(calibratedScore(0.70, "same"), 57);
   assert.equal(calibratedScore(0.90, "same"), 98);
 
-  // Verify seeded demo campus-card manual review can complete dual-role handoff in one browser session
-  // without leaking to other sessions or double-counting finder points.
+  // Verify seeded demo campus-card manual review is visible across independent sessions until claimed,
+  // and once acted upon completes dual-role handoff without leaking to other sessions or double-counting points.
+  const otherDemoReview = (await api("/api/me", { headers: { ...finder, Cookie: otherCookie } })).reviews.find(entry => entry.id === "demo-claim-card-review");
+  assert.ok(otherDemoReview && otherDemoReview.item.id === "demo-found-card");
   const pointsBeforeDemo = (await api("/api/me", { headers: finder })).points;
   const demoReview = (await api("/api/me", { headers: finder })).reviews.find(entry => entry.id === "demo-claim-card-review");
   assert.ok(demoReview && demoReview.item.id === "demo-found-card");
@@ -673,6 +695,7 @@ try {
   assert.equal(Object.hasOwn(demoOutsider, "contactInfo"), false);
   const demoResolved = await step("demo-found-card", "received");
   assert.equal(demoResolved.phase, "resolved");
+  assert.equal((await api("/api/items/demo-lost-card")).item.status, "resolved");
   assert.equal(demoResolved.itemStatus, "resolved");
   assert.equal((await api("/api/me", { headers: finder })).points, pointsBeforeDemo + 10);
   await review(demoReview.id, "handed", 200, finder, { code: demoCode });
@@ -717,6 +740,7 @@ try {
   try {
     const brief = await summarizeClaim(evidence, item, []);
     assert.deepEqual(brief.publicMatches, ["自测方格笔袋"]);
+    assert.deepEqual(brief.suggestions, ["内侧有什么标记？"]);
     assert.deepEqual(Object.keys(brief).sort(), ["publicMatches", "suggestions", "summary"]);
   } finally {
     globalThis.fetch = originalFetch;

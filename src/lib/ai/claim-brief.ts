@@ -24,11 +24,14 @@ export async function summarizeClaim(evidence: string, item: PublicItem, rounds:
   const readList = (input: unknown, max: number) => Array.isArray(input)
     ? input.flatMap(value => aiText(value, 120) || []).slice(0, max)
     : [];
-  const suggestions = readList(result.suggestions, 2).filter(value => /[？?]$/u.test(value));
+
+  const safeSuggestions = readList(result.suggestions, 2)
+    .filter(value => value.length >= 4 && !/联系|手机|微信|电话|QQ|号码/iu.test(value));
+
   return {
     summary: aiText(result.summary, 1200) || fallback.summary,
     publicMatches: [...new Set([...fallback.publicMatches, ...readList(result.publicMatches, 6)
       .filter(value => value.length >= 2 && publicText.includes(value) && fallback.summary.includes(value))])].slice(0, 6),
-    suggestions: suggestions.length ? suggestions : fallback.suggestions,
+    suggestions: safeSuggestions.length ? safeSuggestions : fallback.suggestions,
   };
 }

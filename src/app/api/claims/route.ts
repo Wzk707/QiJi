@@ -4,7 +4,7 @@ import { withIdempotency } from "@/lib/domain/idempotency";
 import type { ClaimInput, ClaimProgress } from "@/types/claim";
 import { json, respond } from "../_http";
 import { actor } from "../_session";
-import { choice, invalid, readObject, requiredString } from "../_validation";
+import { choice, invalid, optionalString, readObject, requiredString } from "../_validation";
 
 export const runtime = "nodejs";
 
@@ -21,13 +21,14 @@ export function POST(request: Request) {
     const viewer = await actor(request, "loser");
     const body = await readObject(request);
     const itemId = requiredString(body.itemId, "物品 ID", 80);
-    const action = choice(body.action, ["submit", "reply", "note", "received"], "认领操作");
+    const action = choice(body.action, ["submit", "contact", "reply", "note", "received"], "认领操作");
     let input: ClaimInput;
     switch (action) {
+      case "contact":
       case "submit": {
         const contactInfo = requiredString(body.contactInfo, "私密联系方式", 25);
         if (!/^(?:1\d{10}|[A-Za-z][A-Za-z0-9_-]{5,19})$/u.test(contactInfo)) invalid("请输入有效手机号或微信号。");
-        input = { action, itemId, evidence: requiredString(body.evidence, "归属描述", 600), contactInfo };
+        input = action === "contact" ? { action, itemId, contactInfo } : { action, itemId, evidence: requiredString(body.evidence, "归属描述", 600), lostItemId: optionalString(body.lostItemId, "寻物启事", 80), contactInfo };
         break;
       }
       case "reply":

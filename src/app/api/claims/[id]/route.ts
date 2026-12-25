@@ -5,7 +5,7 @@ import type { FinderInput } from "@/types/claim";
 import type { ItemResponse } from "@/types/api";
 import { json, respond } from "../../_http";
 import { actor } from "../../_session";
-import { choice, invalid, readObject, requiredString } from "../../_validation";
+import { choice, invalid, optionalString, readObject, requiredString } from "../../_validation";
 
 export const runtime = "nodejs";
 
@@ -21,7 +21,8 @@ export function PATCH(request: Request, { params }: { params: Promise<{ id: stri
       const code = requiredString(input.code, "交接码", 8);
       if (!/^\d{8}$/u.test(code)) invalid("请输入八位数字交接码。");
       command = { action, code };
-    } else command = { action };
+    } else if (action === "reject") command = { action, reason: optionalString(input.reason, "拒绝理由", 240) };
+    else command = { action };
 
     const result = await withIdempotency<ItemResponse>(
       request,

@@ -24,7 +24,7 @@ export interface StoredClaim extends Claim {
   claimantConfirmed?: boolean;
   finderConfirmed?: boolean;
   resolvedAt?: string;
-  review?: { contact?: string; rounds?: ClaimRound[]; brief?: ClaimBrief; code?: string };
+  review?: { reason?: string; lostItemId?: string; contact?: string; rounds?: ClaimRound[]; brief?: ClaimBrief; code?: string };
 }
 
 export interface Database {
@@ -129,7 +129,7 @@ async function initialDatabase(previous?: StoredItem[]): Promise<Database> {
     finderId: "demo:finder",
     createdAt: now,
     updatedAt: now,
-    review: { contact: "DemoOwner251" },
+    review: { contact: "DemoOwner251", lostItemId: "demo-lost-card" },
   }] : [];
   const demoNotices = demoCard ? [{
     id: "demo-notice-card-review",

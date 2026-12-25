@@ -6,6 +6,7 @@ export interface ClaimProgress {
   phase: ClaimPhase;
   itemStatus: ItemStatus;
   rounds?: ClaimRound[];
+  rejectionReason?: string;
   needsContact?: boolean;
   handoffCode?: string;
   contactInfo?: string;
@@ -29,12 +30,13 @@ export interface ClaimBrief {
 export interface ClaimReviewEntry {
   id: string;
   item: PublicItem;
-  phase: "pending" | "approved" | "rejected" | "resolved";
+  phase: Extract<ClaimPhase, "pending" | "follow_up" | "approved" | "rejected" | "resolved">;
   evidence?: string;
   brief?: ClaimBrief;
   rounds?: ClaimRound[];
   verificationDetails?: string[];
   contactInfo?: string;
+  rejectionReason?: string;
   needsContact?: boolean;
   note?: string;
   claimantConfirmed?: boolean;
@@ -58,13 +60,15 @@ export interface MyCampus {
 }
 
 export type ClaimInput =
+  | { action: "contact"; itemId: string; contactInfo: string }
   | { action: "received"; itemId: string }
   | { action: "reply"; itemId: string; reply: string; roundId: string }
-  | { action: "submit"; itemId: string; evidence: string; contactInfo: string }
+  | { action: "submit"; lostItemId?: string; itemId: string; evidence: string; contactInfo: string }
   | { action: "note"; itemId: string; note: string };
 
 export type FinderAction = "approve" | "reject" | "ask" | "handed";
 export type FinderInput =
-  | { action: "approve" | "reject" }
+  | { action: "approve" }
+  | { action: "reject"; reason?: string }
   | { action: "ask"; question: string }
   | { action: "handed"; code: string };

@@ -80,30 +80,47 @@ export function DemoShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     const controller = new AbortController();
     let pending = false;
+    function applyBadge(targetRole: DemoRole, data: { reviews: Array<{ phase: string; finderConfirmed?: boolean }>; notifications: unknown[]; myClaims: Array<{ phase: string; claimantConfirmed?: boolean }> }) {
+      const count = targetRole === "finder"
+        ? data.reviews.filter(entry => entry.phase === "pending" || (entry.phase === "approved" && !entry.finderConfirmed)).length
+        : targetRole === "admin"
+          ? data.notifications.length
+          : data.myClaims.filter(entry => entry.phase === "follow_up" || (entry.phase === "approved" && !entry.claimantConfirmed)).length;
+      setBadge({ role: targetRole, count });
+    }
+    function handleMeData(event: Event) {
+      const detail = (event as CustomEvent<{ role: DemoRole; data: Parameters<typeof applyBadge>[1] }>).detail;
+      if (detail && detail.role === role) applyBadge(detail.role, detail.data);
+    }
     async function checkPending() {
       if (document.hidden || pending) return;
       pending = true;
       try {
         const data = await campusApi.me(role, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
         if (controller.signal.aborted) return;
-        const count = role === "finder"
-          ? data.reviews.filter(entry => entry.phase === "pending" || (entry.phase === "approved" && !entry.finderConfirmed)).length
-          : role === "admin"
-            ? data.notifications.length
-            : data.myClaims.filter(entry => entry.phase === "approved" && !entry.claimantConfirmed).length;
-        setBadge({ role, count });
+        applyBadge(role, data);
       } catch { /* Silent background badge check. */ }
       finally { pending = false; }
     }
-    void checkPending();
-    window.addEventListener("focus", checkPending);
-    window.addEventListener("campus:me-updated", checkPending);
-    document.addEventListener("visibilitychange", checkPending);
+    window.addEventListener("campus:me-data", handleMeData);
+    const onMePage = pathname === "/me";
+    let poll: number | undefined;
+    if (!onMePage) {
+      void checkPending();
+      poll = window.setInterval(checkPending, 5000);
+      window.addEventListener("focus", checkPending);
+      window.addEventListener("campus:me-updated", checkPending);
+      document.addEventListener("visibilitychange", checkPending);
+    }
     return () => {
+      if (poll !== undefined) window.clearInterval(poll);
       controller.abort();
-      window.removeEventListener("focus", checkPending);
-      window.removeEventListener("campus:me-updated", checkPending);
-      document.removeEventListener("visibilitychange", checkPending);
+      window.removeEventListener("campus:me-data", handleMeData);
+      if (!onMePage) {
+        window.removeEventListener("focus", checkPending);
+        window.removeEventListener("campus:me-updated", checkPending);
+        document.removeEventListener("visibilitychange", checkPending);
+      }
     };
   }, [role, pathname]);
 

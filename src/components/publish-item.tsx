@@ -55,7 +55,7 @@ export function PublishItem({
   const [hint, setHint] = useState("");
   const [photoError, setPhotoError] = useState("");
   const [error, setError] = useState("");
-  const [showContact, setShowContact] = useState(false);
+
   const [busy, setBusy] = useState<"photo" | "ai" | "publish">();
   const inFlight = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -304,16 +304,13 @@ export function PublishItem({
                         <label htmlFor="publish-contact" className="text-xs font-semibold text-campus-muted">
                           联系方式 <span className="text-red-700" aria-hidden="true">*</span>
                         </label>
-                        <button type="button" className="text-xs font-semibold text-campus-brand hover:underline"
-                          onClick={() => setShowContact((visible) => !visible)}>
-                          {showContact ? "隐藏" : "显示"}
-                        </button>
+
                       </div>
                       <p id="publish-contact-hint" className="text-[11px] text-campus-muted">
                         11 位手机号，或字母开头的 6–20 位微信号（仅支持字母、数字、下划线和短横线），拾主通过认领后才交换
                       </p>
                       <input id="publish-contact" className="campus-control" name="contactInfo"
-                        type={showContact ? "text" : "password"} autoComplete="off" required maxLength={25}
+                        type="text" autoComplete="off" required maxLength={25}
                         aria-describedby="publish-contact-hint"
                         value={contactInfo}
                         onChange={(event) => setContactInfo(event.target.value)}

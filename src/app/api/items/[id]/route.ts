@@ -5,7 +5,7 @@ import { ITEM_STATUSES, type ItemResponse } from "@/types/api";
 import { ApiError, json, respond } from "../../_http";
 import { findItem } from "../../_items";
 import { actor, hasAdminCredential } from "../../_session";
-import { choice, readObject } from "../../_validation";
+import { choice, readObject, requiredString } from "../../_validation";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ id: string }> };
@@ -23,6 +23,37 @@ export function PATCH(request: Request, context: Context): Promise<Response> {
     const viewer = await actor(request);
     const { id } = await context.params;
     const body = await readObject(request);
+    if (body.contactInfo !== undefined) {
+      const contact = requiredString(body.contactInfo, "私密联系方式", 25);
+      if (!/^(?:1\d{10}|[A-Za-z][A-Za-z0-9_-]{5,19})$/u.test(contact)) {
+        throw new ApiError(400, "invalid_input", "请输入有效手机号或微信号。");
+      }
+      const result = await updateDatabase(database => {
+        const record = findItem(database.items, id);
+        if (viewer.role !== "finder" || record.ownerId !== viewer.id || record.item.type !== "found") {
+          recordAudit({
+            requestId, actorId: viewer.id, actorRole: viewer.role,
+            action: "item.update_contact", resourceType: "item", resourceId: id, outcome: "denied",
+          });
+          throw new ApiError(403, "item_update_forbidden", "只有发布者可以修改联系方式。");
+        }
+        if (!["open", "verifying"].includes(record.item.status)) {
+          throw new ApiError(409, "claim_closed", "认领通过后无法修改联系方式。");
+        }
+        const publicText = [record.item.title, record.item.description, ...(record.item.tags ?? [])].join(" ");
+        if (publicText.includes(contact)) {
+          throw new ApiError(400, "invalid_input", "私密联系方式请勿与公开描述重复。");
+        }
+        record.contactInfo = contact;
+        record.item.updatedAt = new Date().toISOString();
+        return { item: publicItem(record) };
+      });
+      recordAudit({
+        requestId, actorId: viewer.id, actorRole: viewer.role,
+        action: "item.update_contact", resourceType: "item", resourceId: id, outcome: "success",
+      });
+      return json<ItemResponse>(result);
+    }
     const nextStatus = choice(body.status, ITEM_STATUSES, "状态");
     const admin = viewer.role === "admin" && hasAdminCredential(request);
     const response = await updateDatabase(database => {
