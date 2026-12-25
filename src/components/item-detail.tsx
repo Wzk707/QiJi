@@ -4,7 +4,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { campusApi, CampusApiError, getErrorMessage } from "@/lib/api-client";
-import { copyText } from "@/lib/clipboard";
 import { formatItemLocation, type ItemStatus, type MatchResult, type PublicItem } from "@/types/api";
 import { MatchCards } from "./match-results";
 import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
@@ -154,17 +153,9 @@ export function ItemDetail({ id, initialItem }: { id: string; initialItem?: Publ
   const [ownedLostId, setOwnedLostId] = useState<string>();
   const [resolving, setResolving] = useState(false);
   const [resolveError, setResolveError] = useState("");
-  const [copiedLink, setCopiedLink] = useState(false);
   const updateStatus = useCallback((status: ItemStatus) => {
     setItem((current) => current && current.status !== status ? { ...current, status } : current);
   }, []);
-
-  async function copyItemLink() {
-    if (await copyText(window.location.href)) {
-      setCopiedLink(true);
-      window.setTimeout(() => setCopiedLink(false), 2000);
-    }
-  }
 
   useEffect(() => {
     if (skipInitialFetch.current && attempt === 0) {
@@ -223,12 +214,6 @@ export function ItemDetail({ id, initialItem }: { id: string; initialItem?: Publ
           </svg>
           返回广场
         </Link>
-        {item && (
-          <button type="button" className="campus-button campus-button--secondary min-h-9 px-3 text-xs"
-            onClick={() => void copyItemLink()}>
-            {copiedLink ? "已复制链接" : "复制链接"}
-          </button>
-        )}
       </div>
 
       {!item && !error && (
