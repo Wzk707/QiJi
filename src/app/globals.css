@@ -1175,7 +1175,8 @@ dialog.photo-lightbox::backdrop {
     inset-inline: 0;
     inset-block-end: 0;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     padding: 0.32rem 0.25rem calc(0.32rem + env(safe-area-inset-bottom));
     border-top: 1px solid var(--color-campus-line);
     background: #ffffff;

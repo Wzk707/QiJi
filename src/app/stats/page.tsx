@@ -1,4 +1,5 @@
 import { CampusZoneMap } from "@/components/campus-zone-map";
+import { StatsAdminGate } from "@/components/stats-gate";
 import { StatsAdminLink } from "@/components/stats-admin-link";
 import { campusDashboard, type CampusDashboard } from "@/lib/campus-dashboard";
 import { storageEngineInfo } from "@/lib/db/store";
@@ -67,7 +68,8 @@ export default async function StatsPage() {
   const matchSpeed = formatMatchDuration(data.averageMatchDurationMs);
 
   return (
-    <main id="campus-content" tabIndex={-1}>
+    <StatsAdminGate>
+      <main id="campus-content" tabIndex={-1}>
       {/* Deep Maritime Navy Executive Metrics Hero Band */}
       <section className="navy-band pt-2 pb-6 sm:pt-4 sm:pb-7" aria-label="核心运营指标">
         <div className="campus-width space-y-5">
@@ -118,5 +120,6 @@ export default async function StatsPage() {
         />
       </div>
     </main>
+    </StatsAdminGate>
   );
 }

@@ -69,7 +69,7 @@ function NavIcon({ kind }: { kind: "board" | "publish" | "stats" | "agent" | "me
 export function DemoShell({ children }: { children: ReactNode }) {
   const role = useSyncExternalStore<DemoRole>(subscribeRole, getRoleSnapshot, () => "loser");
   const pathname = usePathname();
-  const navyHeader = pathname === "/" || pathname === "/stats" || pathname === "/me";
+  const navyHeader = pathname === "/" || (pathname === "/stats" && role === "admin") || pathname === "/me";
   const [toast, setToast] = useState("");
   const [badge, setBadge] = useState<{ role: DemoRole; count: number }>();
   const meBadge = badge?.role === role ? badge.count : 0;
@@ -145,14 +145,16 @@ export function DemoShell({ children }: { children: ReactNode }) {
         <NavIcon kind="agent" />
         <span>小智</span>
       </Link>
-      <Link href="/stats" aria-current={pathname === "/stats" ? "page" : undefined}>
-        <NavIcon kind="stats" />
-        <span>看板</span>
-      </Link>
+      {role === "admin" && (
+        <Link href="/stats" aria-current={pathname === "/stats" ? "page" : undefined}>
+          <NavIcon kind="stats" />
+          <span>看板</span>
+        </Link>
+      )}
       <Link href="/me" className="relative" aria-current={pathname === "/me" ? "page" : undefined}
-        aria-label={meBadge > 0 ? `我的，${meBadge} 条待处理` : undefined}>
+        aria-label={meBadge > 0 ? `${role === "admin" ? "管理台" : "我的"}，${meBadge} 条待处理` : undefined}>
         <NavIcon kind="me" />
-        <span>我的</span>
+        <span>{role === "admin" ? "管理台" : "我的"}</span>
         {meBadge > 0 && (
           <span className="nav-badge-dot" aria-hidden="true">
             {meBadge > 9 ? "9+" : meBadge}
