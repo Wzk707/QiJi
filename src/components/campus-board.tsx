@@ -243,9 +243,9 @@ export function CampusBoard({
             </span>
           </div>
 
-          <div className="flex min-w-0 flex-wrap items-center gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <label className="sr-only" htmlFor="quick-zone-select">选择校区</label>
-            <select ref={zoneRef} id="quick-zone-select" className={`h-9 rounded-md bg-white px-1 text-xs font-medium text-slate-600 ${prompt ? "ring-2 ring-campus-brand ring-offset-2" : ""}`}
+            <select ref={zoneRef} id="quick-zone-select" data-active={Boolean(zone) || undefined} className={`filter-select ${prompt ? "ring-2 ring-campus-brand ring-offset-2" : ""}`}
               value={zone} onChange={event => {
                 clearPrompt();
                 setZone(CAMPUS_ZONES.find(value => value === event.target.value) ?? "");
@@ -260,7 +260,8 @@ export function CampusBoard({
             {zone ? <select
               id="quick-place-select"
               aria-label="按校园地标筛选"
-              className="h-9 min-w-0 max-w-[5.25rem] truncate rounded-md bg-white px-1 text-xs font-medium text-slate-600 focus:border-campus-brand sm:max-w-[8.5rem]"
+              data-active={Boolean(query.campusPlaceId) || undefined}
+              className="filter-select min-w-0 max-w-[6rem] truncate sm:max-w-[9rem]"
               value={query.campusPlaceId ?? ""}
               onChange={(event) => {
                 const placeId = (event.target.value || undefined) as CampusPlaceId | undefined;
@@ -274,10 +275,9 @@ export function CampusBoard({
                 <option key={place.id} value={place.id}>{place.label}</option>
               ))}
             </select> : (
-              <button id="quick-place-select" type="button" onClick={showPrompt}
-                className="inline-flex h-9 items-center gap-1 rounded-md bg-white px-1 text-xs font-medium text-slate-600">
+              <button id="quick-place-select" type="button" onClick={showPrompt} className="filter-select">
                 全部地点
-                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
               </button>
             )}
             {prompt && <div className="role-toast" role="status">请先选择校区</div>}
@@ -484,9 +484,17 @@ export function CampusBoard({
           {data && (
             data.items.length > 0
               ? (
-                <ul className="item-row-list item-row-list--grid" aria-label="物品列表">
-                  {data.items.map((item) => <li key={item.id}><ItemRow item={item} /></li>)}
-                </ul>
+                <div className="space-y-2.5">
+                  {aiResults && (
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <h3 className="text-xs font-semibold text-campus-muted">最新校园记录</h3>
+                      <span className="text-xs text-campus-muted tabular-nums">共 {data.total} 条</span>
+                    </div>
+                  )}
+                  <ul className="item-row-list item-row-list--grid" aria-label="物品列表">
+                    {data.items.map((item) => <li key={item.id}><ItemRow item={item} /></li>)}
+                  </ul>
+                </div>
               )
               : (
                 <EmptyState

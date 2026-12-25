@@ -801,7 +801,7 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
                       {isFound ? "发布招领" : "发布寻物"}
                     </Link>
                   )}
-                  <button type="button" className="agent-mini-btn"
+                  <button type="button" className="agent-mini-btn hidden md:inline-flex"
                     onClick={() => { select(); if (window.matchMedia?.("(pointer: fine)").matches) input.current?.focus(); }}>
                     + 新对话
                   </button>

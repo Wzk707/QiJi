@@ -18,9 +18,13 @@ export function CampusZoneMap({
   unmappedPlaceItems: number;
 }) {
   const [zone, setZone] = useState<CampusZone>("中区");
+  const [showEmpty, setShowEmpty] = useState(false);
   const current = places
     .filter((place) => place.zone === zone)
     .sort((a, b) => b.count - a.count);
+  const activePlaces = current.filter((place) => place.count > 0);
+  const visible = showEmpty || activePlaces.length === 0 ? current : activePlaces;
+  const emptyCount = current.length - activePlaces.length;
   const max = Math.max(1, ...current.map((place) => place.count));
   const zoneTotal = (id: CampusZone) =>
     places.filter((place) => place.zone === id).reduce((sum, place) => sum + place.count, 0);
@@ -36,7 +40,7 @@ export function CampusZoneMap({
         </div>
         <div className="zone-tabs" role="group" aria-label="切换校区">
           {zones.map((item) => (
-            <button key={item.id} type="button" aria-pressed={zone === item.id} onClick={() => setZone(item.id)}>
+            <button key={item.id} type="button" aria-pressed={zone === item.id} onClick={() => { setZone(item.id); setShowEmpty(false); }}>
               {item.short}
               <span className="ml-1.5 text-xs opacity-70">{zoneTotal(item.id)}</span>
             </button>
@@ -45,12 +49,12 @@ export function CampusZoneMap({
       </div>
 
       <ul className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-        {current.map((place) => {
+        {visible.map((place) => {
           const heat = place.count === 0 ? "none" : place.count >= max * 0.7 ? "hot" : "warm";
           return (
             <li key={place.id}>
               <Link href={`/?campusPlaceId=${encodeURIComponent(place.id)}`} className="zone-card" data-heat={heat}>
-                <span className="zone-card-label">{place.label}</span>
+                <span className="zone-card-label line-clamp-2">{place.label}</span>
                 <div className="mt-2 flex items-baseline justify-between gap-2">
                   <strong className="text-base font-bold text-campus-navy tabular-nums">
                     {place.count} <small className="text-xs font-medium text-campus-muted">条</small>
@@ -64,6 +68,17 @@ export function CampusZoneMap({
           );
         })}
       </ul>
+      {emptyCount > 0 && activePlaces.length > 0 && (
+        <div className="mt-3 flex justify-center">
+          <button
+            type="button"
+            className="text-xs font-semibold text-campus-brand hover:underline"
+            onClick={() => setShowEmpty((prev) => !prev)}
+          >
+            {showEmpty ? "收起暂无记录地标" : `查看全部 ${current.length} 个地标（含 ${emptyCount} 个暂无记录）`}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

@@ -191,7 +191,7 @@ export function PublishItem({
         </div>
       </div>
 
-      <div className="campus-width py-4 pb-10 sm:py-6">
+      <div className="campus-width py-4 pb-24 sm:py-6 sm:pb-12">
         {role === "admin" && (
           <p role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-950">
             提交后将切换至「{type === "found" ? "拾主" : "失主"}」视角跟进进度。
@@ -225,15 +225,15 @@ export function PublishItem({
                       {photoError && <p role="alert" className="mt-1 text-xs text-red-700">{photoError}</p>}
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1.5">
-                      <label htmlFor="publish-photo" className="cursor-pointer text-xs font-semibold text-campus-brand hover:underline">
-                        {photo ? "更换" : "上传"}
+                      <label htmlFor="publish-photo" className="clean-pill min-h-8 cursor-pointer px-2.5 text-xs">
+                        {photo ? "更换照片" : "上传照片"}
                       </label>
-                      <button type="button" className="text-xs font-semibold text-slate-600 hover:text-campus-brand"
+                      <button type="button" className="clean-pill min-h-8 border-campus-brand/30 bg-campus-soft px-2.5 text-xs font-semibold text-campus-brand hover:border-campus-brand"
                         disabled={busy === "ai" || busy === "photo"} onClick={analyze}>
                         {busy === "ai" ? "识别中…" : "识别填表"}
                       </button>
                       {photo && (
-                        <button type="button" className="text-xs text-slate-400 hover:text-red-700" onClick={() => {
+                        <button type="button" className="px-1 text-xs text-slate-400 hover:text-red-700" onClick={() => {
                           setPhoto(undefined);
                           invalidateAiSuggestions();
                           setPhotoError("");
@@ -249,9 +249,9 @@ export function PublishItem({
                 {/* Basic Info */}
                 <section className="campus-panel space-y-3.5 p-4 sm:p-5" aria-labelledby="publish-basic-title">
                   <h2 id="publish-basic-title" className="text-sm font-bold text-campus-ink">基本信息</h2>
-                  <label className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 border-b border-campus-line pb-2 text-xs font-semibold text-campus-muted">
+                  <label className="grid gap-1.5 text-xs font-semibold text-campus-muted">
                     <span>物品名称 <span className="text-red-700" aria-hidden="true">*</span></span>
-                    <input className="campus-control font-normal" name="title" required maxLength={90} value={title}
+                    <input className="campus-control w-full font-normal" name="title" required maxLength={90} value={title}
                       placeholder="如：黑色折叠伞"
                       onChange={(event) => { invalidateAiSuggestions(); setTitle(event.target.value); }} />
                   </label>
@@ -353,9 +353,9 @@ export function PublishItem({
 
               </div>
             </div>
-            <div className="mt-3 space-y-2 border-t border-campus-line bg-campus-bg py-2 max-[899px]:sticky max-[899px]:bottom-[calc(3.8rem+env(safe-area-inset-bottom))] max-[899px]:z-10">
+            <div className="mt-4 space-y-2 border-t border-campus-line pt-3 max-[899px]:sticky max-[899px]:bottom-[calc(3.75rem+env(safe-area-inset-bottom))] max-[899px]:z-20 max-[899px]:-mx-3 max-[899px]:bg-white/95 max-[899px]:px-3 max-[899px]:py-2.5 max-[899px]:shadow-[0_-4px_14px_rgb(14_34_61_/_7%)] sm:flex sm:items-center sm:justify-between sm:space-y-0">
               <p role="alert" className="text-sm text-red-800 empty:hidden">{error}</p>
-              <button className="campus-button w-full" disabled={Boolean(busy)} type="submit">
+              <button className="campus-button w-full sm:ml-auto sm:w-auto sm:min-w-44" disabled={Boolean(busy)} type="submit">
                 {busy === "publish" ? "发布中…" : type === "found" ? "发布失物招领" : "发布寻物启事"}
               </button>
             </div>

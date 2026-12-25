@@ -8,7 +8,7 @@ export const metadata = { title: "数据看板 · 智寻校园" };
 export const dynamic = "force-dynamic";
 
 function LocationRanking({ entries }: { entries: CampusDashboard["locations"] }) {
-  const scale = Math.max(3, ...entries.map((entry) => entry.count));
+  const scale = Math.max(1, ...entries.map((entry) => entry.count));
   return (
     <section className="campus-panel p-4 sm:p-5">
       <div className="flex items-baseline justify-between gap-2">
@@ -85,7 +85,7 @@ export default async function StatsPage() {
             />
           </div>
 
-          <dl className="grid grid-cols-3 gap-2 sm:max-w-xl sm:gap-4">
+          <dl className="grid grid-cols-3 gap-3 sm:max-w-2xl sm:gap-8">
             <div>
               <dt className="text-xs text-white/65">本月寻回率</dt>
               <dd className="mt-1 text-2xl font-bold tracking-tight text-white tabular-nums sm:text-3xl">{rate}</dd>

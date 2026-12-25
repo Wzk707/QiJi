@@ -151,15 +151,17 @@ export function DemoShell({ children }: { children: ReactNode }) {
           <span>看板</span>
         </Link>
       )}
-      <Link href="/me" className="relative" aria-current={pathname === "/me" ? "page" : undefined}
+      <Link href="/me" aria-current={pathname === "/me" ? "page" : undefined}
         aria-label={meBadge > 0 ? `${role === "admin" ? "管理台" : "我的"}，${meBadge} 条待处理` : undefined}>
-        <NavIcon kind="me" />
+        <span className="relative inline-flex">
+          <NavIcon kind="me" />
+          {meBadge > 0 && (
+            <span className="nav-badge-dot" aria-hidden="true">
+              {meBadge > 9 ? "9+" : meBadge}
+            </span>
+          )}
+        </span>
         <span>{role === "admin" ? "管理台" : "我的"}</span>
-        {meBadge > 0 && (
-          <span className="nav-badge-dot" aria-hidden="true">
-            {meBadge > 9 ? "9+" : meBadge}
-          </span>
-        )}
       </Link>
     </>
   );

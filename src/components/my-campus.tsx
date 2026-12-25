@@ -357,14 +357,21 @@ function MyCampusView({ role }: { role: DemoRole }) {
                               {entry.verificationDetails?.length ? <p><strong>我的验证细节：</strong>{entry.verificationDetails.join("；")}</p> : null}
                               {entry.brief && (
                                 <>
-                                  <p><strong>整理结果：</strong>{entry.brief.summary}</p>
+                                  {entry.brief.summary.trim() !== (entry.evidence ?? "").trim() && (
+                                    <p><strong>整理结果：</strong>{entry.brief.summary}</p>
+                                  )}
                                   <p><strong>与公开信息重合：</strong>{entry.brief.publicMatches.join("、") || "未发现直接重合"}</p>
-                                  {entry.brief.suggestions.map(question => (
-                                    <button key={question} type="button" className="block text-left text-campus-brand hover:underline"
-                                      onClick={() => setReviewDraft({ id: entry.id, question })} disabled={working || Boolean(entry.rounds?.at(-1) && !entry.rounds.at(-1)?.reply)}>
-                                      建议追问：{question}
-                                    </button>
-                                  ))}
+                                  {entry.brief.suggestions.length > 0 && (
+                                    <div className="flex flex-wrap gap-1.5 pt-1">
+                                      {entry.brief.suggestions.map(question => (
+                                        <button key={question} type="button"
+                                          className="inline-flex min-h-8 items-center rounded-lg border border-campus-brand/20 bg-campus-soft/75 px-2.5 py-1.5 text-left text-xs font-medium text-campus-brand transition-colors hover:bg-campus-soft disabled:opacity-50"
+                                          onClick={() => setReviewDraft({ id: entry.id, question })} disabled={working || Boolean(entry.rounds?.at(-1) && !entry.rounds.at(-1)?.reply)}>
+                                          追问：{question}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
                                 </>
                               )}
                               {entry.rounds?.map(round => (
@@ -426,18 +433,18 @@ function MyCampusView({ role }: { role: DemoRole }) {
                                   </div>
                                 </form>
                               ) : (
-                                <div className="flex flex-wrap gap-2">
-                                  <button type="button" className="campus-button campus-button--primary-blue min-h-9 px-3.5 text-xs" disabled={working || entry.needsContact || Boolean(entry.rounds?.at(-1) && !entry.rounds.at(-1)?.reply)}
+                                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                                  <button type="button" className="campus-button campus-button--primary-blue col-span-2 min-h-9 px-3.5 text-xs sm:col-span-1" disabled={working || entry.needsContact || Boolean(entry.rounds?.at(-1) && !entry.rounds.at(-1)?.reply)}
                                     onClick={() => { setReviewDraft(undefined); setRejectDraft(undefined); setConfirmApproveId(entry.id); }}>
                                     {working ? "处理中…" : "通过并解锁联系方式"}
-                                  </button>
-                                  <button type="button" className="campus-button campus-button--secondary min-h-9 px-3.5 text-xs" disabled={working}
-                                    onClick={() => { setReviewDraft(undefined); setConfirmApproveId(undefined); setRejectDraft({ id: entry.id, reason: "" }); }}>
-                                    拒绝
                                   </button>
                                   <button type="button" className="campus-button campus-button--secondary min-h-9 px-3.5 text-xs" disabled={working || Boolean(entry.rounds?.at(-1) && !entry.rounds.at(-1)?.reply)}
                                     onClick={() => { setConfirmApproveId(undefined); setRejectDraft(undefined); setReviewDraft({ id: entry.id, question: "" }); }}>
                                     追问
+                                  </button>
+                                  <button type="button" className="campus-button campus-button--danger-soft min-h-9 px-3.5 text-xs" disabled={working}
+                                    onClick={() => { setReviewDraft(undefined); setConfirmApproveId(undefined); setRejectDraft({ id: entry.id, reason: "" }); }}>
+                                    拒绝
                                   </button>
                                 </div>
                               )}
@@ -669,7 +676,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                   })}
                 </ul>
               ) : (
-                <p className="px-4 py-4 text-sm text-campus-muted">暂无发布记录。</p>
+                <p className="px-4 py-4 text-sm text-campus-muted">暂无发布记录</p>
               )}
             </section>
 
@@ -725,7 +732,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                   ))}
                 </ul>
               ) : (
-                <p className="px-4 py-4 text-sm text-campus-muted">暂无新通知。</p>
+                <p className="px-4 py-4 text-sm text-campus-muted">暂无新通知</p>
               )}
             </section>
           </>

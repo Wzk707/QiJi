@@ -114,12 +114,12 @@ function ItemPhotoPreview({ src, title }: { src: string; title: string }) {
         className="group relative block w-full overflow-hidden rounded-xl border border-campus-line bg-slate-100 text-left cursor-zoom-in"
         aria-label={`放大查看「${title}」的照片`}
       >
-        <Image unoptimized src={resolvedSrc} alt={title} width={720} height={420}
+        <Image unoptimized src={resolvedSrc} alt={title} width={720} height={540}
           onError={() => {
             const next = count + 1;
             setRetryState({ src, count: next, waiting: next <= maxRetries });
           }}
-          className="max-h-88 w-full object-cover transition-transform duration-200 group-hover:scale-[1.01]" />
+          className="aspect-[4/3] w-full object-cover transition-transform duration-200 group-hover:scale-[1.01]" />
         <span className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-md bg-[#0e223d]/75 px-2.5 py-1 text-xs font-medium text-white">
           查看大图
         </span>
@@ -238,55 +238,46 @@ export function ItemDetail({ id, initialItem }: { id: string; initialItem?: Publ
       )}
 
       {item && (
-        <div className="space-y-3.5">
-          {item.imageUrl && (
-            <div className="relative">
-              <ItemPhotoPreview src={item.imageUrl} title={item.title} />
-              <div className="pointer-events-none absolute top-3 right-3">
-                <ItemStatusBadge status={item.status} type={item.type} />
-              </div>
-            </div>
-          )}
+        <div className="space-y-4">
+          <div className={item.imageUrl ? "grid gap-4 md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] md:items-start" : undefined}>
+            {item.imageUrl && <ItemPhotoPreview src={item.imageUrl} title={item.title} />}
 
-          <article className="campus-panel p-4 sm:p-6">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h1 className="text-xl font-bold tracking-tight text-campus-ink sm:text-2xl wrap-break-word">{item.title}</h1>
-                <p className="mt-1 text-xs text-campus-muted">
-                  {formatItemLocation(item)} · <time dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
+            <article className="campus-panel p-4 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-2.5">
+                <div className="min-w-0 flex-1">
+                  <h1 className="text-xl font-bold tracking-tight text-campus-ink sm:text-2xl wrap-break-word">{item.title}</h1>
+                  <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-campus-muted">
+                    <span>{formatItemLocation(item)}</span>
+                    <span aria-hidden="true">·</span>
+                    <time className="whitespace-nowrap tabular-nums" dateTime={item.occurredAt}>{formatCampusDate(item.occurredAt)}</time>
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className="type-pill" data-type={item.type}>{itemTypeLabels[item.type]}</span>
+                  <ItemStatusBadge status={item.status} type={item.type} />
+                </div>
+              </div>
+
+              {item.description !== item.title && (
+                <p className="mt-3.5 border-t border-slate-100 pt-3.5 whitespace-pre-wrap wrap-break-word text-sm leading-relaxed text-slate-700">
+                  {item.description}
                 </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <span className="type-pill" data-type={item.type}>{itemTypeLabels[item.type]}</span>
-                {!item.imageUrl && <ItemStatusBadge status={item.status} type={item.type} />}
-              </div>
-            </div>
-
-            {item.description !== item.title && (
-              <p className="mt-3 border-t border-slate-100 pt-3 whitespace-pre-wrap wrap-break-word text-sm leading-relaxed text-slate-700">
-                {item.description}
-              </p>
-            )}
-
-            <dl className="mt-3 border-t border-slate-100 pt-1 text-sm">
-              <div className="notion-prop-row">
-                <dt className="text-xs font-medium text-campus-muted">物品类别</dt>
-                <dd className="font-semibold text-campus-ink">{item.category}</dd>
-              </div>
-              {item.color && (
-                <div className="notion-prop-row">
-                  <dt className="text-xs font-medium text-campus-muted">外观颜色</dt>
-                  <dd className="font-semibold text-campus-ink">{item.color}</dd>
-                </div>
               )}
-              {item.isDemo && (
+
+              <dl className="mt-3.5 border-t border-slate-100 pt-1 text-sm">
                 <div className="notion-prop-row">
-                  <dt className="text-xs font-medium text-campus-muted">数据来源</dt>
-                  <dd className="text-xs font-medium text-campus-muted">模拟记录</dd>
+                  <dt className="text-xs font-medium text-campus-muted">物品类别</dt>
+                  <dd className="font-semibold text-campus-ink">{item.category}</dd>
                 </div>
-              )}
-            </dl>
-          </article>
+                {item.color && (
+                  <div className="notion-prop-row">
+                    <dt className="text-xs font-medium text-campus-muted">外观颜色</dt>
+                    <dd className="font-semibold text-campus-ink">{item.color}</dd>
+                  </div>
+                )}
+              </dl>
+            </article>
+          </div>
 
           {item.type === "found" && (
             role === "loser"
