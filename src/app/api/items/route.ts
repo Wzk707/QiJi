@@ -20,6 +20,7 @@ import {
   type Item, type ItemListResponse, type ItemResponse, type ItemsQuery, type StoredItem,
 } from "@/types/api";
 import { json, respond } from "../_http";
+import { rateLimited } from "../_rate-limit";
 import { IMAGE_JSON_LIMIT, choice, invalid, optionalString, publicImage, readObject, requiredString } from "../_validation";
 import { actor } from "../_session";
 
@@ -53,7 +54,7 @@ export function GET(request: Request): Promise<Response> {
 }
 
 export function POST(request: Request): Promise<Response> {
-  return respond(async ({ requestId }) => {
+  return rateLimited(request, async ({ requestId }) => {
     const viewer = await actor(request);
     const body = await readObject(request, IMAGE_JSON_LIMIT);
     const type = choice(body.type, POST_TYPES, "发布类型");
@@ -124,13 +125,14 @@ export function POST(request: Request): Promise<Response> {
         if ([privatePlace, privateTime].some(value => value && isPublicVerificationAnswer(item, value))) {
           invalid("私有地点或时间线索需补充公开帖子里没有的细节。");
         }
-        const embedding = await embed({ description: itemEmbeddingText(item), image: item.imageUrl });
         const ownerId = viewer.session + (type === "found" ? ":finder" : ":loser");
-        const record: StoredItem = { item, ownerId, secretHint, contactInfo, privatePlace, privateTime, embedding, hasReportedTime: Boolean(date) };
-        if (type === "found" && privateClues(record).length === 0) invalid("请填写至少一条未公开的验证细节。");
-        if (containsPrivateClue(title + " " + description, privateClues(record))) {
+        const draftRecord: StoredItem = { item, ownerId, secretHint, contactInfo, privatePlace, privateTime, hasReportedTime: Boolean(date) };
+        if (type === "found" && privateClues(draftRecord).length === 0) invalid("请填写至少一条未公开的验证细节。");
+        if (containsPrivateClue(title + " " + description, privateClues(draftRecord))) {
           invalid("请将验证细节从公开标题和说明中移到私密栏。");
         }
+        const embedding = await embed({ description: itemEmbeddingText(item), image: item.imageUrl });
+        const record: StoredItem = { ...draftRecord, embedding };
         item.canVerify = privateVerification(record).length >= 2;
         const needBackfill = !embedding && Boolean(process.env.DASHSCOPE_API_KEY?.trim());
         const contentFingerprint = needBackfill ? itemEmbeddingFingerprint(item) : "";
@@ -189,5 +191,5 @@ export function POST(request: Request): Promise<Response> {
       result.status,
       result.replayed ? { "X-Idempotent-Replay": "true" } : undefined,
     );
-  }, request);
+  }, { group: "write", sessionLimit: 30, ipLimit: 120 });
 }

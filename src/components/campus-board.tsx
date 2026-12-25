@@ -39,6 +39,7 @@ export function CampusBoard({
   const [showFilters, setShowFilters] = useState(false);
   const filterButton = useRef<HTMLButtonElement>(null);
   const skipFirstFetch = useRef(Boolean(initialData));
+  const skipQueryRef = useRef<ItemsQuery | undefined>(undefined);
 
   const [searchText, setSearchText] = useState(initialQuery.q ?? "");
   const [aiFile, setAiFile] = useState<File>();
@@ -60,6 +61,10 @@ export function CampusBoard({
   useEffect(() => {
     if (skipFirstFetch.current) {
       skipFirstFetch.current = false;
+      return;
+    }
+    if (skipQueryRef.current === query) {
+      skipQueryRef.current = undefined;
       return;
     }
     const controller = new AbortController();
@@ -135,11 +140,13 @@ export function CampusBoard({
     } catch (e) {
       if (trimmed) {
         try {
-          const fallback = await campusApi.items({ q: trimmed });
+          const nextQuery: ItemsQuery = { ...query, q: trimmed };
+          const fallback = await campusApi.items(nextQuery);
           setDraft((prev) => ({ ...prev, q: trimmed }));
-          setResult({ query: { ...query, q: trimmed }, data: fallback });
-          window.history.replaceState(null, "", `/${itemsQueryString({ ...query, q: trimmed })}`);
-          setQuery({ ...query, q: trimmed });
+          setResult({ query: nextQuery, data: fallback });
+          window.history.replaceState(null, "", `/${itemsQueryString(nextQuery)}`);
+          skipQueryRef.current = nextQuery;
+          setQuery(nextQuery);
           setAiFallbackNote(`已切换为关键词检索（找到 ${fallback.total} 条）。`);
           return;
         } catch {

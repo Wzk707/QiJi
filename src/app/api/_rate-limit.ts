@@ -19,7 +19,13 @@ function clientIp(request: Request) {
   return isIP(last) === 4 ? last : "local";
 }
 
-function retryAfter(request: Request, session?: string): number {
+interface RateLimitOptions {
+  group?: string;
+  sessionLimit?: number;
+  ipLimit?: number;
+}
+
+function retryAfter(request: Request, session?: string, options?: RateLimitOptions): number {
   const now = Date.now();
   const cutoff = now - windowMs;
   if (now >= state.nextSweep) {
@@ -29,11 +35,13 @@ function retryAfter(request: Request, session?: string): number {
     state.nextSweep = now + windowMs;
   }
 
-  const group = request.method === "GET" ? "poll" : "ai";
+  const group = options?.group ?? (request.method === "GET" ? "poll" : "ai");
+  const maxSession = options?.sessionLimit ?? sessionLimit;
+  const maxIp = options?.ipLimit ?? ipLimit;
   const ip = clientIp(request);
   const quotas: [string, number][] = [
-    [`${group}:ip:${ip}`, ipLimit],
-    [session ? `${group}:session:${session}` : `${group}:anonymous:${ip}`, sessionLimit],
+    [`${group}:ip:${ip}`, maxIp],
+    [session ? `${group}:session:${session}` : `${group}:anonymous:${ip}`, maxSession],
   ];
   const accepted: [string, number[]][] = [];
   let wait = 0;
@@ -53,12 +61,16 @@ function retryAfter(request: Request, session?: string): number {
   return 0;
 }
 
-export function rateLimited(request: Request, handle: () => Promise<Response>) {
-  return respond(async () => {
-    const seconds = retryAfter(request, await demoSession());
-    if (!seconds) return handle();
+export function rateLimited(
+  request: Request,
+  handle: (ctx: { requestId: string }) => Promise<Response>,
+  options?: RateLimitOptions,
+) {
+  return respond(async (ctx) => {
+    const seconds = retryAfter(request, await demoSession(), options);
+    if (!seconds) return handle(ctx);
     const response = json({ error: { code: "rate_limited", message: `操作有点频繁，请在 ${seconds} 秒后再试。` } }, 429);
     response.headers.set("Retry-After", String(seconds));
     return response;
-  });
+  }, request);
 }

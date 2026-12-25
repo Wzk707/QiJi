@@ -3,14 +3,15 @@ import { recordAudit } from "@/lib/domain/audit";
 import { withIdempotency } from "@/lib/domain/idempotency";
 import type { FinderInput } from "@/types/claim";
 import type { ItemResponse } from "@/types/api";
-import { json, respond } from "../../_http";
+import { json } from "../../_http";
+import { rateLimited } from "../../_rate-limit";
 import { actor } from "../../_session";
 import { choice, invalid, optionalString, readObject, requiredString } from "../../_validation";
 
 export const runtime = "nodejs";
 
 export function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  return respond(async ({ requestId }) => {
+  return rateLimited(request, async ({ requestId }) => {
     const viewer = await actor(request, "finder");
     const claimId = (await params).id;
     const input = await readObject(request);
@@ -51,5 +52,5 @@ export function PATCH(request: Request, { params }: { params: Promise<{ id: stri
       result.status,
       result.replayed ? { "X-Idempotent-Replay": "true" } : undefined,
     );
-  }, request);
+  }, { group: "review", sessionLimit: 30, ipLimit: 120 });
 }

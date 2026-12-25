@@ -3,6 +3,7 @@ import { recordAudit } from "@/lib/domain/audit";
 import { withIdempotency } from "@/lib/domain/idempotency";
 import type { ClaimInput, ClaimProgress } from "@/types/claim";
 import { json, respond } from "../_http";
+import { rateLimited } from "../_rate-limit";
 import { actor } from "../_session";
 import { choice, invalid, optionalString, readObject, requiredString } from "../_validation";
 
@@ -17,7 +18,7 @@ export function GET(request: Request) {
 }
 
 export function POST(request: Request) {
-  return respond(async ({ requestId }) => {
+  return rateLimited(request, async ({ requestId }) => {
     const viewer = await actor(request, "loser");
     const body = await readObject(request);
     const itemId = requiredString(body.itemId, "物品 ID", 80);
@@ -68,5 +69,5 @@ export function POST(request: Request) {
       result.status,
       result.replayed ? { "X-Idempotent-Replay": "true" } : undefined,
     );
-  }, request);
+  }, { group: "claim", sessionLimit: 40, ipLimit: 160 });
 }
