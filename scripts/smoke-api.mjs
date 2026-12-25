@@ -211,7 +211,7 @@ try {
   assert.equal(outsider.handoffCode, undefined);
   assert.equal(outsider.contactInfo, undefined);
   assert.equal(passed.contactInfo, fixture.contactInfo);
-  assert.match(passed.handoffCode, /^\d{8}$/u);
+  assert.match(passed.handoffCode, /^\d{4}$/u);
   const approvedReview = (await api("/api/me", { headers: finder })).reviews.find(entry => entry.id === approval.id);
   assert.equal(approvedReview.contactInfo, changedContact);
   assert.equal(approvedReview.handoffCode, undefined);
@@ -219,7 +219,7 @@ try {
   assert.equal((await api(claimsPath, { headers: { Cookie: otherCookie } })).contactInfo, undefined);
   assert.doesNotMatch(JSON.stringify(await api(itemPath)), /fixture_loser_01|demo_finder_01|鹅黄色划痕|青色月亮|紫色恐龙挂件/u);
   await step(item.id, "received", {}, {}, 409);
-  await review(approval.id, "handed", 409, finder, { code: "00000000" });
+  await review(approval.id, "handed", 409, finder, { code: "0000" });
   await review(approval.id, "handed", 404, { ...finder, Cookie: otherCookie }, { code: passed.handoffCode });
   await step(item.id, "note", { note: "今天下午在校园服务台碰面" });
   assert.equal((await review(approval.id, "handed", 200, finder, { code: passed.handoffCode })).item.status, "claimed");

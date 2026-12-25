@@ -459,8 +459,8 @@ function MyCampusView({ role }: { role: DemoRole }) {
                                   event.preventDefault();
                                   if (handoffDraft?.id === entry.id) void handleReview(entry.id, { action: "handed", code: handoffDraft.code });
                                 }}>
-                                  <input className="campus-control w-36" aria-label="失主交接码" placeholder="8 位交接码"
-                                    inputMode="numeric" required pattern="[0-9]{8}" maxLength={8}
+                                  <input className="campus-control w-28" aria-label="失主交接码" placeholder="4 位交接码"
+                                    inputMode="numeric" required pattern="[0-9]{4}" maxLength={4}
                                     value={handoffDraft?.id === entry.id ? handoffDraft.code : ""}
                                     onChange={event => setHandoffDraft({ id: entry.id, code: event.target.value })} />
                                   <button className="campus-button" disabled={working}>核对并确认交接</button>

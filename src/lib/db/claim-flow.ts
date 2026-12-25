@@ -69,7 +69,7 @@ function progress(record: StoredItem, claim?: StoredClaim): ClaimProgress {
 }
 
 function newCode() {
-  return String(randomInt(10000000, 100000000));
+  return String(randomInt(1000, 10000));
 }
 
 function resolveHandoff(database: Database, record: StoredItem, claim: StoredClaim) {

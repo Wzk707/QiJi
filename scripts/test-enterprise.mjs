@@ -259,7 +259,7 @@ async function main() {
     const approvedClaim = await (await fetch(`${baseUrl}/api/claims?itemId=${created1.item.id}`, {
       headers: { cookie, "x-demo-role": "loser" },
     })).json();
-    assert.match(approvedClaim.handoffCode, /^\d{8}$/u);
+    assert.match(approvedClaim.handoffCode, /^\d{4}$/u);
     for (let i = 0; i < 2; i += 1) {
       const handedRes = await fetch(`${baseUrl}/api/claims/${encodeURIComponent(pendingReview.id)}`, {
         method: "PATCH",

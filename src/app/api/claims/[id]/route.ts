@@ -18,8 +18,8 @@ export function PATCH(request: Request, { params }: { params: Promise<{ id: stri
     let command: FinderInput;
     if (action === "ask") command = { action, question: requiredString(input.question, "追问", 240) };
     else if (action === "handed") {
-      const code = requiredString(input.code, "交接码", 8);
-      if (!/^\d{8}$/u.test(code)) invalid("请输入八位数字交接码。");
+      const code = requiredString(input.code, "交接码", 4);
+      if (!/^\d{4}$/u.test(code)) invalid("请输入四位数字交接码。");
       command = { action, code };
     } else if (action === "reject") command = { action, reason: optionalString(input.reason, "拒绝理由", 240) };
     else command = { action };
