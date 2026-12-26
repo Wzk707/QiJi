@@ -214,11 +214,6 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
       <div className="border-b border-campus-line bg-white">
         <div className="campus-width flex items-center justify-between gap-3 pt-3.5 pb-2">
           <h1 className="text-lg font-bold tracking-tight text-campus-ink sm:text-xl">停放治理</h1>
-          <div className="flex items-center gap-2 text-xs text-campus-muted tabular-nums">
-            <span>待处理违停 <strong className="text-campus-terra">{loading?"—":openViolations}</strong></span>
-            <span aria-hidden="true">·</span>
-            <span>僵尸车 <strong className="text-campus-ink">{loading?"—":activeZombies}</strong></span>
-          </div>
         </div>
         <div className="campus-width">
           <div className="grid grid-cols-3 text-center text-xs font-semibold sm:inline-grid sm:w-auto sm:gap-6 sm:text-left" role="tablist" aria-label="治理模块">
@@ -229,7 +224,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
               onClick={() => setTab("violations")}
               className={`border-b-2 py-2.5 transition-colors ${tab === "violations" ? "border-campus-brand text-campus-brand" : "border-transparent text-campus-muted hover:text-campus-ink"}`}
             >
-              违停闭环{openViolations > 0 ? ` (${openViolations})` : ""}
+              违停{openViolations > 0 ? ` (${openViolations})` : ""}
             </button>
             <button
               type="button"
@@ -270,17 +265,17 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
 
         {/* Tab 1: Violations Closed-Loop */}
         {!loading && tab === "violations" && (
-          <section className="space-y-3.5" aria-label="违停闭环治理">
+          <section className="space-y-3.5" aria-label="违停治理">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-campus-ink">
-                违停工单 <span className="ml-1 text-xs font-normal text-campus-muted">待处理 {openViolations} · 已结案 {violations.length - openViolations}</span>
+                违停工单
               </h2>
               <button
                 type="button"
                 className={showVForm ? "campus-button campus-button--secondary min-h-9 px-3.5 text-xs" : "campus-button min-h-9 px-3.5 text-xs"}
                 onClick={() => setShowVForm((v) => !v)}
               >
-                {showVForm ? "收起表单" : "+ 违停随手拍"}
+                {showVForm ? "收起" : "+ 违停随手拍"}
               </button>
             </div>
 
@@ -309,7 +304,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
               <form onSubmit={(e) => { void submitViolation(e); }} className="campus-panel space-y-3.5 p-4 sm:p-5">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <label className="campus-button campus-button--secondary min-h-9 cursor-pointer px-3 text-xs">
-                    拍照 / 上传现场图
+                    添加现场照片
                     <input ref={vFileRef} type="file" accept={supportedPhotos.join(",")} className="sr-only" onChange={(e) => void pickPhoto(e.target.files?.[0], "violation")} />
                   </label>
                   {vPhoto && <Image unoptimized src={vPhoto} alt="现场图" width={48} height={36} className="h-9 w-12 rounded-md border border-campus-line object-cover" />}
@@ -328,7 +323,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                   <input aria-label="搜索建筑" className="campus-control font-normal" placeholder="搜索建筑、宿舍或别名" value={placeQuery} onChange={e=>{setPlaceQuery(e.target.value);setVPlaceId("");}}/>
                 <label><select id="report-place" aria-label="所在位置" required className="campus-control min-w-0 w-full font-normal" value={vPlaceId}
                     onChange={e => setVPlaceId(e.target.value as CampusPlaceId)}>
-                    <option value="">请选择校区与建筑</option>
+                    <option value="">选择地点</option>
                     {CAMPUS_ZONES.map(z => <optgroup key={z} label={z}>
                       {CAMPUS_PLACES.filter(p => p.zone === z && [p.label,p.zone,...p.aliases].some(t=>t.includes(placeQuery.trim()))).map(p => <option key={p.id} value={p.id}>{z} · {p.label}</option>)}
                     </optgroup>)}
@@ -376,14 +371,14 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                       <div className="min-w-0 space-y-2 border-t border-slate-100 pt-2.5">
                         {selectingNotify ? (
                           <div className="min-w-0 space-y-2 overflow-hidden rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs">
-                            <p className="break-words font-semibold text-amber-950">请核对现场车辆外观或二维码后，选择对应的已登记车辆：</p>
+                            <p className="break-words font-semibold text-amber-950">请先核对车辆外观或二维码</p>
                             <select
                               aria-label="选择核实车辆"
                               className="campus-control w-full max-w-full min-w-0 bg-white text-xs"
                               value={notifyDraft.bikeId}
                               onChange={(e) => setNotifyDraft({ violationId: v.id, bikeId: e.target.value })}
                             >
-                              <option value="">请选择已核实的登记车辆…</option>
+                              <option value="">选择登记车辆</option>
                               {sortedBikes.map((b) => (
                                 <option key={b.id} value={b.id}>
                                   {b.color} · {b.brand}（{b.maskedFrameNumber}）{b.parkingZoneId === v.campusPlaceId ? " · 同停放区" : ""}
@@ -417,7 +412,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                                 disabled={busyId === v.id || sortedBikes.length === 0}
                                 onClick={() => setNotifyDraft({ violationId: v.id, bikeId: "" })}
                               >
-                                核实车辆并通知挪车
+                                通知挪车
                               </button>
                             )}
                             <button
@@ -443,7 +438,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
         {!loading && tab === "zombies" && (
           <section className="space-y-3.5" aria-label="僵尸车专项清理">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-campus-ink">长期占位 / 僵尸车台账（{zombies.length}）</h2>
+              <h2 className="text-sm font-bold text-campus-ink">僵尸车台账（{zombies.length}）</h2>
               <button type="button" className="campus-button min-h-9 px-3.5 text-xs" onClick={() => setShowZForm((v) => !v)}>
                 {showZForm ? "收起上报" : "+ 上报僵尸车"}
               </button>
@@ -478,17 +473,17 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                     </select>
                   </label>
                   <label className="grid gap-1 text-xs font-semibold text-campus-muted">
-                    详细位置（选填）
+                    详细位置
                     <input className="campus-control font-normal" maxLength={80} value={zDetail} onChange={(e) => setZDetail(e.target.value)} placeholder="如：最西端车棚角落" />
                   </label>
                 </div>
                 <label className="grid gap-1 text-xs font-semibold text-campus-muted">
-                  占位说明（选填）
+                  占位说明
                   <input className="campus-control font-normal" maxLength={260} value={zDesc} onChange={(e) => setZDesc(e.target.value)} placeholder="如：超过 1 个月未挪动、无二维码档案" />
                 </label>
                 <div className="flex flex-wrap items-center gap-3">
                   <label className="campus-button campus-button--secondary min-h-9 cursor-pointer px-3 text-xs">
-                    上传照片（选填）
+                    上传照片
                     <input ref={zFileRef} type="file" accept={supportedPhotos.join(",")} className="sr-only" onChange={(e) => void pickPhoto(e.target.files?.[0], "zombie")} />
                   </label>
                   {zPhoto && <Image unoptimized src={zPhoto} alt="预览" width={48} height={36} className="h-9 w-12 rounded-md border border-campus-line object-cover" />}

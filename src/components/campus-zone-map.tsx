@@ -75,7 +75,7 @@ export function CampusZoneMap({
             className="text-xs font-semibold text-campus-brand hover:underline"
             onClick={() => setShowEmpty((prev) => !prev)}
           >
-            {showEmpty ? "收起暂无记录停放点" : `查看全部 ${current.length} 个停放点（含 ${emptyCount} 个暂无记录）`}
+            {showEmpty ? "收起" : `查看全部 ${current.length} 个停放点`}
           </button>
         </div>
       )}

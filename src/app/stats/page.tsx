@@ -46,7 +46,7 @@ function ParkingOrderRanking({ entries }: { entries: CampusDashboard["parkingHea
     <section className="campus-panel p-4 sm:p-5">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-[15px] font-bold text-campus-ink">未结违停排行</h2>
-        <span className="text-xs text-campus-muted">登记 · 违停</span>
+
       </div>
       <ol className="mt-3 space-y-2.5">
         {entries.map((entry, i) => {
@@ -94,7 +94,7 @@ export default async function StatsPage() {
           <div className="campus-width space-y-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div className="flex flex-wrap items-baseline gap-2.5">
-                <h1 className="text-xl font-bold tracking-tight text-campus-ink sm:text-2xl">治理决策看板</h1>
+                <h1 className="text-xl font-bold tracking-tight text-campus-ink sm:text-2xl">治理看板</h1>
                 <span className="text-xs text-campus-muted">{data.month} · PTU 校园自行车</span>
               </div>
               <StatsAdminLink />

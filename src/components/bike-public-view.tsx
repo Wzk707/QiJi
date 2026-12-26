@@ -55,14 +55,14 @@ export function BikePublicView({ bike }: { bike: PublicBikeProfile }) {
             <BikePhoto src={bike.imageUrl} alt={bike.brand} width={560} height={380} className="aspect-[4/3] w-full rounded-xl border border-campus-line object-cover" />
           )}
 
-          <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-campus-muted">
-            隐私保护：扫码仅展示车辆基础外观，不公开车主联系方式及车架号。
+          <p className="text-xs text-campus-muted">
+            车主联系方式和车架号不公开。
           </p>
         </section>
 
         <section className="campus-panel space-y-3.5 p-5 sm:p-6" aria-labelledby="bike-msg-heading">
           <div className="flex items-center justify-between gap-2">
-            <h2 id="bike-msg-heading" className="text-base font-bold text-campus-ink">通知车主挪车 / 留言</h2>
+            <h2 id="bike-msg-heading" className="text-base font-bold text-campus-ink">通知车主</h2>
             <span className="rounded bg-campus-soft px-2 py-0.5 text-[11px] font-semibold text-campus-brand">
               {kind === "move_request" ? "挪车提醒" : "普通留言"}
             </span>
@@ -70,7 +70,7 @@ export function BikePublicView({ bike }: { bike: PublicBikeProfile }) {
 
           {sent && (
             <p role="status" className="rounded-lg border border-sky-200 bg-campus-soft px-3 py-2 text-xs font-medium text-campus-brand">
-              已发送至车主站内待办，车主挪车后可一键确认。
+              已发送给车主。
             </p>
           )}
           {error && <p role="alert" className="text-xs text-red-800">{error}</p>}

@@ -64,12 +64,10 @@ function MyCampusView({ role, demoMode }: { role: DemoRole; demoMode: boolean })
         <div className="campus-width flex items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold tracking-tight text-campus-ink">{roleTitles[role]}</h1>
-            <p className="mt-0.5 text-xs text-campus-muted">PTU 校园自行车管理</p>
           </div>
           <div className="flex items-center gap-2">
             {demoMode && (
               <div className="navy-role-pill">
-                <label htmlFor="demo-role" className="text-[11px] font-medium text-campus-muted pl-1.5 pr-0.5 hidden sm:inline">演示视角</label>
                 <select
                   id="demo-role"
                   aria-label="切换视角"
@@ -98,20 +96,20 @@ function MyCampusView({ role, demoMode }: { role: DemoRole; demoMode: boolean })
           {(role==="admin"?[
             ["发布迁移公告","/moves?new=1"],["违停与僵尸车","/bikes"],["决策看板","/stats"],["今日简报","/agent"]
           ]:[
-            ["我的车辆","/archive",counts?.bikeCount],["待响应挪车提醒","/archive",counts?.pendingMoves],
-            ["我的违停上报进度","/agent?service=progress",counts?.reportCount],["查询车辆去向","/agent?service=lost"]
+            ["我的车辆","/archive",counts?.bikeCount],["待挪车","/archive",counts?.pendingMoves],
+            ["上报进度","/agent?service=progress",counts?.reportCount],["车辆去向","/agent?service=lost"]
           ]).map(([label,href,count])=><Link key={label} href={String(href)} className="flex justify-between py-4">{label}<span className="text-campus-brand">{count} ›</span></Link>)}
         </div>
         {role==="admin"?<LatestMoves/>:<section className="campus-panel divide-y divide-campus-line px-4">
           <h2 className="py-3 font-bold">我的迁移提醒</h2>
           {counts?.alerts.map((a,i)=><Link key={i} href={a.href??"/archive"} className="block py-3 text-sm [overflow-wrap:anywhere]"><strong>{a.title}</strong><p>{a.detail}</p></Link>)}
-          {counts&&!counts.alerts.length&&<Link className="block py-4 text-sm text-campus-brand" href="/moves">暂无个人提醒 · 查看全部公告 ›</Link>}
+          {counts&&!counts.alerts.length&&<Link className="block py-4 text-sm text-campus-brand" href="/moves">查看全部公告 ›</Link>}
         </section>}
             {role === "admin" && (
               <section className="campus-panel p-4 sm:p-5" aria-labelledby="me-health-heading">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <h2 id="me-health-heading" className="text-[15px] font-bold text-campus-ink">系统运行状态</h2>
+                    <h2 id="me-health-heading" className="text-[15px] font-bold text-campus-ink">系统状态</h2>
                     <span className={`health-pill ${health ? "health-pill--ok" : "health-pill--warn"}`}>
                       {health ? "运行正常" : error ? "自检不可用" : "检查中…"}
                     </span>
@@ -122,11 +120,11 @@ function MyCampusView({ role, demoMode }: { role: DemoRole; demoMode: boolean })
                     <dl className="mt-3.5 grid gap-2.5 sm:grid-cols-3">
                       <div className="health-item">
                         <dt>识图服务</dt>
-                        <dd><span className={`health-pill ${health.zhipuConfigured ? "health-pill--ok" : "health-pill--warn"}`}>{health.zhipuConfigured ? "正常运行" : "离线降级"}</span></dd>
+                        <dd><span className={`health-pill ${health.zhipuConfigured ? "health-pill--ok" : "health-pill--warn"}`}>{health.zhipuConfigured ? "已配置" : "离线降级"}</span></dd>
                       </div>
                       <div className="health-item">
                         <dt>车辆检索服务</dt>
-                        <dd><span className={`health-pill ${health.dashscopeConfigured ? "health-pill--ok" : "health-pill--warn"}`}>{health.dashscopeConfigured ? "正常运行" : "人工核对"}</span></dd>
+                        <dd><span className={`health-pill ${health.dashscopeConfigured ? "health-pill--ok" : "health-pill--warn"}`}>{health.dashscopeConfigured ? "已配置" : "人工核对"}</span></dd>
                       </div>
                       <div className="health-item">
                         <dt>数据存储</dt>
@@ -135,13 +133,6 @@ function MyCampusView({ role, demoMode }: { role: DemoRole; demoMode: boolean })
                     </dl>
                     {diagnostics && (
                       <div className="mt-4 space-y-3 border-t border-slate-100 pt-3.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-campus-muted">
-                          <span className="font-semibold text-campus-ink">治理入口与运行指标</span>
-                          <div className="flex items-center gap-3">
-                            <Link href="/stats" className="font-semibold text-campus-brand hover:underline">决策看板 ›</Link>
-                            <Link href="/bikes" className="font-semibold text-campus-brand hover:underline">违停与僵尸车 ›</Link>
-                          </div>
-                        </div>
                         <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                           <div className="rounded-lg bg-slate-50 p-2.5">
                             <dt className="text-[11px] text-campus-muted">响应 P95</dt>

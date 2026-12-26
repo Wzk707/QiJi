@@ -96,7 +96,7 @@ export function BikeArchiveHub({demoMode}:{demoMode:boolean}) {
       if (fileRef.current) fileRef.current.value = "";
       setShowAdd(false);
       setQrOpenId(bike.id);
-      setNotice(matchScenes&&!bike.sceneReady?"档案已生成，照片比对暂不可用。仍可接收关联工单提醒。":"车辆电子档案已生成，可保存专属二维码贴纸。");
+      setNotice(matchScenes&&!bike.sceneReady?"档案已生成，照片比对暂不可用。仍可接收关联工单提醒。":"登记成功，可保存二维码。");
       setRefresh((n) => n + 1);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -151,7 +151,7 @@ export function BikeArchiveHub({demoMode}:{demoMode:boolean}) {
             className={showAdd ? "campus-button campus-button--secondary min-h-9 px-3.5 text-xs" : "campus-button min-h-9 px-3.5 text-xs"}
             onClick={() => setShowAdd((v) => !v)}
           >
-            {showAdd ? "收起表单" : "+ 登记车辆"}
+            {showAdd ? "收起" : "+ 登记车辆"}
           </button>
         </div>
       </section>
@@ -164,7 +164,7 @@ export function BikeArchiveHub({demoMode}:{demoMode:boolean}) {
         {pendingMoves.length > 0 && (
           <section className="campus-panel border-amber-300 bg-amber-50/70 p-4 space-y-2.5" aria-labelledby="archive-moves-heading">
             <h2 id="archive-moves-heading" className="text-sm font-bold text-amber-950">
-              待处理挪车提醒（{pendingMoves.length}）
+              待挪车（{pendingMoves.length}）
             </h2>
             <ul className="space-y-2">
               {pendingMoves.map(({ bike, msg }) => (
@@ -190,7 +190,7 @@ export function BikeArchiveHub({demoMode}:{demoMode:boolean}) {
         {/* Register Form */}
         {showAdd && (
           <form onSubmit={(e) => { void submitBike(e); }} className="campus-panel space-y-3.5 p-4 sm:p-5">
-            <h2 className="text-sm font-bold text-campus-ink">登记自行车电子身份证</h2>
+            <h2 className="text-sm font-bold text-campus-ink">车辆信息</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="grid gap-1 text-xs font-semibold text-campus-muted">
                 品牌与型号 *
@@ -207,7 +207,7 @@ export function BikeArchiveHub({demoMode}:{demoMode:boolean}) {
                 <input className="campus-control font-normal" required maxLength={30} value={color} onChange={(e) => setColor(e.target.value)} placeholder="如：白色 / 哑光黑" />
               </label>
               <label className="grid gap-1 text-xs font-semibold text-campus-muted">
-                车架号（仅私密建档，扫码页不公开）*
+                车架号（不公开）*
                 <input className="campus-control font-normal" required minLength={4} maxLength={40} value={frameNumber} onChange={(e) => setFrameNumber(e.target.value)} placeholder="至少 4 位编号" />
               </label>
               <label className="grid gap-1 text-xs font-semibold text-campus-muted">
@@ -234,13 +234,13 @@ export function BikeArchiveHub({demoMode}:{demoMode:boolean}) {
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <label className="campus-button campus-button--secondary min-h-9 cursor-pointer px-3 text-xs">
-                上传车辆照片（选填）
+                添加车辆照片
                 <input ref={fileRef} type="file" accept={supportedPhotos.join(",")} className="sr-only" onChange={(e) => void pickPhoto(e.target.files?.[0])} />
               </label>
               {bikePhoto && <Image unoptimized src={bikePhoto} alt="预览" width={48} height={36} className="h-9 w-12 rounded-md object-cover border border-campus-line" />}
               {bikePhoto&&<label className="flex w-full items-center gap-2 text-sm"><input type="checkbox" checked={matchScenes} onChange={e=>setMatchScenes(e.target.checked)}/>允许百炼分析车辆照片，用于常停点相似车辆提醒</label>}
               <button type="submit" className="campus-button ml-auto min-h-9 px-4 text-xs" disabled={busyId === "create"}>
-                {busyId === "create" ? "登记中…" : "生成档案与二维码"}
+                {busyId === "create" ? "登记中…" : "确认登记"}
               </button>
             </div>
           </form>
@@ -265,11 +265,10 @@ export function BikeArchiveHub({demoMode}:{demoMode:boolean}) {
               const qrOpen = qrOpenId === bike.id;
               return (
                 <li id={bike.id} key={bike.id} className="campus-panel flex min-w-0 flex-col gap-3 p-4">
-                  <div className="flex items-center justify-between rounded-xl bg-campus-brand px-4 py-3 text-xs text-white"><strong>PTU · 车辆电子档案</strong><span className="font-mono">{bike.id.slice(-8).toUpperCase()}</span></div>
                   <div className="flex min-w-0 items-start gap-3">
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="type-pill" data-type="found">{bike.vehicleType}</span>
+                        <span className="ml-auto order-last font-mono text-xs text-campus-muted">#{bike.id.slice(-8).toUpperCase()}</span><span className="type-pill" data-type="found">{bike.vehicleType}</span>
                         <span className="truncate text-xs font-medium text-campus-muted">{bike.color}</span>
                       </div>
                       <h2 className="truncate text-base font-bold text-campus-ink" title={bike.brand}>{bike.brand}</h2>
@@ -294,7 +293,7 @@ export function BikeArchiveHub({demoMode}:{demoMode:boolean}) {
                       {qrOpen ? "收起二维码" : "二维码贴纸"}
                     </button>
                     <Link href={`/bikes/${encodeURIComponent(bike.id)}`} className="campus-button campus-button--secondary min-h-8 px-3 text-xs">
-                      {demoMode?"模拟扫码挪车":"查看扫码页"} ›
+                      {demoMode?"模拟扫码":"查看扫码页"} ›
                     </Link>
                     {role !== "admin" && <Link href="/agent?service=lost" className="campus-button campus-button--secondary min-h-8 px-3 text-xs">查迁移</Link>}
                     {!bike.id.startsWith("demo-") && (

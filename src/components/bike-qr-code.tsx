@@ -29,7 +29,7 @@ export function BikeQrCode({ bikeId, label }: { bikeId: string; label: string })
       ) : (
         <div className="campus-skeleton size-[156px] rounded-lg" />
       )}
-      <p className="text-[11.5px] text-campus-muted">扫码仅展示车辆颜色品牌与留言入口，不公开电话和车架号</p>
+      <p className="text-[11.5px] text-campus-muted">扫码不显示电话和车架号</p>
       <Link href={path} className="text-xs font-semibold text-campus-brand hover:underline">
         打开车辆公开页 ›
       </Link>

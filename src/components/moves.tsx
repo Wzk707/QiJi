@@ -62,8 +62,8 @@ export function Moves({notices,place,compose,photo}:{notices:Relocation[];place?
     </header>
     {admin&&compose?<Composer notices={notices}/>:!notices.length?<section className="campus-panel space-y-3 p-6">
       <h2 className="font-bold">暂无迁移公告</h2>
-      <Link href="/archive" className="block text-campus-brand">查看车辆档案及挪车提醒 ›</Link>
-      <p className="text-sm text-campus-muted">仍未找到车辆，请联系校园管理部门核查。</p>
+      <Link href="/archive" className="block text-campus-brand">查看挪车提醒 ›</Link>
+      <p className="text-sm text-campus-muted">找不到车时，可联系校园管理部门。</p>
     </section>:photo?<SearchPhoto/>:<>
       <section className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <select className="campus-control min-w-0" aria-label="原校区" value={zone} onChange={e=>{setZone(e.target.value);setOrigin("");}}>
@@ -89,8 +89,8 @@ function SearchPhoto() {
     try {
       const data = await campusApi.searchRelocation(await preparePhoto(file));
       setResult(data);
-      setMessage(data.online?"已检索 "+data.indexed+" / "+data.total+" 批。整张现场照片仅供比对，请核实车辆细节。":
-        "当前仅可核对相同照片，请结合原停放地点及日期查阅公告。");
+      setMessage(data.online?"已检索 "+data.indexed+" / "+data.total+" 批。请核对车辆细节。":
+        "当前仅支持相同照片，可按地点和日期查询。");
     } catch(e){setMessage(getErrorMessage(e));}finally{setBusy(false);}
   }
   return <section className="campus-panel space-y-4 p-4">
@@ -156,7 +156,7 @@ function Composer({notices}:{notices:Relocation[]}) {
         <option value="">选择校区与建筑</option>{CAMPUS_ZONES.map(z=><optgroup label={z} key={z}>
           {CAMPUS_PLACES.filter(p=>p.zone===z).map(p=><option value={p.id} key={p.id}>{p.label}</option>)}</optgroup>)}</select></label>
       <label>具体位置<input name="detail" maxLength={60} className="campus-control mt-1" placeholder="如南门台阶旁"/></label>
-      <label>暂存地点<input name="destination" list="recent-destinations" required maxLength={80} className="campus-control mt-1" placeholder="填写实际取车位置"/></label>
+      <label>暂存地点<input name="destination" list="recent-destinations" required maxLength={80} className="campus-control mt-1" placeholder="取车位置"/></label>
       <datalist id="recent-destinations">{[...new Set(notices.filter(n=>!n.ended).map(n=>n.destination))].map(d=><option key={d} value={d}/>)}</datalist>
       <label>迁移数量<input name="count" type="number" required min={1} max={9999} className="campus-control mt-1"/></label>
       <label>迁移时间（北京时间）<input type="datetime-local" value={time} onChange={e=>setTime(e.target.value)} required className="campus-control mt-1"/></label>
@@ -180,11 +180,11 @@ function Composer({notices}:{notices:Relocation[]}) {
         <BikePhoto src={src} width={320} height={240} alt={"现场照片 "+(n+1)} className="w-full rounded-lg"/>
         {!draft&&<button type="button" disabled={busy} className="py-2" onClick={()=>setImages(old=>old.map((a,j)=>j===i?a.filter((_,k)=>k!==n):a))}>移除</button>}
       </div>)}</div></div>)}
-    <p className="text-campus-muted">公告公开可见，请避开人脸、车架号和联系方式。每组 1–3 张。</p>
+    <p className="text-campus-muted">每组 1–3 张。公开照片请避开人脸、车架号和联系方式。</p>
     {error&&<p role="alert" className="text-red-700">{error}</p>}
     {draft?<div className="flex justify-between"><button type="button" disabled={busy} onClick={()=>setDraft(undefined)}>返回修改</button>
       <button type="button" className="campus-button" disabled={busy} onClick={()=>void publish()}>{busy?"发布中…":"确认发布"}</button></div>:
-      <button className="campus-button w-full" disabled={busy}>生成公告预览</button>}
+      <button className="campus-button w-full" disabled={busy}>预览公告</button>}
   </form>;
 }
 
