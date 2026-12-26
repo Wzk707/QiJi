@@ -12,20 +12,148 @@ interface CampusParkingMapProps {
   onReportViolation: (zone: ParkingZoneStat) => void;
 }
 
+// Standard WGS-84 -> GCJ-02 offset transform for AMap accuracy in mainland China.
+function wgs84ToGcj02(lat: number, lng: number): [number, number] {
+  const pi = Math.PI;
+  const a = 6378245.0;
+  const ee = 0.00669342162296594323;
+  const x = lng - 105.0;
+  const y = lat - 35.0;
+  let dLat = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+  dLat += ((20.0 * Math.sin(6.0 * x * pi) + 20.0 * Math.sin(2.0 * x * pi)) * 2.0) / 3.0;
+  dLat += ((20.0 * Math.sin(y * pi) + 40.0 * Math.sin((y / 3.0) * pi)) * 2.0) / 3.0;
+  dLat += ((160.0 * Math.sin((y / 12.0) * pi) + 320 * Math.sin((y * pi) / 30.0)) * 2.0) / 3.0;
+
+  let dLng = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+  dLng += ((20.0 * Math.sin(6.0 * x * pi) + 20.0 * Math.sin(2.0 * x * pi)) * 2.0) / 3.0;
+  dLng += ((20.0 * Math.sin(x * pi) + 40.0 * Math.sin((x / 3.0) * pi)) * 2.0) / 3.0;
+  dLng += ((150.0 * Math.sin((x / 12.0) * pi) + 300.0 * Math.sin((x / 30.0) * pi)) * 2.0) / 3.0;
+
+  const radLat = (lat / 180.0) * pi;
+  let magic = Math.sin(radLat);
+  magic = 1 - ee * magic * magic;
+  const sqrtMagic = Math.sqrt(magic);
+  dLat = (dLat * 180.0) / (((a * (1 - ee)) / (magic * sqrtMagic)) * pi);
+  dLng = (dLng * 180.0) / ((a / sqrtMagic) * Math.cos(radLat) * pi);
+  return [lng + dLng, lat + dLat]; // [lng, lat] for AMap
+}
+
+interface AMapMarkerInstance {
+  on: (event: string, cb: () => void) => void;
+  setMap: (map: unknown) => void;
+}
+interface AMapInstance {
+  setCenter: (pos: [number, number]) => void;
+  setZoomAndCenter: (zoom: number, pos: [number, number]) => void;
+  add: (overlay: unknown) => void;
+  remove: (overlays: unknown[]) => void;
+  destroy: () => void;
+}
+interface AMapNamespace {
+  Map: new (el: HTMLElement, opts: Record<string, unknown>) => AMapInstance;
+  Polygon: new (opts: Record<string, unknown>) => unknown;
+  Marker: new (opts: Record<string, unknown>) => AMapMarkerInstance;
+  CircleMarker: new (opts: Record<string, unknown>) => unknown;
+  Pixel: new (x: number, y: number) => unknown;
+}
+
+declare global {
+  interface Window {
+    _AMapSecurityConfig?: { serviceHost: string };
+    AMap?: AMapNamespace;
+  }
+}
+
+function pinHtml(zone: ParkingZoneStat, isSelected: boolean): string {
+  const alert = zone.pendingViolationsCount > 0 || zone.crowdLevel === "紧张";
+  const bg = isSelected ? (alert ? "#d97706" : "#2563eb") : "#ffffff";
+  const fg = isSelected ? "#ffffff" : (alert ? "#d97706" : "#2563eb");
+  const border = alert ? "#d97706" : "#2563eb";
+  return `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);cursor:pointer;">
+    <div style="min-width:28px;height:28px;padding:0 6px;border-radius:8px;background:${bg};color:${fg};border:2px solid ${border};font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;gap:2px;box-shadow:0 3px 10px rgba(14,34,61,.22);white-space:nowrap;">
+      P${zone.occupied > 0 ? `<span style="font-size:10px;opacity:.9;">${zone.occupied}</span>` : ""}
+    </div>
+    <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid ${border};margin-top:-1px;"></div>
+  </div>`;
+}
+
+function loadAmapScript(key: string): Promise<AMapNamespace> {
+  if (window.AMap) return Promise.resolve(window.AMap);
+  return new Promise((resolve, reject) => {
+    // Route AMap security verification strictly through our own server proxy (never expose AMAP_SECURITY_CODE).
+    window._AMapSecurityConfig = {
+      serviceHost: `${window.location.origin}/_AMapService`,
+    };
+    const existing = document.querySelector<HTMLScriptElement>('script[data-qiji-amap="1"]');
+    if (existing) {
+      existing.addEventListener("load", () => (window.AMap ? resolve(window.AMap) : reject(new Error("AMap missing"))));
+      existing.addEventListener("error", () => reject(new Error("AMap script error")));
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(key)}`;
+    script.async = true;
+    script.dataset.qijiAmap = "1";
+    script.onload = () => (window.AMap ? resolve(window.AMap) : reject(new Error("AMap init failed")));
+    script.onerror = () => reject(new Error("AMap script load failed"));
+    document.head.appendChild(script);
+  });
+}
+
 export function CampusParkingMap({ zones, onReportViolation }: CampusParkingMapProps) {
+  const amapKey = process.env.NEXT_PUBLIC_AMAP_KEY?.trim() ?? "";
   const containerRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<LeafletMap | null>(null);
-  const markersRef = useRef<LayerGroup | null>(null);
+  const amapRef = useRef<AMapInstance | null>(null);
+  const amapMarkersRef = useRef<AMapMarkerInstance[]>([]);
+  const leafletMapRef = useRef<LeafletMap | null>(null);
+  const leafletLayerRef = useRef<LayerGroup | null>(null);
+  const [engine, setEngine] = useState<"amap" | "osm">(amapKey ? "amap" : "osm");
   const [selectedId, setSelectedId] = useState<string>(zones[0]?.id ?? "");
   const [locating, setLocating] = useState(false);
   const [locStatus, setLocStatus] = useState("");
 
   const selected = zones.find((z) => z.id === selectedId) ?? zones[0];
 
+  // Initialize AMap (when NEXT_PUBLIC_AMAP_KEY is configured) or fallback to Leaflet + OSM.
   useEffect(() => {
     let active = true;
     async function init() {
-      if (!containerRef.current || mapRef.current) return;
+      if (!containerRef.current) return;
+
+      if (amapKey) {
+        try {
+          const AMap = await loadAmapScript(amapKey);
+          if (!active || !containerRef.current) return;
+          const center = wgs84ToGcj02(CAMPUS_MAP_CENTER[0], CAMPUS_MAP_CENTER[1]);
+          const map = new AMap.Map(containerRef.current, {
+            center,
+            zoom: 16,
+            zooms: [14, 19],
+            viewMode: "2D",
+            mapStyle: "amap://styles/whitesmoke",
+          });
+          const polygonPath = CAMPUS_OPERATIONAL_BOUNDS.map(([lat, lng]) => wgs84ToGcj02(lat, lng));
+          map.add(
+            new AMap.Polygon({
+              path: polygonPath,
+              strokeColor: "#2563eb",
+              strokeWeight: 2,
+              strokeStyle: "dashed",
+              fillColor: "#2563eb",
+              fillOpacity: 0.05,
+            }),
+          );
+          amapRef.current = map;
+          setEngine("amap");
+          return;
+        } catch {
+          if (!active) return;
+          setEngine("osm");
+        }
+      }
+
+      // Fallback: OpenStreetMap via Leaflet
+      if (!containerRef.current || leafletMapRef.current) return;
       const L = await import("leaflet");
       if (!active || !containerRef.current) return;
 
@@ -51,57 +179,81 @@ export function CampusParkingMap({ zones, onReportViolation }: CampusParkingMapP
         fillOpacity: 0.05,
       }).addTo(map);
 
-      markersRef.current = L.layerGroup().addTo(map);
-      mapRef.current = map;
+      leafletLayerRef.current = L.layerGroup().addTo(map);
+      leafletMapRef.current = map;
       setTimeout(() => map.invalidateSize(), 150);
     }
+
     void init();
     return () => {
       active = false;
-      if (mapRef.current) {
-        mapRef.current.remove();
-        mapRef.current = null;
-        markersRef.current = null;
+      if (amapRef.current) {
+        amapRef.current.destroy();
+        amapRef.current = null;
+        amapMarkersRef.current = [];
+      }
+      if (leafletMapRef.current) {
+        leafletMapRef.current.remove();
+        leafletMapRef.current = null;
+        leafletLayerRef.current = null;
       }
     };
-  }, []);
+  }, [amapKey]);
 
+  // Render parking pins on active map engine
   useEffect(() => {
     let cancelled = false;
     async function renderPins() {
-      const group = markersRef.current;
+      if (engine === "amap" && amapRef.current && window.AMap) {
+        const AMap = window.AMap;
+        if (amapMarkersRef.current.length) {
+          amapRef.current.remove(amapMarkersRef.current);
+          amapMarkersRef.current = [];
+        }
+        const nextMarkers: AMapMarkerInstance[] = [];
+        for (const zone of zones) {
+          const isSelected = zone.id === selected?.id;
+          const pos = wgs84ToGcj02(zone.lat, zone.lng);
+          const marker = new AMap.Marker({
+            position: pos,
+            content: pinHtml(zone, isSelected),
+            offset: new AMap.Pixel(0, 0),
+          });
+          marker.on("click", () => {
+            setSelectedId(zone.id);
+            amapRef.current?.setCenter(pos);
+          });
+          amapRef.current.add(marker);
+          nextMarkers.push(marker);
+        }
+        amapMarkersRef.current = nextMarkers;
+        return;
+      }
+
+      const group = leafletLayerRef.current;
       if (!group) return;
       const L = await import("leaflet");
-      if (cancelled || !markersRef.current) return;
+      if (cancelled || !leafletLayerRef.current) return;
       group.clearLayers();
 
       for (const zone of zones) {
         const isSelected = zone.id === selected?.id;
-        const alert = zone.pendingViolationsCount > 0 || zone.crowdLevel === "紧张";
-        const bg = isSelected ? (alert ? "#d97706" : "#2563eb") : "#ffffff";
-        const fg = isSelected ? "#ffffff" : (alert ? "#d97706" : "#2563eb");
-        const border = alert ? "#d97706" : "#2563eb";
         const icon = L.divIcon({
           className: "qiji-p-marker",
-          html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);">
-            <div style="min-width:28px;height:28px;padding:0 6px;border-radius:8px;background:${bg};color:${fg};border:2px solid ${border};font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;gap:2px;box-shadow:0 3px 10px rgba(14,34,61,.22);white-space:nowrap;">
-              P${zone.occupied > 0 ? `<span style="font-size:10px;opacity:.9;">${zone.occupied}</span>` : ""}
-            </div>
-            <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid ${border};margin-top:-1px;"></div>
-          </div>`,
+          html: pinHtml(zone, isSelected),
           iconSize: [0, 0],
           iconAnchor: [0, 0],
         });
         const marker = L.marker([zone.lat, zone.lng], { icon }).addTo(group);
         marker.on("click", () => {
           setSelectedId(zone.id);
-          mapRef.current?.panTo([zone.lat, zone.lng], { animate: true });
+          leafletMapRef.current?.panTo([zone.lat, zone.lng], { animate: true });
         });
       }
     }
     void renderPins();
     return () => { cancelled = true; };
-  }, [zones, selected?.id]);
+  }, [zones, selected?.id, engine]);
 
   function handleLocate() {
     if (!navigator.geolocation) {
@@ -114,16 +266,32 @@ export function CampusParkingMap({ zones, onReportViolation }: CampusParkingMapP
       async (pos) => {
         setLocating(false);
         const { latitude, longitude } = pos.coords;
-        if (mapRef.current) {
+        if (engine === "amap" && amapRef.current && window.AMap) {
+          const gcj = wgs84ToGcj02(latitude, longitude);
+          amapRef.current.setZoomAndCenter(17, gcj);
+          amapRef.current.add(
+            new window.AMap.CircleMarker({
+              center: gcj,
+              radius: 7,
+              strokeColor: "#ffffff",
+              strokeWeight: 2,
+              fillColor: "#10b981",
+              fillOpacity: 1,
+            }),
+          );
+          setLocStatus("已定位到当前位置。");
+          return;
+        }
+        if (leafletMapRef.current) {
           const L = await import("leaflet");
-          mapRef.current.setView([latitude, longitude], 17, { animate: true });
+          leafletMapRef.current.setView([latitude, longitude], 17, { animate: true });
           L.circleMarker([latitude, longitude], {
             radius: 7,
             color: "#ffffff",
             weight: 2,
             fillColor: "#10b981",
             fillOpacity: 1,
-          }).addTo(mapRef.current).bindTooltip("我的位置", { direction: "top" });
+          }).addTo(leafletMapRef.current).bindTooltip("我的位置", { direction: "top" });
           setLocStatus("已定位到当前位置。");
         }
       },
