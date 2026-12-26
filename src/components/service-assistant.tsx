@@ -16,9 +16,12 @@ type Turn = ServiceReply & { question?: string };
 
 function Conversation({role, start}: {role: DemoRole; start?: string}) {
   const admin = role === "admin";
-  const first = admin ? "今日简报" : start === "lost" ? "车辆去向" : start === "progress" ? "上报进度" : "挪车提醒";
+  const first = admin ? (start==="overdue"?"逾期工单":"今日简报") : start === "lost" ? "车辆去向" : start === "progress" ? "上报进度" : "挪车提醒";
   const [turns,setTurns] = useState<Turn[]>([]);
   const [busy,setBusy] = useState(true);
+  const [expanded,setExpanded]=useState(false);
+  const primary=admin?["今日简报","逾期工单","重点巡查","发布公告"]:["车辆去向","照片找车","违停上报","上报进度"];
+  const shortcuts=expanded?[...primary,...(admin?staff:student).filter(t=>!primary.includes(t))]:primary;
   const [input,setInput] = useState("");
   const [done,setDone] = useState<string[]>([]);
   const [feedback,setFeedback] = useState("");
@@ -49,7 +52,7 @@ function Conversation({role, start}: {role: DemoRole; start?: string}) {
         setDone(ids=>[...ids,move.messageId]);
         setTurns(list=>[...list,{question,text:"已确认挪车。",rows:[]}]);
       } else {
-        const reply = await campusApi.service(question,role);
+        const reply = await campusApi.service(question,role,turns.at(-1)?.filters);
         setTurns(list=>[...list.slice(-19),{question,...reply}]);
       }
     } catch(error) {
@@ -65,14 +68,18 @@ function Conversation({role, start}: {role: DemoRole; start?: string}) {
   }
 
   return <main id="campus-content" tabIndex={-1} className="campus-width">
-    <div className="mx-auto flex min-h-[78dvh] max-w-3xl flex-col gap-4 py-4">
+    <div className="mx-auto flex min-h-[calc(100dvh-9rem)] max-w-3xl flex-col gap-4 py-4">
       <header className="flex items-center justify-between">
         <h1 className="text-xl font-bold">小智 · {admin?"治理助手":"骑行助手"}</h1>
         <button disabled={busy} onClick={()=>{setTurns([]); setInput(""); setFeedback("");}} className="px-2 py-3 text-sm text-campus-brand">清空对话</button>
       </header>
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-        {(admin?staff:student).map(tool=><button key={tool} disabled={busy} onClick={()=>void ask(tool)}
-          className="min-h-11 rounded-xl border border-campus-line bg-white text-sm font-medium text-campus-ink transition-colors hover:border-campus-brand hover:bg-campus-soft hover:text-campus-brand disabled:opacity-60">{tool}</button>)}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {shortcuts.map(tool=><button key={tool} disabled={busy} onClick={()=>void ask(tool)}
+          className="min-h-11 first:bg-campus-soft rounded-xl border border-campus-line bg-white text-sm font-medium text-campus-ink transition-colors hover:border-campus-brand hover:bg-campus-soft hover:text-campus-brand disabled:opacity-60">{tool}</button>)}
+      </div>
+      <div className="flex items-center justify-between gap-2">
+      {turns.length<=1&&<button className="text-left text-sm font-medium text-campus-brand" disabled={busy} onClick={()=>void ask(admin?"本周哪里违停最多？":"昨天停在图书馆的自行车不见了")}>{admin?"本周哪里违停最多？":"昨天停在图书馆的自行车不见了"} ›</button>}
+      <button aria-expanded={expanded} className="ml-auto shrink-0 py-2 text-sm text-campus-muted" onClick={()=>setExpanded(!expanded)}>{expanded?"收起服务":"全部服务"}</button>
       </div>
       <ol role="log" aria-label="小智服务" className="grow space-y-5 text-sm leading-6 [overflow-wrap:anywhere]">
         {turns.map((turn,i)=><li key={i} ref={i===turns.length-1?latest:null} className="scroll-mb-40">

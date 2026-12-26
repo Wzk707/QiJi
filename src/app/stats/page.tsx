@@ -24,7 +24,7 @@ function ViolationHotspots({ entries }: { entries: CampusDashboard["violationHot
           {entries.map((entry, i) => (
             <li key={entry.label}>
               <div className="flex items-center justify-between gap-2 text-sm">
-                <span className={i === 0 ? "truncate font-semibold text-campus-ink" : "truncate font-medium text-slate-700"}>
+                <span className={i === 0 ? "break-words font-semibold text-campus-ink" : "break-words font-medium text-slate-700"}>
                   {entry.label}
                 </span>
                 <strong className="shrink-0 font-bold text-campus-navy tabular-nums">{entry.count} 条</strong>
@@ -41,20 +41,20 @@ function ViolationHotspots({ entries }: { entries: CampusDashboard["violationHot
 }
 
 function ParkingOrderRanking({ entries }: { entries: CampusDashboard["parkingHeatRanking"] }) {
-  const max = Math.max(1, ...entries.map((e) => e.registeredCount + e.pendingViolationsCount + e.openReportsCount));
+  const max = Math.max(1, ...entries.map((e) => e.pendingViolationsCount));
   return (
     <section className="campus-panel p-4 sm:p-5">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-[15px] font-bold text-campus-ink">停放区秩序排行</h2>
+        <h2 className="text-[15px] font-bold text-campus-ink">未结违停排行</h2>
         <span className="text-xs text-campus-muted">登记 · 违停</span>
       </div>
       <ol className="mt-3 space-y-2.5">
         {entries.map((entry, i) => {
-          const total = entry.registeredCount + entry.pendingViolationsCount + entry.openReportsCount;
+          const total = entry.pendingViolationsCount;
           return (
             <li key={entry.id}>
               <div className="flex items-center justify-between gap-2 text-sm">
-                <span className={i === 0 ? "truncate font-semibold text-campus-ink" : "truncate font-medium text-slate-700"}>
+                <span className={i === 0 ? "break-words font-semibold text-campus-ink" : "break-words font-medium text-slate-700"}>
                   {entry.zone} · {entry.name}
                 </span>
                 <strong className="shrink-0 font-bold text-campus-navy tabular-nums">
@@ -152,6 +152,23 @@ export default async function StatsPage() {
             <ParkingOrderRanking entries={data.parkingHeatRanking} />
           </div>
 
+          <section className="campus-panel p-4">
+            <div className="flex flex-wrap justify-between gap-2">
+              <h2 className="font-bold">近七日工单</h2>
+              <Link className="text-sm text-campus-terra" href="/agent?service=overdue">超 24 小时未结 {data.overdue} 单 ›</Link>
+            </div>
+            <p className="my-3 text-xs"><span className="text-campus-brand">■ 新增</span>　<span className="text-campus-terra">■ 结案</span></p>
+            <div className="grid grid-cols-7 text-center text-xs tabular-nums">
+              {data.trend.map(d=><div key={d.date}>
+                <div className="mb-2 flex h-24 items-end justify-center gap-1 border-b border-campus-line">
+                  {[d.reported,d.closed].map((n,i)=><div key={i} className="w-1/3 max-w-6">
+                    {n}<div className={i?"rounded-t bg-campus-terra":"rounded-t bg-campus-brand"}
+                      style={{height:72*n/Math.max(1,...data.trend.flatMap(t=>[t.reported,t.closed]))}}/>
+                  </div>)}
+                </div>{d.date}
+              </div>)}
+            </div>
+          </section>
           <CampusZoneMap
             places={data.zonePlaces}
             totalItems={data.totalItems}

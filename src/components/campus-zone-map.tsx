@@ -33,9 +33,9 @@ export function CampusZoneMap({
     <section className="campus-panel p-4 sm:p-5" aria-labelledby="zone-map-heading">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 id="zone-map-heading" className="text-[15px] font-bold text-campus-ink">三区停放点分布</h2>
+          <h2 id="zone-map-heading" className="text-[15px] font-bold text-campus-ink">三区违停工单分布</h2>
           <p className="mt-0.5 text-xs text-campus-muted">
-            已标注停放点 {mappedPlaceItems} / {totalItems} 条
+            已定位工单 {mappedPlaceItems} / {totalItems} 条
           </p>
         </div>
         <div className="zone-tabs" role="group" aria-label="切换校区">

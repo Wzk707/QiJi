@@ -15,7 +15,7 @@ import { BikeQrCode } from "./bike-qr-code";
 import { useDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
 
-export function BikeArchiveHub() {
+export function BikeArchiveHub({demoMode}:{demoMode:boolean}) {
   const role = useDemoRole();
   const [bikes, setBikes] = useState<OwnerBikeProfile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -33,6 +33,7 @@ export function BikeArchiveHub() {
   const [frameNumber, setFrameNumber] = useState("");
   const [bikeZone, setBikeZone] = useState<CampusZone>("中区");
   const [bikePlaceId, setBikePlaceId] = useState<CampusPlaceId>("weizhuang-dining");
+  const [matchScenes,setMatchScenes]=useState(false);
   const [bikePhoto, setBikePhoto] = useState<string>();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -86,16 +87,16 @@ export function BikeArchiveHub() {
         color: color.trim(),
         frameNumber: frameNumber.trim(),
         parkingZoneId: bikePlaceId,
-        imageUrl: bikePhoto,
+        imageUrl: bikePhoto,matchScenes:Boolean(bikePhoto&&matchScenes),
       }, role);
       setBrand("");
       setColor("");
       setFrameNumber("");
-      setBikePhoto(undefined);
+      setBikePhoto(undefined);setMatchScenes(false);
       if (fileRef.current) fileRef.current.value = "";
       setShowAdd(false);
       setQrOpenId(bike.id);
-      setNotice("车辆电子档案已生成，可保存专属二维码贴纸。");
+      setNotice(matchScenes&&!bike.sceneReady?"档案已生成，照片比对暂不可用。仍可接收关联工单提醒。":"车辆电子档案已生成，可保存专属二维码贴纸。");
       setRefresh((n) => n + 1);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -106,6 +107,7 @@ export function BikeArchiveHub() {
 
   async function confirmMoved(bikeId: string, messageId: string) {
     if (busyId) return;
+    if(!window.confirm("确认已挪车？对应提醒和关联工单将关闭。"))return;
     setBusyId(messageId);
     setError("");
     setNotice("");
@@ -236,6 +238,7 @@ export function BikeArchiveHub() {
                 <input ref={fileRef} type="file" accept={supportedPhotos.join(",")} className="sr-only" onChange={(e) => void pickPhoto(e.target.files?.[0])} />
               </label>
               {bikePhoto && <Image unoptimized src={bikePhoto} alt="预览" width={48} height={36} className="h-9 w-12 rounded-md object-cover border border-campus-line" />}
+              {bikePhoto&&<label className="flex w-full items-center gap-2 text-sm"><input type="checkbox" checked={matchScenes} onChange={e=>setMatchScenes(e.target.checked)}/>允许百炼分析车辆照片，用于常停点相似车辆提醒</label>}
               <button type="submit" className="campus-button ml-auto min-h-9 px-4 text-xs" disabled={busyId === "create"}>
                 {busyId === "create" ? "登记中…" : "生成档案与二维码"}
               </button>
@@ -262,6 +265,7 @@ export function BikeArchiveHub() {
               const qrOpen = qrOpenId === bike.id;
               return (
                 <li id={bike.id} key={bike.id} className="campus-panel flex min-w-0 flex-col gap-3 p-4">
+                  <div className="flex items-center justify-between rounded-xl bg-campus-brand px-4 py-3 text-xs text-white"><strong>PTU · 车辆电子档案</strong><span className="font-mono">{bike.id.slice(-8).toUpperCase()}</span></div>
                   <div className="flex min-w-0 items-start gap-3">
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-1.5">
@@ -290,7 +294,7 @@ export function BikeArchiveHub() {
                       {qrOpen ? "收起二维码" : "二维码贴纸"}
                     </button>
                     <Link href={`/bikes/${encodeURIComponent(bike.id)}`} className="campus-button campus-button--secondary min-h-8 px-3 text-xs">
-                      模拟扫码挪车 ›
+                      {demoMode?"模拟扫码挪车":"查看扫码页"} ›
                     </Link>
                     {role !== "admin" && <Link href="/agent?service=lost" className="campus-button campus-button--secondary min-h-8 px-3 text-xs">查迁移</Link>}
                     {!bike.id.startsWith("demo-") && (
@@ -322,11 +326,11 @@ export function BikeArchiveHub() {
                                   disabled={busyId === m.id}
                                   onClick={() => void confirmMoved(bike.id, m.id)}
                                 >
-                                  已挪走
+                                  确认已挪车
                                 </button>
                               ) : m.status === "admin_closed" ? (
                                 "管理员已结案"
-                              ) : formatCampusDate(m.createdAt)}
+                              ) : m.kind==="move_request"?"已完成":formatCampusDate(m.createdAt)}
                             </span>
                           </li>
                         ))}

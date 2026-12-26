@@ -1,3 +1,4 @@
+import { moveAlerts } from "@/lib/db/move-alerts";
 import { demoSession, isDemoModeEnabled, sessionActorKey } from "@/app/api/_session";
 import { HomeWorkbench } from "@/components/home-workbench";
 import { publicViolation, publicZombie } from "@/lib/db/public-governance";
@@ -7,7 +8,7 @@ import { computeParkingZoneStats } from "@/lib/parking-zones";
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const [{ items, bikes = [], violations = [], zombies = [] }, rawSession] = await Promise.all([
+  const [{ items, relocations=[], bikes = [], violations = [], zombies = [] }, rawSession] = await Promise.all([
     readDatabase(),
     demoSession(),
   ]);
@@ -32,6 +33,7 @@ export default async function Home() {
 
   return (
     <HomeWorkbench
+      alertCount={ownerKey?moveAlerts(studentBikes,relocations).length:0}
       demoMode={demoMode}
       registeredCount={bikes.length}
       myPendingMoveRequests={myPendingMoveRequests}

@@ -80,15 +80,18 @@ async function personal<T>(path: string, role: DemoRole, options?: RequestInit, 
 }
 
 export const campusApi = {
-  publishRelocation(batch: import("@/types/relocation").Batch & {before:string[];after:string[]}) {
+  publishRelocation(batch: import("@/types/relocation").Batch & {before:string[];after:string[];ticketIds?:string[]}) {
     return personal<import("@/types/relocation").Relocation>("/relocations","admin",{method:"POST",body:JSON.stringify(batch)});
+  },
+  changeBatch(input:{id:string;revision:string;action:"correct"|"withdraw"|"end";destination:string;reason:string;count:number}){
+    return personal<import("@/types/relocation").Relocation>("/relocations","admin",{method:"PATCH",body:JSON.stringify(input)});
   },
   searchRelocation(image:string) {
     return personal<{results:(import("@/types/relocation").Relocation & {score:number;index:number})[];online:boolean;indexed:number;total:number}>("/relocations/search","loser",{method:"POST",body:JSON.stringify({image})});
   },
-  service(message: string, role: DemoRole) {
+  service(message: string, role: DemoRole, filters?:import("@/types/service").ServiceReply["filters"]) {
     return personal<import("@/types/service").ServiceReply>("/agent/service", role, {
-      method: "POST", body: JSON.stringify({message}),
+      method: "POST", body: JSON.stringify({message,filters}),
     });
   },
   duplicates(signal: AbortSignal) {
@@ -142,7 +145,7 @@ export const campusApi = {
     });
   },
   me(role: DemoRole, signal?: AbortSignal) {
-    return personal<{bikeCount:number;reportCount:number;pendingMoves:number}>("/me", role, { signal });
+    return personal<{bikeCount:number;reportCount:number;pendingMoves:number;alerts:import("@/types/service").ServiceRow[]}>("/me", role, { signal });
   },
   health(signal?: AbortSignal) {
     return request<HealthStatus>("/health", { signal });
@@ -180,7 +183,7 @@ export const campusApi = {
   createViolation(input: CreateViolationInput, role: DemoRole) {
     return personal<{ violation: PublicViolation }>("/violations", role, { method: "POST", body: JSON.stringify(input) });
   },
-  updateViolation(id: string, payload: { action: "notify" | "resolve" | "merge"; duplicateId?: string; linkedBikeId?: string; resolutionNote?: string }) {
+  updateViolation(id: string, payload: { action: "notify" | "resolve" | "merge" | "separate"; duplicateId?: string; linkedBikeId?: string; resolutionNote?: string }) {
     return personal<{ violation: PublicViolation }>(`/violations/${encodeURIComponent(id)}`, "admin", {
       method: "PATCH",
       body: JSON.stringify(payload),

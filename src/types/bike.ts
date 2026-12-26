@@ -17,6 +17,7 @@ export interface BikeMessage {
 }
 
 export interface BikeProfile {
+  sceneVector?: number[];
   id: string;
   ownerId: string;
   brand: string;
@@ -39,11 +40,13 @@ export interface PublicBikeProfile {
   createdAt: string;
 }
 
-export interface OwnerBikeProfile extends Omit<BikeProfile, "ownerId" | "frameNumber"> {
+export interface OwnerBikeProfile extends Omit<BikeProfile, "ownerId" | "frameNumber" | "sceneVector"> {
+  sceneReady?:boolean;
   maskedFrameNumber: string;
 }
 
 export interface CreateBikeInput {
+  matchScenes?:boolean;
   brand: string;
   vehicleType: ItemCategory;
   color: string;
@@ -54,6 +57,7 @@ export interface CreateBikeInput {
 
 export interface ParkingViolation {
   photoVector?: number[];
+  separateIds?:string[];
   reports?: ParkingViolation[];
 
   id: string;
@@ -71,7 +75,7 @@ export interface ParkingViolation {
   resolvedAt?: string;
 }
 
-export type PublicViolation = Omit<ParkingViolation, "reporterId" | "photoVector" | "reports"> & { reportCount?: number };
+export type PublicViolation = Omit<ParkingViolation, "reporterId" | "photoVector" | "reports" | "separateIds"> & { reportCount?: number };
 
 export interface CreateViolationInput {
   campusPlaceId?: CampusPlaceId;

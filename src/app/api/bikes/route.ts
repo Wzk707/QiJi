@@ -1,3 +1,4 @@
+import { embed } from "@/lib/ai/embedding";
 import { randomUUID } from "node:crypto";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
 import { withIdempotency } from "@/lib/domain/idempotency";
@@ -24,6 +25,7 @@ function toOwnerView(bike: BikeProfile): OwnerBikeProfile {
     imageUrl: bike.imageUrl,
     parkingZoneId: bike.parkingZoneId,
     parkingZoneLabel: bike.parkingZoneLabel,
+    sceneReady:Boolean(bike.sceneVector),
     maskedFrameNumber: maskFrameNumber(bike.frameNumber),
     messages: bike.messages ?? [],
     createdAt: bike.createdAt,
@@ -63,7 +65,7 @@ export function POST(request: Request): Promise<Response> {
     const result = await withIdempotency<{ bike: OwnerBikeProfile }>(
       request,
       `bikes:create:${ownerKey}`,
-      { brand, vehicleType, color, frameNumber: normalizedFrame, parkingZoneId: place?.id ?? null },
+      { brand, vehicleType, color, imageUrl, matchScenes:body.matchScenes===true, frameNumber: normalizedFrame, parkingZoneId: place?.id ?? null },
       async (idempotency) => {
         const bike: BikeProfile = {
           id: randomUUID(),
@@ -72,6 +74,8 @@ export function POST(request: Request): Promise<Response> {
           vehicleType,
           color,
           imageUrl,
+          sceneVector: body.matchScenes===true && imageUrl?.startsWith("data:") && process.env.DASHSCOPE_API_KEY?.trim()
+            ? await embed({image:imageUrl}) : undefined,
           frameNumber,
           parkingZoneId: place?.id,
           parkingZoneLabel: place?.label,

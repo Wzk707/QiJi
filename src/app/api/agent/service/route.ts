@@ -1,3 +1,4 @@
+import { moveAlerts } from "@/lib/db/move-alerts";
 import { source } from "@/types/relocation";
 import { readDatabase } from "@/lib/db/store";
 import { computeParkingZoneStats } from "@/lib/parking-zones";
@@ -45,13 +46,19 @@ export function POST(request: Request) {
   return rateLimited(request, async () => {
     const user = await actor(request);
     const admin = user.role === "admin";
-    const message = requiredString((await readObject(request)).message,"业务问题",300);
-    const tool = await intentOf(message,admin);
+    const body=await readObject(request);
+    const message = requiredString(body.message,"业务问题",300);
+    const follow = !admin && body.filters && typeof body.filters==="object" &&
+      (/^(那|换|只看|再查|还有|有没有|改成)/.test(message)||/呢$|之前|以后|之后|以前/.test(message))
+      && !/上报|档案|推荐|违停|照片/.test(message);
+    const prior = follow ? body.filters as ServiceReply["filters"] : undefined;
+    const tool = prior?"迁移公告":await intentOf(message,admin);
     const reply = (text:string, rows:ServiceRow[] = [], report=false) => json<ServiceReply>({text,rows,report});
     if (!tool) return reply("我可以帮你办理这些业务："+(admin ? staff : student).join("、")+"。");
     const {bikes=[],violations=[],zombies=[],relocations=[],items} = await readDatabase();
-    const place = findCampusLandmark(message)?.place;
-    const zone = message.match(/西区|中区|东区/)?.[0];
+    const area=message.match(/西区|中区|东区/)?.[0];
+    const place = findCampusLandmark(message)?.place ?? (area?undefined:campusPlace(prior?.place));
+    const zone = place?.zone??area??(typeof prior?.zone==="string"?prior.zone.match(/西区|中区|东区/)?.[0]:undefined);
     const now = Date.now();
     const day = 86400000;
     const today = Math.floor((now+28800000)/day)*day-28800000;
@@ -59,9 +66,15 @@ export function POST(request: Request) {
     const status = {pending:"待处理",notified:"已通知",resolved:"已结案"};
     if(tool==="发布公告" && admin) return reply("填写实际迁移信息，核对预览后再发布。",[{title:"新建迁移公告",href:"/moves?new=1"}]);
     if(tool==="照片找车") return reply("上传自行车照片，查看相似的迁移现场。",[{title:"选择照片",href:"/moves?photo=1"}]);
+    const clock=message.match(/(上午|下午|晚上)?([0-9]{1,2}|[一二两三四五六七八九十])(?:点|时)/);
+    const h=clock ? Number(clock[2].replace(/[一二两三四五六七八九十]/,x=>String("零一二三四五六七八九十".indexOf(x==="两"?"二":x)))) : undefined;
+    const hour=h!==undefined&&h<24 ? h+((clock?.[1]==="下午"||clock?.[1]==="晚上")&&h<12?12:0):typeof prior?.hour==="number"?prior.hour:undefined;
     const from = /前天/.test(message) ? today-2*day : /昨天|昨晚/.test(message) ? today-day :
-      /今天|今早/.test(message) && !/不见|丢了|找不到/.test(message) ? today : 0;
-    const batches = relocations.filter(r=>(place ? r.placeId===place.id : !zone || campusPlace(r.placeId)?.zone===zone)
+      /今天|今早/.test(message) && !/不见|丢了|找不到/.test(message) ? today : typeof prior?.from==="number"?prior.from:0;
+    const until=clock?Number(/以前|之前/.test(message)):Number(prior?.until===1);
+    const filters={place:place?.id,zone,from,hour,until};
+    const timeFits=(date:string)=>hour===undefined|| (until ? (Date.parse(date)+28800000)%day<hour*3600000 : (Date.parse(date)+28800000)%day>=hour*3600000);
+    const batches = relocations.filter(r=>!r.withdrawn&&!r.ended&&timeFits(r.movedAt)&&(place ? r.placeId===place.id : !zone || campusPlace(r.placeId)?.zone===zone)
       && Date.parse(r.movedAt)>=from);
     const records = batches.slice(0,5).map(r=>({title:source(r)+" → "+r.destination,
       detail:stamp(r.movedAt)+" · "+r.count+" 辆 · "+r.reason,href:"/moves/"+r.id}));
@@ -98,7 +111,7 @@ export function POST(request: Request) {
     const owned = bikes.filter(b=>b.ownerId===user.session+":loser" || b.id==="demo-bike-giant-01");
     const moves = owned.flatMap(b=>b.messages.filter(m=>m.kind==="move_request" && (!m.status || m.status==="pending"))
       .map(m=>({title:b.brand,detail:m.content+" · "+stamp(m.createdAt),move:{bikeId:b.id,messageId:m.id}})));
-    if(tool==="挪车提醒") return reply("你有 "+moves.length+" 条待响应挪车提醒。",moves);
+    if(tool==="挪车提醒") return reply("你有 "+moves.length+" 条待响应挪车提醒。",[...moves,...moveAlerts(owned,relocations)]);
     if(tool==="我的车辆") return reply("你的档案中有 "+owned.length+" 辆车。",[
       ...owned.map(b=>({title:b.brand,detail:b.color+" · "+b.vehicleType,href:"/archive#"+b.id})),
       {title:"登记车辆",href:"/archive"}]);
@@ -119,10 +132,10 @@ export function POST(request: Request) {
       return reply("以下为停放区治理记录，现场空位请以实地为准。",zones.slice(0,3).map(z=>({title:z.name,detail:"登记 "+z.registeredCount+" 辆 · 未结违停 "+z.pendingViolationsCount+" 单",href:"/bikes?tab=zones"})));
     }
     const held = zombies.filter(z=>z.stage==="impounded" && (place ? z.campusPlaceId===place.id : !zone || campusPlace(z.campusPlaceId)?.zone===zone));
-    return reply((records.length ? "查到 "+batches.length+" 批相关迁移，请核对现场照片。":"未查到对应迁移公告，暂不能确定车辆去向。")+
-      (moves.length?"另有 "+moves.length+" 条挪车提醒。":""),[
+    return json<ServiceReply>({filters,text:(records.length ? "查到 "+batches.length+" 批相关迁移，请核对现场照片。":"未查到对应迁移公告，暂不能确定车辆去向。")+
+      (moves.length?"另有 "+moves.length+" 条挪车提醒。":""),rows:[
       ...moves,...records,more,{title:"用照片找车",href:"/moves?photo=1"},
       ...held.map(z=>({title:z.title,detail:"集中暂存 · 原位置："+z.locationLabel,href:"/bikes?tab=zombies#"+z.id})),
-      {title:"仍未找到？请联系校园管理部门核查",detail:"可出示车辆档案及最后停放位置",href:"/archive"}]);
+      {title:"仍未找到？请联系校园管理部门核查",detail:"可出示车辆档案及最后停放位置",href:"/archive"}]});
   },{group:"assistant"});
 }

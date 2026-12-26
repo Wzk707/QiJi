@@ -17,6 +17,8 @@ export interface CampusDashboard {
   totalItems: number;
   mappedPlaceItems: number;
   unmappedPlaceItems: number;
+  trend: { date:string; reported:number; closed:number }[];
+  overdue:number;
   relocatedCount: number;
   registeredBikesCount: number;
   lostCount: number;
@@ -63,13 +65,6 @@ export async function campusDashboard(): Promise<CampusDashboard> {
       matchSamples++;
       matchTime += Math.max(0, Date.parse(firstMatchedAt) - Date.parse(item.createdAt));
     }
-    if (item.campusPlaceId) {
-      mappedPlaceItems++;
-      const entry = placeTotals.get(item.campusPlaceId) ?? { count: 0, openCount: 0 };
-      entry.count++;
-      if (item.status !== "resolved" && item.status !== "claimed") entry.openCount++;
-      placeTotals.set(item.campusPlaceId, entry);
-    }
     increment(objects, item.category);
     if (item.type === "lost") {
       increment(locations, campusPlace(item.campusPlaceId)?.label ?? item.location);
@@ -77,6 +72,13 @@ export async function campusDashboard(): Promise<CampusDashboard> {
   }
 
   for (const v of violations) {
+    if(v.campusPlaceId) {
+      mappedPlaceItems++;
+      const entry = placeTotals.get(v.campusPlaceId) ?? {count:0,openCount:0};
+      entry.count++;
+      if(v.status!=="resolved") entry.openCount++;
+      placeTotals.set(v.campusPlaceId,entry);
+    }
     increment(violationLocs, campusPlace(v.campusPlaceId)?.label ?? v.locationLabel);
   }
 
@@ -127,16 +129,24 @@ export async function campusDashboard(): Promise<CampusDashboard> {
 
   const parkingZones = computeParkingZoneStats(items, bikes, violations);
   const parkingHeatRanking = [...parkingZones]
-    .sort((a, b) => (b.pendingViolationsCount * 10 + b.registeredCount + b.openReportsCount) - (a.pendingViolationsCount * 10 + a.registeredCount + a.openReportsCount))
+    .sort((a,b)=>b.pendingViolationsCount-a.pendingViolationsCount || b.registeredCount-a.registeredCount)
     .slice(0, 6);
 
   return {
     month,
     updatedAt: now.toISOString(),
-    totalItems: items.length,
+    trend: Array.from({length:7},(_,i)=>{
+      const start = Math.floor((now.getTime()+28800000)/86400000)*86400000-28800000-(6-i)*86400000;
+      const onDay = (s?:string)=>!!s && Date.parse(s)>=start && Date.parse(s)<start+86400000;
+      return {date:new Date(start+28800000).toISOString().slice(5,10),
+        reported:violations.filter(v=>onDay(v.createdAt)).length,
+        closed:violations.filter(v=>onDay(v.resolvedAt)).length};
+    }),
+    overdue:violations.filter(v=>v.status!=="resolved" && now.getTime()-Date.parse(v.createdAt)>=86400000).length,
+    totalItems: violations.length,
     mappedPlaceItems,
-    unmappedPlaceItems: items.length - mappedPlaceItems,
-    relocatedCount: relocations.reduce((n,r)=>n+r.count,0),
+    unmappedPlaceItems: violations.length - mappedPlaceItems,
+    relocatedCount: relocations.filter(r=>!r.withdrawn).reduce((n,r)=>n+r.count,0),
     registeredBikesCount: bikes.length,
     lostCount,
     recoveredCount,

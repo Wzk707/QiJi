@@ -10,7 +10,7 @@ export function POST(request:Request) {
   return rateLimited(request,async()=>{
     await actor(request);
     const image = imageDataUrl(requiredString((await readObject(request,IMAGE_JSON_LIMIT)).image,"照片",IMAGE_JSON_LIMIT));
-    const batches = ((await readDatabase()).relocations??[]).filter(b=>Date.parse(b.movedAt)>=Date.now()-90*86400000);
+    const batches = ((await readDatabase()).relocations??[]).filter(b=>!b.withdrawn&&!b.ended&&Date.parse(b.movedAt)>=Date.now()-90*86400000);
     const indexed = batches.filter(b=>b.vectors.some(hasEmbedding));
     const query = indexed.length && process.env.DASHSCOPE_API_KEY?.trim() ? await embed({image}) : undefined;
     const results = batches.flatMap(batch=>{

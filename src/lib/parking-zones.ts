@@ -29,7 +29,7 @@ export const PARKING_ZONES: readonly ParkingZoneDef[] = [
 
 // Unified real governance statistics shared by Homepage, /bikes, /api/parking-zones, and /stats.
 export function computeParkingZoneStats(
-  items: StoredItem[],
+  _items: StoredItem[],
   bikes: BikeProfile[] = [],
   violations: ParkingViolation[] = [],
 ): ParkingZoneStat[] {
@@ -38,16 +38,13 @@ export function computeParkingZoneStats(
     const pendingViolationsCount = violations.filter(
       (v) => v.status !== "resolved" && v.campusPlaceId === def.campusPlaceId,
     ).length;
-    const openReportsCount = items.filter(
-      ({ item }) => item.campusPlaceId === def.campusPlaceId && item.status !== "resolved",
-    ).length;
-
+    const openReportsCount = 0; // Retired vehicle listings do not represent parking activity.
     // Without live IoT rack sensors, never sum registered bikes + violations into a fake physical occupancy rate.
     const occupied = registeredCount;
     const occupancyRate = 0;
     const crowdLevel: ParkingZoneStat["crowdLevel"] =
       pendingViolationsCount >= 2 ? "紧张"
-        : pendingViolationsCount === 1 || openReportsCount >= 2 ? "适中"
+        : pendingViolationsCount === 1 ? "适中"
           : "宽松";
 
     return {

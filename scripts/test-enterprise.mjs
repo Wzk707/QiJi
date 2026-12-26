@@ -128,7 +128,7 @@ async function main() {
     const diag = await diagRes.json();
     assert.equal(diag.storage.engine, "sqlite");
     assert.equal(diag.storage.journalMode, "wal");
-    assert.equal(diag.storage.schemaVersion, 10);
+    assert.equal(diag.storage.schemaVersion, 11);
     assert.equal(diag.tables.items, 14);
 
     // 3. Idempotency-Key: invalid format + CONCURRENT race (Promise.all) + sequential replay + 409 conflict
@@ -220,7 +220,7 @@ async function main() {
       assert.ok(!(await res.text()).includes("13812345678"));
     }
     const profile = await fetch(baseUrl+"/api/me",{headers:{cookie}}).then(res=>res.json());
-    assert.deepEqual(Object.keys(profile).sort(),["bikeCount","pendingMoves","reportCount"]);
+    assert.deepEqual(Object.keys(profile).sort(),["alerts","bikeCount","pendingMoves","reportCount"]);
 
     // 5. Delete item + verify audit trail has zero leaked secrets/contactInfo
     const tempLostRes = await fetch(`${baseUrl}/api/items`, {

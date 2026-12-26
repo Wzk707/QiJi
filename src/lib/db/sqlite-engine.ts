@@ -415,6 +415,7 @@ export class SqliteEngine {
       vehicleType: String(row.vehicle_type) as ItemCategory,
       color: String(row.color),
       imageUrl: row.image_url ? String(row.image_url) : undefined,
+      sceneVector: row.scene_vector ? JSON.parse(String(row.scene_vector)) : undefined,
       frameNumber: String(row.frame_number),
       parkingZoneId: row.parking_zone_id ? (String(row.parking_zone_id) as CampusPlaceId) : undefined,
       parkingZoneLabel: row.parking_zone_label ? String(row.parking_zone_label) : undefined,
@@ -654,26 +655,30 @@ export class SqliteEngine {
 
     this.db.exec("DELETE FROM bikes;");
     const insertBike = this.db.prepare(`
-      INSERT INTO bikes (id, owner_id, brand, vehicle_type, color, image_url, frame_number, parking_zone_id, parking_zone_label, messages_json, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO bikes (id, owner_id, brand, vehicle_type, color, image_url, frame_number, parking_zone_id, parking_zone_label, messages_json, created_at, scene_vector)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const bike of database.bikes ?? []) {
       insertBike.run(
         bike.id, bike.ownerId, bike.brand, bike.vehicleType, bike.color,
         bike.imageUrl ?? null, bike.frameNumber,
         bike.parkingZoneId ?? null, bike.parkingZoneLabel ?? null,
-        JSON.stringify(bike.messages ?? []), bike.createdAt,
+        JSON.stringify(bike.messages ?? []), bike.createdAt, bike.sceneVector ? JSON.stringify(bike.sceneVector) : null,
       );
     }
 
-    // Published batches are immutable. Avoid rewriting the photos on unrelated transactions.
+    // Compare revision timestamps so unrelated transactions skip photo rewrites.
     const batches = database.relocations ?? [];
-    const existing = new Set(this.db.prepare("SELECT id FROM relocations").all().map(row=>String((row as {id:string}).id)));
-    const add = this.db.prepare("INSERT INTO relocations(id,moved_at,payload) VALUES(?,?,?)");
+    const existing = new Map(this.db.prepare("SELECT id,revision FROM relocations").all().map(row=>{
+      const {id,revision}=row as {id:string;revision:string};
+      return [id,revision] as const;
+    }));
+    const add = this.db.prepare("INSERT OR REPLACE INTO relocations(id,moved_at,payload,revision) VALUES(?,?,?,?)");
     for (const batch of batches) {
-      if (!existing.delete(batch.id)) add.run(batch.id,batch.movedAt,JSON.stringify(batch));
+      if(existing.get(batch.id)!==(batch.updatedAt??"")) add.run(batch.id,batch.movedAt,JSON.stringify(batch),batch.updatedAt??"");
+      existing.delete(batch.id);
     }
-    for (const id of existing) this.db.prepare("DELETE FROM relocations WHERE id=?").run(id);
+    for (const id of existing.keys()) this.db.prepare("DELETE FROM relocations WHERE id=?").run(id);
     this.db.exec("DELETE FROM parking_violations;");
     const insertViolation = this.db.prepare(`
       INSERT INTO parking_violations (id, reporter_id, campus_place_id, location_label, violation_type, description, image_url, status, linked_bike_id, notified_at, resolution_note, created_at, resolved_at, evidence_json)
@@ -685,7 +690,7 @@ export class SqliteEngine {
         v.description ?? null, v.imageUrl ?? null, v.status,
         v.linkedBikeId ?? null, v.notifiedAt ?? null, v.resolutionNote ?? null,
         v.createdAt, v.resolvedAt ?? null,
-        v.photoVector || v.reports ? JSON.stringify({photoVector: v.photoVector, reports: v.reports}) : null,
+        v.photoVector || v.reports || v.separateIds ? JSON.stringify({separateIds:v.separateIds,photoVector: v.photoVector, reports: v.reports}) : null,
       );
     }
 

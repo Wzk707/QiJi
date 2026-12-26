@@ -15,9 +15,9 @@ function Rows({list}:{list:Relocation[]}) {
     {list.map(r=><Link key={r.id} href={"/moves/"+r.id} className="flex items-center justify-between gap-3 py-4 hover:text-campus-brand">
       <div className="min-w-0 [overflow-wrap:anywhere]">
         <p className="text-xs text-campus-muted">{campusDate(r.movedAt).replace("T"," ")} · {campusPlace(r.placeId)?.zone} · {r.count} 辆</p>
-        <strong className="mt-1 block">{source(r)} → {r.destination}</strong>
+        <strong className="mt-1 block">{r.ended?"已结束 · ":r.updatedAt?"已更正 · ":""}{source(r)}{!r.ended&&" → "+r.destination}</strong>
       </div><span aria-hidden="true">›</span></Link>)}
-    {!list.length && <p className="py-5 text-sm text-campus-muted">暂无符合条件的迁移公告</p>}
+    {!list.length && <p className="py-5 text-sm text-campus-muted">未查到迁移公告</p>}
   </div>;
 }
 
@@ -49,10 +49,14 @@ export function Moves({notices,place,compose,photo}:{notices:Relocation[];place?
   return <main id="campus-content" className="campus-width space-y-4 py-4">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-xl font-bold">车辆迁移公告</h1>
-      <Link className="campus-button text-sm" href={compose||photo?"/moves":admin?"/moves?new=1":"/moves?photo=1"}>
-        {compose||photo?"全部公告":admin?"发布公告":"用照片找车"}</Link>
+      {(admin||notices.length>0||photo)&&<Link className="campus-button text-sm" href={compose||photo?"/moves":admin?"/moves?new=1":"/moves?photo=1"}>
+        {compose||photo?"全部公告":admin?"发布公告":"用照片找车"}</Link>}
     </header>
-    {admin&&compose?<Composer/>:photo?<SearchPhoto/>:<>
+    {admin&&compose?<Composer notices={notices}/>:!notices.length?<section className="campus-panel space-y-3 p-6">
+      <h2 className="font-bold">暂无迁移公告</h2>
+      <Link href="/archive" className="block text-campus-brand">查看车辆档案及挪车提醒 ›</Link>
+      <p className="text-sm text-campus-muted">仍未找到车辆，请联系校园管理部门核查。</p>
+    </section>:photo?<SearchPhoto/>:<>
       <section className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <select className="campus-control min-w-0" aria-label="原校区" value={zone} onChange={e=>{setZone(e.target.value);setOrigin("");}}>
           <option value="">全部校区</option>{CAMPUS_ZONES.map(z=><option key={z}>{z}</option>)}</select>
@@ -87,13 +91,24 @@ function SearchPhoto() {
     }}/></label>
     <p role="status" className="text-sm text-campus-muted">{message}</p>
     {result?.results.map(r=><Link className="block border-t border-campus-line py-3 font-semibold [overflow-wrap:anywhere]" key={r.id} href={"/moves/"+r.id+"#scene-"+r.index}>
-      {source(r)} → {r.destination}<span className="block text-sm text-campus-brand">{campusDate(r.movedAt).slice(0,10)} · 查看相似现场 ›</span>
+      {r.ended?"已结束 · ":r.updatedAt?"已更正 · ":""}{source(r)}{!r.ended&&" → "+r.destination}<span className="block text-sm text-campus-brand">{campusDate(r.movedAt).slice(0,10)} · 查看相似现场 ›</span>
     </Link>)}
     {result&&!result.results.length&&<Link className="block text-campus-brand" href="/moves">未找到相似照片，按地点查询 ›</Link>}
   </section>;
 }
 
-function Composer() {
+function Composer({notices}:{notices:Relocation[]}) {
+  const [placeId,setPlace]=useState("");
+  const [tickets,setTickets]=useState<import("@/types/bike").PublicViolation[]>([]);
+  const [selected,select]=useState<string[]>([]);
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>{
+    const c=new AbortController();
+    campusApi.violations(c.signal).then(r=>setTickets(r.violations.filter(t=>t.status!=="resolved"))).catch(()=>{if(!c.signal.aborted)setFailed(true);});
+    return ()=>c.abort();
+  },[]);
+  const candidates=tickets.filter(t=>t.campusPlaceId===placeId);
+
   const router = useRouter();
   const [images,setImages] = useState<string[][]>([[],[]]);
   const [draft,setDraft] = useState<Batch>();
@@ -113,7 +128,7 @@ function Composer() {
     if(!draft||busy)return;
     setBusy(true);setError("");
     try{
-      const saved=await campusApi.publishRelocation({...draft,before:images[0],after:images[1]});
+      const saved=await campusApi.publishRelocation({...draft,ticketIds:selected,before:images[0],after:images[1]});
       router.replace("/moves/"+saved.id);
       router.refresh();
     } catch(e){setBusy(false);setError(getErrorMessage(e));}
@@ -129,15 +144,25 @@ function Composer() {
     setDraft({placeId:val("place"),detail:val("detail"),destination:val("destination"),reason:val("reason"),count:Number(val("count")),movedAt:date.toISOString()});
   }}>
     <fieldset disabled={busy||!!draft} className={draft?"hidden":"grid grid-cols-1 gap-4 sm:grid-cols-2"}>
-      <label>原停放地点<select name="place" required defaultValue="" className="campus-control mt-1">
+      <label>原停放地点<select name="place" required value={placeId} onChange={e=>{setPlace(e.target.value);select([]);}} className="campus-control mt-1">
         <option value="">选择校区与建筑</option>{CAMPUS_ZONES.map(z=><optgroup label={z} key={z}>
           {CAMPUS_PLACES.filter(p=>p.zone===z).map(p=><option value={p.id} key={p.id}>{p.label}</option>)}</optgroup>)}</select></label>
       <label>具体位置<input name="detail" maxLength={60} className="campus-control mt-1" placeholder="如南门台阶旁"/></label>
-      <label>暂存地点<input name="destination" required maxLength={80} className="campus-control mt-1" placeholder="填写实际取车位置"/></label>
+      <label>暂存地点<input name="destination" list="recent-destinations" required maxLength={80} className="campus-control mt-1" placeholder="填写实际取车位置"/></label>
+      <datalist id="recent-destinations">{[...new Set(notices.filter(n=>!n.ended).map(n=>n.destination))].map(d=><option key={d} value={d}/>)}</datalist>
       <label>迁移数量<input name="count" type="number" required min={1} max={9999} className="campus-control mt-1"/></label>
       <label>迁移时间（北京时间）<input type="datetime-local" value={time} onChange={e=>setTime(e.target.value)} required className="campus-control mt-1"/></label>
       <label>迁移原因<input name="reason" required maxLength={100} className="campus-control mt-1" placeholder="如占用消防通道"/></label>
     </fieldset>
+    {failed&&<p role="alert">工单加载失败，请刷新后关联。</p>}
+    {candidates.length>0&&<fieldset disabled={busy||!!draft} className="divide-y divide-campus-line">
+      <legend className="font-bold">已核实并同时结案（{selected.length}）</legend>
+      {candidates.filter(t=>!draft||selected.includes(t.id)).map(t=><label className="flex items-center gap-3 py-3" key={t.id}>
+        <input type="checkbox" checked={selected.includes(t.id)} onChange={e=>select(e.target.checked?[...selected,t.id]:selected.filter(id=>id!==t.id))}/>
+        {t.imageUrl&&<BikePhoto src={t.imageUrl} alt="现场" width={76} height={60} className="w-16 rounded"/>}
+        <span className="min-w-0 [overflow-wrap:anywhere]">{t.locationLabel} · {t.violationType} · {campusDate(t.createdAt).replace("T"," ")}<br/>{t.description}</span>
+      </label>)}
+    </fieldset>}
     {draft&&<div className="space-y-2 [overflow-wrap:anywhere]"><h2 className="font-bold">公告预览</h2><p className="leading-7">{announcement(draft)}</p></div>}
     {images.map((group,i)=><div key={i}><label className="block font-semibold">{i?"迁移后":"迁移前"}现场照片
       {!draft&&<input type="file" multiple disabled={busy} className="mt-2 block w-full file:mr-2 file:rounded-lg file:bg-blue-50 file:p-3" accept={supportedPhotos.join(",")} onChange={e=>{
@@ -153,4 +178,39 @@ function Composer() {
       <button type="button" className="campus-button" disabled={busy} onClick={()=>void publish()}>{busy?"发布中…":"确认发布"}</button></div>:
       <button className="campus-button w-full" disabled={busy}>生成公告预览</button>}
   </form>;
+}
+
+export function ManageBatch({batch}:{batch:Relocation}){
+  const admin=useDemoRole()==="admin";
+  const router=useRouter();
+  const [editing,setEditing]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  async function change(action:"correct"|"end"|"withdraw",form?:FormData){
+    if(busy||!window.confirm(action==="withdraw"?"确认撤回公告？已处理工单不会自动重开。":action==="end"?"确认结束本批次？将停止取车提示。":"确认更新公告并保留更正记录？"))return;
+    setBusy(true);
+    try{
+      await campusApi.changeBatch({id:batch.id,action,revision:batch.updatedAt??batch.publishedAt,
+        reason:String(form?.get("reason")??batch.reason),destination:String(form?.get("destination")??batch.destination),
+        count:Number(form?.get("count")??batch.count)});
+      setEditing(false);setError("");
+      if(action==="withdraw")router.replace("/moves");
+      router.refresh();
+    }catch(e){setError(getErrorMessage(e));}finally{setBusy(false);}
+  }
+  if(!admin)return null;
+  return <div className="space-y-3 border-y border-campus-line py-3 text-sm">
+    <div className="flex flex-wrap gap-4 font-semibold text-campus-brand">
+      {!batch.ended&&<><button disabled={busy} onClick={()=>setEditing(!editing)}>{editing?"取消":"更正公告"}</button>
+      <button disabled={busy} onClick={()=>void change("end")}>结束批次</button></>}
+      <button className="text-red-700" disabled={busy} onClick={()=>void change("withdraw")}>撤回公告</button>
+    </div>
+    {editing&&<form className="grid gap-3" onSubmit={e=>{e.preventDefault();void change("correct",new FormData(e.currentTarget));}}>
+      <label>暂存地点<input name="destination" className="campus-control" required maxLength={80} defaultValue={batch.destination}/></label>
+      <label>迁移数量<input type="number" name="count" className="campus-control" required min={1} max={9999} defaultValue={batch.count}/></label>
+      <label>原因<input name="reason" className="campus-control" required maxLength={100} defaultValue={batch.reason}/></label>
+      <button className="campus-button" disabled={busy}>确认更正</button>
+    </form>}
+    {error&&<p role="alert">{error}</p>}
+  </div>;
 }

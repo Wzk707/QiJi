@@ -35,7 +35,7 @@ function MyCampusView({ role, demoMode }: { role: DemoRole; demoMode: boolean })
   const [health, setHealth] = useState<HealthStatus>();
   const [diagnostics, setDiagnostics] = useState<AdminDiagnostics>();
   const [error,setError] = useState("");
-  const [counts,setCounts] = useState<{bikeCount:number;pendingMoves:number;reportCount:number}>();
+  const [counts,setCounts] = useState<{bikeCount:number;pendingMoves:number;reportCount:number;alerts:import("@/types/service").ServiceRow[]}>();
   const [refresh,setRefresh] = useState(0);
   useEffect(()=>{
     const c = new AbortController();
@@ -102,7 +102,11 @@ function MyCampusView({ role, demoMode }: { role: DemoRole; demoMode: boolean })
             ["我的违停上报进度","/agent?service=progress",counts?.reportCount],["查询车辆去向","/agent?service=lost"]
           ]).map(([label,href,count])=><Link key={label} href={String(href)} className="flex justify-between py-4">{label}<span className="text-campus-brand">{count} ›</span></Link>)}
         </div>
-        <LatestMoves />
+        {role==="admin"?<LatestMoves/>:<section className="campus-panel divide-y divide-campus-line px-4">
+          <h2 className="py-3 font-bold">我的迁移提醒</h2>
+          {counts?.alerts.map((a,i)=><Link key={i} href={a.href??"/archive"} className="block py-3 text-sm [overflow-wrap:anywhere]"><strong>{a.title}</strong><p>{a.detail}</p></Link>)}
+          {counts&&!counts.alerts.length&&<Link className="block py-4 text-sm text-campus-brand" href="/moves">暂无个人提醒 · 查看全部公告 ›</Link>}
+        </section>}
             {role === "admin" && (
               <section className="campus-panel p-4 sm:p-5" aria-labelledby="me-health-heading">
                 <div className="flex flex-wrap items-center justify-between gap-2">

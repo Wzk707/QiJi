@@ -316,4 +316,9 @@ export const SQLITE_MIGRATIONS: readonly SqlMigration[] = [
     name: "010_batch_relocations",
     sql: "CREATE TABLE relocations (id TEXT PRIMARY KEY, moved_at TEXT NOT NULL, payload TEXT NOT NULL);",
   },
+  {
+    version: 11,
+    name: "011_relocation_revisions",
+    sql: "ALTER TABLE relocations ADD COLUMN revision TEXT NOT NULL DEFAULT ''; ALTER TABLE bikes ADD COLUMN scene_vector TEXT;",
+  },
 ];

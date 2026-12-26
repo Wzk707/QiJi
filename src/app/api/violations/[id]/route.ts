@@ -14,7 +14,7 @@ export function PATCH(request: Request, context: Context): Promise<Response> {
     await actor(request, "admin");
     const { id } = await context.params;
     const body = await readObject(request);
-    const action = choice(body.action, ["notify", "resolve", "merge"], "处理操作");
+    const action = choice(body.action, ["notify", "resolve", "merge","separate"], "处理操作");
     const duplicateId = optionalString(body.duplicateId, "重复工单", 80);
     const linkedBikeId = optionalString(body.linkedBikeId, "关联车辆", 80);
     const resolutionNote = optionalString(body.resolutionNote, "处理备注", 180);
@@ -24,11 +24,17 @@ export function PATCH(request: Request, context: Context): Promise<Response> {
       if (!target) throw new ApiError(404, "violation_not_found", "找不到这条违规停放记录。");
       const now = new Date().toISOString();
 
-      if (action === "merge") {
+      if (action === "merge" || action==="separate") {
         const secondary = db.violations?.find(v => v.id === duplicateId);
         if (!secondary || !duplicateReason(target, secondary)) {
           throw new ApiError(409, "merge_conflict", "工单已变化，请刷新后重新核对。");
         }
+        if(action==="separate"){
+          (target.separateIds??=[]).push(secondary.id);
+          (secondary.separateIds??=[]).push(target.id);
+          return target;
+        }
+        target.separateIds=[...new Set([...(target.separateIds??[]),...(secondary.separateIds??[])])];
         const { reports = [], ...original } = secondary;
         target.reports = [...(target.reports ?? []), original, ...reports];
         db.violations = db.violations?.filter(v => v !== secondary);

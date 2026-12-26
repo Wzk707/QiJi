@@ -49,11 +49,12 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
 
   // Violation form
   const [showVForm, setShowVForm] = useState(Boolean(draft));
+  const [placeQuery,setPlaceQuery]=useState("");
   const [vPlaceId, setVPlaceId] = useState<CampusPlaceId | "">(draft?.place ?? "");
   const [vType, setVType] = useState<ViolationType>(draft?.type ?? "堵通道");
   const [vDesc, setVDesc] = useState(draft?.description ?? "");
   const [pairs, setPairs] = useState<import("@/types/service").Pair[]>([]);
-  const [ignored, setIgnored] = useState<string[]>([]);
+
   const [vPhoto, setVPhoto] = useState<string>();
 
   const vFileRef = useRef<HTMLInputElement>(null);
@@ -126,7 +127,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
         description: vDesc.trim() || undefined,
         imageUrl: vPhoto,
       }, role);
-      setVPlaceId("");
+      setVPlaceId("");setPlaceQuery("");
       setVDesc("");
       setVPhoto(undefined);
       if (vFileRef.current) vFileRef.current.value = "";
@@ -140,7 +141,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
     }
   }
 
-  async function updateViolation(id: string, action: "notify" | "resolve" | "merge", linkedBikeId?: string, duplicateId?: string) {
+  async function updateViolation(id: string, action: "notify" | "resolve" | "merge" | "separate", linkedBikeId?: string, duplicateId?: string) {
     if (busyId) return;
     setBusyId(id);
     setError("");
@@ -148,7 +149,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
     try {
       await campusApi.updateViolation(id, { action, linkedBikeId, duplicateId });
       setNotifyDraft(undefined);
-      setNotice(action === "merge" ? "已合并，原上报人可继续查看处理进度。" : action === "notify" ? "已向核实车主发送定向挪车提醒。" : "该条违停工单已清理结案。");
+      setNotice(action==="separate"?"已记录为独立事件。":action === "merge" ? "已合并，原上报人可继续查看处理进度。" : action === "notify" ? "已向核实车主发送定向挪车提醒。" : "该条违停工单已清理结案。");
       setRefresh((n) => n + 1);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -214,9 +215,9 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
         <div className="campus-width flex items-center justify-between gap-3 pt-3.5 pb-2">
           <h1 className="text-lg font-bold tracking-tight text-campus-ink sm:text-xl">停放治理</h1>
           <div className="flex items-center gap-2 text-xs text-campus-muted tabular-nums">
-            <span>待处理违停 <strong className="text-campus-terra">{openViolations}</strong></span>
+            <span>待处理违停 <strong className="text-campus-terra">{loading?"—":openViolations}</strong></span>
             <span aria-hidden="true">·</span>
-            <span>僵尸车 <strong className="text-campus-ink">{activeZombies}</strong></span>
+            <span>僵尸车 <strong className="text-campus-ink">{loading?"—":activeZombies}</strong></span>
           </div>
         </div>
         <div className="campus-width">
@@ -246,7 +247,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
               onClick={() => setTab("zones")}
               className={`border-b-2 py-2.5 transition-colors ${tab === "zones" ? "border-campus-brand text-campus-brand" : "border-transparent text-campus-muted hover:text-campus-ink"}`}
             >
-              停放区 ({zones.length})
+              停放区 ({loading?"—":zones.length})
             </button>
           </div>
         </div>
@@ -286,7 +287,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
             {role === "admin" && pairs.map(pair => {
               const first = violations.find(v => v.id === pair.primary);
               const second = violations.find(v => v.id === pair.duplicate);
-              if (!first || !second || ignored.includes(pair.duplicate)) return null;
+              if (!first || !second) return null;
               return <section key={pair.duplicate} className="campus-panel space-y-3 p-4">
                 <h3 className="font-bold">疑似重复 · {first.violationType}</h3>
                 <p className="text-xs text-campus-muted">{pair.reason}</p>
@@ -297,7 +298,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                   </div>)}
                 </div>
                 <div className="flex flex-wrap justify-end gap-2">
-                  <button className="campus-button campus-button--secondary" onClick={() => setIgnored(old => [...old,pair.duplicate])}>分别处理</button>
+                  <button className="campus-button campus-button--secondary" disabled={!!busyId} onClick={() => void updateViolation(first.id,"separate",undefined,second.id)}>分别处理</button>
                   <button className="campus-button" disabled={!!busyId} onClick={() => {
                     if (window.confirm("确认同一事件？两份记录将合并处理。")) void updateViolation(first.id,"merge",undefined,second.id);
                   }}>合并工单</button>
@@ -321,13 +322,15 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                       className="min-h-11 rounded-xl border border-campus-line bg-white text-sm font-semibold text-campus-ink transition-colors hover:bg-campus-bg aria-pressed:border-campus-brand aria-pressed:bg-campus-soft aria-pressed:text-campus-brand">{t}</button>
                   ))}
                 </fieldset>
-                <label className="grid min-w-0 gap-1 text-xs font-semibold text-campus-muted">
+                <label htmlFor="report-place" className="grid min-w-0 gap-1 text-xs font-semibold text-campus-muted">
                   所在位置
-                  <select required className="campus-control min-w-0 w-full font-normal" value={vPlaceId}
+                </label>
+                  <input aria-label="搜索建筑" className="campus-control font-normal" placeholder="搜索建筑、宿舍或别名" value={placeQuery} onChange={e=>{setPlaceQuery(e.target.value);setVPlaceId("");}}/>
+                <label><select id="report-place" aria-label="所在位置" required className="campus-control min-w-0 w-full font-normal" value={vPlaceId}
                     onChange={e => setVPlaceId(e.target.value as CampusPlaceId)}>
                     <option value="">请选择校区与建筑</option>
                     {CAMPUS_ZONES.map(z => <optgroup key={z} label={z}>
-                      {CAMPUS_PLACES.filter(p => p.zone === z).map(p => <option key={p.id} value={p.id}>{z} · {p.label}</option>)}
+                      {CAMPUS_PLACES.filter(p => p.zone === z && [p.label,p.zone,...p.aliases].some(t=>t.includes(placeQuery.trim()))).map(p => <option key={p.id} value={p.id}>{z} · {p.label}</option>)}
                     </optgroup>)}
                   </select>
                 </label>
@@ -572,7 +575,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                     ? "bg-amber-50 text-amber-800 border-amber-200"
                     : "bg-emerald-50 text-emerald-700 border-emerald-200";
                 return (
-                  <li key={zone.id} className="campus-panel flex flex-col justify-between gap-2.5 p-4">
+                  <li id={zone.id} key={zone.id} className="campus-panel flex flex-col justify-between gap-2.5 p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <span className="text-[11px] font-semibold text-campus-brand">{zone.zone} · {zone.location}</span>
@@ -601,7 +604,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                         className="font-medium text-campus-muted hover:text-campus-ink"
                         onClick={() => {
 
-                          setVPlaceId(zone.campusPlaceId);
+                          setPlaceQuery("");setVPlaceId(zone.campusPlaceId);
                           setShowVForm(true);
                           setTab("violations");
                         }}

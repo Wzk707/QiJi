@@ -361,6 +361,12 @@ try {
   assert((await service(studentA,"找不到停车位")).rows.some(r=>r.href==="/bikes?tab=zones"),"parking lookup");
   assert((await service(studentA,"我昨天把车停在弘文楼，今天不见了")).rows.some(r=>r.href==="/moves/"+saved.id),"assistant batch lookup");
   assert(!(await service(studentA,"我在图书馆找不到车")).rows.some(r=>r.href==="/moves/"+saved.id),"place filtering");
+  const context = (await service(studentA,"昨天在弘文楼找不到车")).filters;
+  const followup = async(message,filters)=> fetch(BASE+"/api/agent/service",{method:"POST",
+    headers:{cookie:studentA,"content-type":"application/json"},body:JSON.stringify({message,filters})}).then(r=>r.json());
+  const east = await followup("那东区呢",context);
+  const afternoon = await followup("有没有下午三点以后的",east.filters);
+  assert(afternoon.filters.zone==="东区" && !afternoon.filters.place && afternoon.filters.hour===15 && afternoon.filters.from===context.from,"context retained");
   const reports = [];
   for(const cookie of [studentA,studentB]){
     const res = await fetch(BASE+"/api/violations",{method:"POST",headers:{cookie,"content-type":"application/json"},
@@ -382,6 +388,37 @@ try {
     }
   }
   console.log("[PASS] service and duplicate workflow");
+  const ticket = async()=> (await (await fetch(BASE+"/api/violations",{method:"POST",
+    headers:{cookie:studentB,"content-type":"application/json"},
+    body:JSON.stringify({campusPlaceId:"hongwen",violationType:"堵通道"})})).json()).violation.id;
+  const migrationBike=(await (await fetch(BASE+"/api/bikes",{method:"POST",headers:{cookie:studentA,"content-type":"application/json"},body:bikePayload})).json()).bike;
+  const linked = await ticket(), untouched = await ticket();
+  assert((await fetch(BASE+"/api/violations/"+linked,{method:"PATCH",headers,
+    body:JSON.stringify({action:"notify",linkedBikeId:migrationBike.id})})).ok,"notify linked");
+  const batch2={...batch,detail:"东侧",ticketIds:[linked]};
+  assert((await postBatch(admin,{...batch2,ticketIds:[linked,"invalid"]})).status===409,"stale selection");
+  const published=await (await postBatch(admin,batch2)).json();
+  assert(published.id && !published.bikeIds,"batch closed");
+  const current=await fetch(BASE+"/api/violations").then(r=>r.json());
+  assert(current.violations.find(v=>v.id===linked).status==="resolved" &&
+    current.violations.find(v=>v.id===untouched).status==="pending","selective close");
+  const profile=async cookie=>fetch(BASE+"/api/me",{headers:{cookie}}).then(r=>r.json());
+  assert((await profile(studentA)).alerts.some(a=>a.href==="/moves/"+published.id),"owner notice");
+  assert(!(await profile(studentB)).alerts.length,"separate profiles");
+  const edit=(action,revision)=>fetch(BASE+"/api/relocations",{method:"PATCH",headers,
+    body:JSON.stringify({id:published.id,action,revision,reason:"清理",count:2,destination:"更正位置"})});
+  const corrected=await (await edit("correct",published.publishedAt)).json();
+  assert(corrected.updatedAt && (await profile(studentA)).alerts.some(a=>a.detail.includes("更正位置")),"revision persisted");
+  assert((await edit("withdraw",published.publishedAt)).status===409,"revision conflict");
+  const ended=await (await edit("end",corrected.updatedAt)).json();
+  assert(ended.ended && !(await profile(studentA)).alerts.length,"ended");
+  assert((await edit("withdraw",ended.updatedAt)).ok && (await fetch(BASE+"/moves/"+published.id)).status===404,"withdrawn");
+  const another=await ticket();
+  const separated=await fetch(BASE+"/api/violations/"+untouched,{method:"PATCH",headers,body:JSON.stringify({action:"separate",duplicateId:another})});
+  assert(separated.ok,"record separation");
+  const freshPairs=await fetch(BASE+"/api/violations/duplicates",{headers}).then(r=>r.json());
+  assert(!freshPairs.pairs.some(p=>[p.primary,p.duplicate].includes(untouched)&&[p.primary,p.duplicate].includes(another)),"separate survives reload");
+  console.log("[PASS] batch lifecycle and linked reports");
   console.log("[PASS ALL] Governance API smoke & P1/P2 regression suite passed!");
 } finally {
   server.kill();
