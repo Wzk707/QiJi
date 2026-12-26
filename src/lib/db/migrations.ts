@@ -311,4 +311,9 @@ export const SQLITE_MIGRATIONS: readonly SqlMigration[] = [
     name: "009_violation_evidence",
     sql: "ALTER TABLE parking_violations ADD COLUMN evidence_json TEXT;",
   },
+  {
+    version: 10,
+    name: "010_batch_relocations",
+    sql: "CREATE TABLE relocations (id TEXT PRIMARY KEY, moved_at TEXT NOT NULL, payload TEXT NOT NULL);",
+  },
 ];

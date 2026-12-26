@@ -485,7 +485,9 @@ export class SqliteEngine {
       updatedAt: String(row.updated_at),
     }));
 
-    return { version: 1, items, claims, agentTasks, agentPhotoDrafts, claimNotices, bikes, violations, zombies, sharedBikes, borrowRecords };
+    const relocations = this.db.prepare("SELECT payload FROM relocations ORDER BY moved_at DESC").all()
+      .map(row => JSON.parse(String((row as {payload:string}).payload)));
+    return { version: 1, relocations, items, claims, agentTasks, agentPhotoDrafts, claimNotices, bikes, violations, zombies, sharedBikes, borrowRecords };
   }
 
   public writeSnapshot(database: Database): void {
@@ -664,6 +666,14 @@ export class SqliteEngine {
       );
     }
 
+    // Published batches are immutable. Avoid rewriting the photos on unrelated transactions.
+    const batches = database.relocations ?? [];
+    const existing = new Set(this.db.prepare("SELECT id FROM relocations").all().map(row=>String((row as {id:string}).id)));
+    const add = this.db.prepare("INSERT INTO relocations(id,moved_at,payload) VALUES(?,?,?)");
+    for (const batch of batches) {
+      if (!existing.delete(batch.id)) add.run(batch.id,batch.movedAt,JSON.stringify(batch));
+    }
+    for (const id of existing) this.db.prepare("DELETE FROM relocations WHERE id=?").run(id);
     this.db.exec("DELETE FROM parking_violations;");
     const insertViolation = this.db.prepare(`
       INSERT INTO parking_violations (id, reporter_id, campus_place_id, location_label, violation_type, description, image_url, status, linked_bike_id, notified_at, resolution_note, created_at, resolved_at, evidence_json)

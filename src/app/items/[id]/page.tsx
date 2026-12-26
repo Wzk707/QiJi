@@ -1,19 +1,5 @@
-import { ItemDetail } from "@/components/item-detail";
-import { notFound } from "next/navigation";
-import { publicItem } from "@/lib/db/public-item";
-import { readDatabase } from "@/lib/db/store";
+import { redirect } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
-export const metadata = {
-  title: "车辆详情 · 骑迹",
-};
-
-export default async function ItemDetailsPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const { items } = await readDatabase();
-  const record = items.find(({ item }) => item.id === id);
-  if (!record) notFound();
-  const initialItem = publicItem(record);
-  return <ItemDetail key={id} id={id} initialItem={initialItem} />;
+export default function RetiredPage() {
+  redirect("/moves");
 }

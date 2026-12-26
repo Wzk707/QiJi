@@ -237,6 +237,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
       </div>
 
       <div className="campus-width space-y-4 py-4 pb-12 sm:py-6">
+        <Link href={role==="admin"?"/moves?new=1":"/moves"} className="campus-panel flex justify-between p-4 text-sm font-semibold">车辆迁移公告<span className="text-campus-brand">{role==="admin"?"发布公告":"查询去向"} ›</span></Link>
         {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">{error}</p>}
         {notice && <p role="status" className="rounded-lg border border-sky-200 bg-campus-soft px-3.5 py-2.5 text-xs font-medium text-campus-brand">{notice}</p>}
 
@@ -567,8 +568,8 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                       </div>
                     </dl>
                     <div className="flex items-center justify-between pt-0.5 text-xs">
-                      <Link href={`/agent?intent=lost&q=${encodeURIComponent(zone.name)}`} className="font-semibold text-campus-brand hover:underline">
-                        在此找车 ›
+                      <Link href={`/moves?place=${encodeURIComponent(zone.campusPlaceId??"")}`} className="font-semibold text-campus-brand hover:underline">
+                        查迁移公告 ›
                       </Link>
                       <button
                         type="button"

@@ -307,45 +307,24 @@ try {
   assert(zonesRes.zones.every((z) => z.availableSharedCount === 0), "M3: parking zones still affected by legacy shared bikes");
   console.log("[PASS M3] Parking zones use unified real governance stats");
 
-  // M4: Unified Student perspective publishes found bike, sees review under role=loser, completes no-code claim
-  const pubFound = (await fetch(`${BASE}/api/items`, {
-    method: "POST",
-    headers: { "content-type": "application/json", cookie: studentA, "x-demo-role": "loser" },
-    body: JSON.stringify({
-      type: "found", title: "银灰美利达山地车", category: "山地车", color: "银色",
-      campusPlaceId: "library", location: "图书馆", locationDetail: "东侧车棚",
-      occurredAt: new Date().toISOString(), description: "图书馆东侧发现一辆银灰山地车。",
-      secretHint: "车架号后四位6688", contactInfo: "13966668888",
-    }),
-  }).then((r) => r.json())).item;
-
-  await fetch(`${BASE}/api/claims`, {
-    method: "POST",
-    headers: { "content-type": "application/json", cookie: studentB, "x-demo-role": "loser" },
-    body: JSON.stringify({ action: "submit", itemId: pubFound.id, evidence: "车架号后四位是6688", contactInfo: "13866668888" }),
-  });
-  const meStudentA = await fetch(`${BASE}/api/me`, { headers: { cookie: studentA, "x-demo-role": "loser" } }).then((r) => r.json());
-  const review = meStudentA.reviews.find((r) => r.item.id === pubFound.id);
-  assert(review, "M4: student A should see claim review under unified loser role");
-  const approveRes = await fetch(`${BASE}/api/claims/${review.id}`, {
-    method: "PATCH",
-    headers: { "content-type": "application/json", cookie: studentA, "x-demo-role": "loser" },
-    body: JSON.stringify({ action: "approve" }),
-  });
-  assert(approveRes.ok, `M4: unified student approve failed ${approveRes.status}`);
-  const handedRes = await fetch(`${BASE}/api/claims/${review.id}`, {
-    method: "PATCH",
-    headers: { "content-type": "application/json", cookie: studentA, "x-demo-role": "loser" },
-    body: JSON.stringify({ action: "handed" }),
-  });
-  assert(handedRes.ok, `M4: unified student handed failed ${handedRes.status}`);
-  const receivedRes = await fetch(`${BASE}/api/claims`, {
-    method: "POST",
-    headers: { "content-type": "application/json", cookie: studentB, "x-demo-role": "loser" },
-    body: JSON.stringify({ action: "received", itemId: pubFound.id }),
-  }).then((r) => r.json());
-  assert(receivedRes.phase === "resolved", "M4: unified student no-code handoff did not resolve");
-  console.log("[PASS M4] Unified Student perspective publishes found bike, reviews claim & resolves without hidden role");
+  const scene = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const batch = {placeId:"hongwen",detail:"南门",destination:"中区暂存点",count:23,reason:"占用通道",
+    movedAt:new Date(Date.now()-60000).toISOString(),before:[scene],after:[scene]};
+  const postBatch = (cookie,body) => fetch(BASE+"/api/relocations",{method:"POST",headers:{
+    cookie,"x-demo-role":cookie===admin?"admin":"loser","content-type":"application/json"},body:JSON.stringify(body)});
+  assert((await postBatch(studentA,batch)).status===403,"admin only");
+  assert((await postBatch(admin,{...batch,count:0})).status===400,"positive count");
+  assert((await postBatch(admin,{...batch,after:[]})).status===400,"require destination photo");
+  const saved = await (await postBatch(admin,batch)).json();
+  assert(saved.id && saved.count===23,"published");
+  assert((await (await postBatch(admin,batch)).json()).id===saved.id,"duplicate batch");
+  const publicFeed = await fetch(BASE+"/api/relocations").then(r=>r.json());
+  assert(publicFeed.notices.length===1 && !JSON.stringify(publicFeed).includes("vectors") && !publicFeed.notices[0].before,"public feed summary");
+  const hit = await fetch(BASE+"/api/relocations/search",{method:"POST",headers:{cookie:studentA,"content-type":"application/json"},body:JSON.stringify({image:scene})}).then(r=>r.json());
+  assert(!hit.online && hit.results[0]?.id===saved.id,"offline exact photo lookup");
+  assert((await fetch(BASE+"/moves/"+saved.id).then(r=>r.text())).includes(batch.destination),"notice details");
+  assert((await fetch(BASE+"/api/claims",{method:"POST",headers:{cookie:studentB}})).status===410,"claims retired");
+  console.log("[PASS] Migration bulletin workflow");
 
   // P1-07: Empty zombie_bikes table must stay empty (0 records), never auto-reseed 3 records
   const clearZDb = new sqliteMod.DatabaseSync(sqliteFile);
@@ -378,8 +357,10 @@ try {
     return res.json();
   };
   assert((await service(admin,"本周哪里违停最多？")).text.includes("本周报告"),"weekly briefing");
-  assert((await service(studentA,"我的车不见了")).rows.some(r=>r.href==="/agent?intent=lost"),"missing bike lookup");
+  assert((await service(studentA,"我的车不见了")).rows.some(r=>r.href==="/moves?photo=1"),"missing bike lookup");
   assert((await service(studentA,"找不到停车位")).rows.some(r=>r.href==="/bikes?tab=zones"),"parking lookup");
+  assert((await service(studentA,"我昨天把车停在弘文楼，今天不见了")).rows.some(r=>r.href==="/moves/"+saved.id),"assistant batch lookup");
+  assert(!(await service(studentA,"我在图书馆找不到车")).rows.some(r=>r.href==="/moves/"+saved.id),"place filtering");
   const reports = [];
   for(const cookie of [studentA,studentB]){
     const res = await fetch(BASE+"/api/violations",{method:"POST",headers:{cookie,"content-type":"application/json"},

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ParkingZoneStat, PublicViolation, PublicZombie } from "@/types/bike";
+import { LatestMoves } from "./moves";
 import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
 
@@ -162,6 +163,7 @@ export function HomeWorkbench({
         </section>
 
         {/* Active Violations & Zombie Notices */}
+        <LatestMoves />
         <div className="grid gap-4 md:grid-cols-2">
           <section className="min-w-0 space-y-2.5" aria-labelledby="home-violations-heading">
             <div className="flex items-center justify-between gap-2">
@@ -221,7 +223,7 @@ export function HomeWorkbench({
         </div>
 
         <Link href={isAdmin ? "/agent" : "/agent?service=lost"} className="campus-panel flex items-center justify-between gap-3 p-4 text-sm font-semibold">
-          {isAdmin ? "今日治理简报" : "找不到车？查挪车提醒和暂存记录"}
+          {isAdmin ? "今日治理简报" : "找不到车？查挪车提醒和迁移公告"}
           <span className="shrink-0 text-campus-brand">小智 ›</span>
         </Link>
       </div>

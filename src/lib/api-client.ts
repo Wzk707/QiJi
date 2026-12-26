@@ -4,7 +4,7 @@ import type {
 } from "@/types/api";
 import type { AgentDraft, AgentHistoryEntry, AgentTask, AgentTurnResult } from "@/types/agent";
 import type { CreateBikeInput, CreateViolationInput, CreateZombieInput, OwnerBikeProfile, ParkingZoneStat, PublicBikeProfile, PublicViolation, PublicZombie, ViolationAnalysisResult, ZombieStage } from "@/types/bike";
-import type { ClaimInput, ClaimProgress, FinderInput, MyCampus } from "@/types/claim";
+import type { ClaimInput, ClaimProgress, FinderInput } from "@/types/claim";
 
 export class CampusApiError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -80,6 +80,12 @@ async function personal<T>(path: string, role: DemoRole, options?: RequestInit, 
 }
 
 export const campusApi = {
+  publishRelocation(batch: import("@/types/relocation").Batch & {before:string[];after:string[]}) {
+    return personal<import("@/types/relocation").Relocation>("/relocations","admin",{method:"POST",body:JSON.stringify(batch)});
+  },
+  searchRelocation(image:string) {
+    return personal<{results:(import("@/types/relocation").Relocation & {score:number;index:number})[];online:boolean;indexed:number;total:number}>("/relocations/search","loser",{method:"POST",body:JSON.stringify({image})});
+  },
   service(message: string, role: DemoRole) {
     return personal<import("@/types/service").ServiceReply>("/agent/service", role, {
       method: "POST", body: JSON.stringify({message}),
@@ -136,7 +142,7 @@ export const campusApi = {
     });
   },
   me(role: DemoRole, signal?: AbortSignal) {
-    return personal<MyCampus>("/me", role, { signal });
+    return personal<{bikeCount:number;reportCount:number;pendingMoves:number}>("/me", role, { signal });
   },
   health(signal?: AbortSignal) {
     return request<HealthStatus>("/health", { signal });

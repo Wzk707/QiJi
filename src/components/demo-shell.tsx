@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { campusApi } from "@/lib/api-client";
+
 import type { DemoRole } from "@/types/api";
 
 const roleNames: Record<DemoRole, string> = { loser: "学生", finder: "学生", admin: "管理员" };
@@ -70,57 +70,9 @@ export function DemoShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const navyHeader = pathname === "/" || pathname === "/bikes" || pathname === "/archive" || pathname === "/find" || (pathname === "/stats" && role === "admin") || pathname === "/me";
   const [toast, setToast] = useState("");
-  const [badge, setBadge] = useState<{ role: DemoRole; count: number }>();
-  const meBadge = badge?.role === role ? badge.count : 0;
   const toastTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let pending = false;
-    function applyBadge(targetRole: DemoRole, data: { reviews: Array<{ phase: string; finderConfirmed?: boolean }>; notifications: unknown[]; myClaims: Array<{ phase: string; claimantConfirmed?: boolean }> }) {
-      const count = targetRole === "admin"
-        ? data.notifications.length
-        : data.reviews.filter(entry => entry.phase === "pending" || (entry.phase === "approved" && !entry.finderConfirmed)).length
-          + data.myClaims.filter(entry => entry.phase === "follow_up" || (entry.phase === "approved" && !entry.claimantConfirmed)).length;
-      setBadge({ role: targetRole, count });
-    }
-    function handleMeData(event: Event) {
-      const detail = (event as CustomEvent<{ role: DemoRole; data: Parameters<typeof applyBadge>[1] }>).detail;
-      if (detail && detail.role === role) applyBadge(detail.role, detail.data);
-    }
-    async function checkPending() {
-      if (document.hidden || pending) return;
-      pending = true;
-      try {
-        const data = await campusApi.me(role, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
-        if (controller.signal.aborted) return;
-        applyBadge(role, data);
-      } catch { /* Silent background badge check. */ }
-      finally { pending = false; }
-    }
-    window.addEventListener("campus:me-data", handleMeData);
-    const onMePage = pathname === "/me";
-    let poll: number | undefined;
-    if (!onMePage) {
-      void checkPending();
-      poll = window.setInterval(checkPending, 5000);
-      window.addEventListener("focus", checkPending);
-      window.addEventListener("campus:me-updated", checkPending);
-      document.addEventListener("visibilitychange", checkPending);
-    }
-    return () => {
-      if (poll !== undefined) window.clearInterval(poll);
-      controller.abort();
-      window.removeEventListener("campus:me-data", handleMeData);
-      if (!onMePage) {
-        window.removeEventListener("focus", checkPending);
-        window.removeEventListener("campus:me-updated", checkPending);
-        document.removeEventListener("visibilitychange", checkPending);
-      }
-    };
-  }, [role, pathname]);
 
   function switchRole(next: DemoRole) {
     setStoredRole(next);
@@ -135,7 +87,7 @@ export function DemoShell({ children }: { children: ReactNode }) {
         <NavIcon kind="home" />
         <span>首页</span>
       </Link>
-      <Link href="/bikes" aria-current={pathname === "/bikes" ? "page" : undefined}>
+      <Link href="/bikes" aria-current={pathname === "/bikes" || pathname.startsWith("/moves") ? "page" : undefined}>
         <NavIcon kind="bikes" />
         <span>治理</span>
       </Link>
@@ -147,15 +99,8 @@ export function DemoShell({ children }: { children: ReactNode }) {
         <span>档案</span>
       </Link>
       <Link href="/me" aria-current={pathname === "/me" || pathname === "/stats" ? "page" : undefined}
-        aria-label={meBadge > 0 ? `${role === "admin" ? "管理台" : "我的"}，${meBadge} 条待处理` : undefined}>
-        <span className="relative inline-flex">
-          <NavIcon kind="me" />
-          {meBadge > 0 && (
-            <span className="nav-badge-dot" aria-hidden="true">
-              {meBadge > 9 ? "9+" : meBadge}
-            </span>
-          )}
-        </span>
+        >
+        <NavIcon kind="me" />
         <span>{role === "admin" ? "管理台" : "我的"}</span>
       </Link>
     </>

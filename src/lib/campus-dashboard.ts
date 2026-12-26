@@ -17,6 +17,7 @@ export interface CampusDashboard {
   totalItems: number;
   mappedPlaceItems: number;
   unmappedPlaceItems: number;
+  relocatedCount: number;
   registeredBikesCount: number;
   lostCount: number;
   recoveredCount: number;
@@ -41,7 +42,7 @@ export interface CampusDashboard {
 }
 
 export async function campusDashboard(): Promise<CampusDashboard> {
-  const { items, bikes = [], violations = [], zombies = [] } = await readDatabase();
+  const { items, bikes = [], violations = [], zombies = [], relocations = [] } = await readDatabase();
   const monthFormat = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", year: "numeric", month: "long" });
   const now = new Date();
   const month = monthFormat.format(now);
@@ -135,6 +136,7 @@ export async function campusDashboard(): Promise<CampusDashboard> {
     totalItems: items.length,
     mappedPlaceItems,
     unmappedPlaceItems: items.length - mappedPlaceItems,
+    relocatedCount: relocations.reduce((n,r)=>n+r.count,0),
     registeredBikesCount: bikes.length,
     lostCount,
     recoveredCount,

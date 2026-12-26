@@ -72,7 +72,7 @@ async function verify(origin) {
       check(isObject(data) && Array.isArray(data.zombies) && data.zombies.length > 0, "僵尸车列表异常");
       return `僵尸车台账 ${data.zombies.length} 条`;
     }],
-    ...["/", "/bikes", "/archive", "/find", "/agent", "/publish", "/stats", "/me"].map(path => [path]),
+    ...["/", "/moves", "/bikes", "/archive", "/find", "/agent", "/publish", "/stats", "/me"].map(path => [path]),
   ];
   let passed = 0;
   for (const [path, validate] of routes) {

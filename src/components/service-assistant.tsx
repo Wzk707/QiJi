@@ -16,7 +16,7 @@ type Turn = ServiceReply & { question?: string };
 
 function Conversation({role, start}: {role: DemoRole; start?: string}) {
   const admin = role === "admin";
-  const first = admin ? "今日简报" : start === "lost" ? "车辆挂失" : start === "progress" ? "上报进度" : "挪车提醒";
+  const first = admin ? "今日简报" : start === "lost" ? "车辆去向" : start === "progress" ? "上报进度" : "挪车提醒";
   const [turns,setTurns] = useState<Turn[]>([]);
   const [busy,setBusy] = useState(true);
   const [input,setInput] = useState("");
@@ -96,7 +96,7 @@ function Conversation({role, start}: {role: DemoRole; start?: string}) {
       <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] bg-campus-bg py-2 md:bottom-0">
         <p role="status" className="text-sm text-campus-muted">{busy?"正在查询…":feedback}</p>
         <form className="flex gap-2" onSubmit={event=>{event.preventDefault();if(!busy && input.trim()){void ask(input.trim());setInput("");}}}>
-          <input className="campus-control min-w-0 flex-1 bg-white" aria-label="咨询小智" placeholder={admin?"本周哪里违停最多？":"例：图书馆门口有车挡路"} value={input} maxLength={300} onChange={e=>setInput(e.target.value)}/>
+          <input className="campus-control min-w-0 flex-1 bg-white" aria-label="咨询小智" placeholder={admin?"本周哪里违停最多？":"我的车停在图书馆，今天不见了"} value={input} maxLength={300} onChange={e=>setInput(e.target.value)}/>
           <button className="campus-button shrink-0" disabled={busy||!input.trim()}>发送</button>
         </form>
       </div>

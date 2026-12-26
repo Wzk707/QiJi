@@ -38,6 +38,7 @@ export interface Database {
   claimNotices?: Array<ClaimNotice & { recipient: string }>;
   bikes?: BikeProfile[];
   violations?: ParkingViolation[];
+  relocations?: import("@/types/relocation").StoredRelocation[];
   zombies?: ZombieBike[];
   sharedBikes?: SharedBike[];
   borrowRecords?: BorrowRecord[];

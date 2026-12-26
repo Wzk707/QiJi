@@ -1,3 +1,4 @@
+import { source } from "@/types/relocation";
 import { readDatabase } from "@/lib/db/store";
 import { computeParkingZoneStats } from "@/lib/parking-zones";
 import { aiObject, requestAiJson } from "@/lib/ai/provider";
@@ -14,6 +15,9 @@ const stamp = (date: string) => new Date(date).toLocaleString("zh-CN", {timeZone
 
 async function intentOf(text: string, admin: boolean) {
   const tools = admin ? staff : student;
+  if (admin && /发布|写公告/.test(text)) return "发布公告";
+  if (!admin && /照片找车|以图|拍照找车/.test(text)) return "照片找车";
+  if (/迁移|暂存|挪走|拖走|公告|移到|挪到|搬走|去向/.test(text)) return "迁移公告";
   if (tools.includes(text)) return text;
   const rules: [RegExp,string][] = admin ? [
     [/公示|到期|僵尸/,"公示到期"], [/逾期|超时|24小时|一天以上/,"逾期工单"],
@@ -22,8 +26,8 @@ async function intentOf(text: string, admin: boolean) {
   ] : [
     [/进度|上报过|处理了吗|处理了没|我.*上报的|工单/,"上报进度"],
     [/找不到.{0,6}(车位|停车场|停车点|停放区|车棚)|哪里能停|哪里可以停/,"停车推荐"],
-    [/不见|找不到|找车|挂失|丢了|遗失/,"车辆挂失"], [/暂存|领回|挪到|拖走/,"暂存查询"],
-    [/无主|捡到/,"无主车上报"], [/违停|堵|挡|消防|乱停|占位|未入线|举报/,"违停上报"],
+    [/不见|找不到|找车|挂失|丢了|遗失/,"车辆去向"], [/暂存|领回|挪到|拖走/,"迁移公告"],
+    [/违停|堵|挡|消防|乱停|占位|未入线|举报/,"违停上报"],
     [/提醒|挪车|叫我/,"挪车提醒"], [/停哪|哪里停|停在|停车|车棚/,"停车推荐"],
     [/登记|档案|二维码|我的车|几辆/,"我的车辆"],
   ];
@@ -45,7 +49,7 @@ export function POST(request: Request) {
     const tool = await intentOf(message,admin);
     const reply = (text:string, rows:ServiceRow[] = [], report=false) => json<ServiceReply>({text,rows,report});
     if (!tool) return reply("我可以帮你办理这些业务："+(admin ? staff : student).join("、")+"。");
-    const {bikes=[],violations=[],zombies=[],items} = await readDatabase();
+    const {bikes=[],violations=[],zombies=[],relocations=[],items} = await readDatabase();
     const place = findCampusLandmark(message)?.place;
     const zone = message.match(/西区|中区|东区/)?.[0];
     const now = Date.now();
@@ -53,6 +57,16 @@ export function POST(request: Request) {
     const today = Math.floor((now+28800000)/day)*day-28800000;
     const tickets = violations.filter(v=>place ? v.campusPlaceId===place.id : !zone || campusPlace(v.campusPlaceId)?.zone===zone);
     const status = {pending:"待处理",notified:"已通知",resolved:"已结案"};
+    if(tool==="发布公告" && admin) return reply("填写实际迁移信息，核对预览后再发布。",[{title:"新建迁移公告",href:"/moves?new=1"}]);
+    if(tool==="照片找车") return reply("上传自行车照片，查看相似的迁移现场。",[{title:"选择照片",href:"/moves?photo=1"}]);
+    const from = /前天/.test(message) ? today-2*day : /昨天|昨晚/.test(message) ? today-day :
+      /今天|今早/.test(message) && !/不见|丢了|找不到/.test(message) ? today : 0;
+    const batches = relocations.filter(r=>(place ? r.placeId===place.id : !zone || campusPlace(r.placeId)?.zone===zone)
+      && Date.parse(r.movedAt)>=from);
+    const records = batches.slice(0,5).map(r=>({title:source(r)+" → "+r.destination,
+      detail:stamp(r.movedAt)+" · "+r.count+" 辆 · "+r.reason,href:"/moves/"+r.id}));
+    const more = {title:"全部迁移公告",href:"/moves"};
+    if(admin && tool==="迁移公告") return reply("共 "+batches.length+" 批迁移。",[...records,more,{title:"发布公告",href:"/moves?new=1"}]);
     if (admin) {
       if (tool==="公示到期") {
         const due = zombies.filter(z=>z.stage==="public_notice" && z.noticeUntil && Date.parse(z.noticeUntil)<=now &&
@@ -104,12 +118,11 @@ export function POST(request: Request) {
         .sort((a,b)=>Number(b.campusPlaceId===place?.id)-Number(a.campusPlaceId===place?.id)||a.pendingViolationsCount-b.pendingViolationsCount);
       return reply("以下为停放区治理记录，现场空位请以实地为准。",zones.slice(0,3).map(z=>({title:z.name,detail:"登记 "+z.registeredCount+" 辆 · 未结违停 "+z.pendingViolationsCount+" 单",href:"/bikes?tab=zones"})));
     }
-    if(tool==="无主车上报") return reply("有车辆贴纸可直接扫码通知车主。",[{title:"登记无主车辆",href:"/publish?type=found"},{title:"按照片查找车主",href:"/agent?intent=found"}]);
-    const held = zombies.filter(z=>z.stage==="impounded");
-    return reply("先核对挪车提醒和学校暂存记录。暂存台账有 "+held.length+" 辆待领，需现场核实归属。",[
-      ...moves,...held.map(z=>({title:z.title,detail:"暂存中 · 原上报位置："+z.locationLabel,href:"/bikes?tab=zombies#"+z.id})),
-      {title:"照片或文字找车",href:"/agent?intent=lost"},
-      ...owned.map(b=>({title:"挂失 · "+b.brand,detail:"核对最后出现的时间、地点后发布",href:"/publish?bike="+encodeURIComponent(b.id)})),
-      {title:"其他车辆挂失",href:"/publish?type=lost"}]);
+    const held = zombies.filter(z=>z.stage==="impounded" && (place ? z.campusPlaceId===place.id : !zone || campusPlace(z.campusPlaceId)?.zone===zone));
+    return reply((records.length ? "查到 "+batches.length+" 批相关迁移，请核对现场照片。":"未查到对应迁移公告，暂不能确定车辆去向。")+
+      (moves.length?"另有 "+moves.length+" 条挪车提醒。":""),[
+      ...moves,...records,more,{title:"用照片找车",href:"/moves?photo=1"},
+      ...held.map(z=>({title:z.title,detail:"集中暂存 · 原位置："+z.locationLabel,href:"/bikes?tab=zombies#"+z.id})),
+      {title:"仍未找到？请联系校园管理部门核查",detail:"可出示车辆档案及最后停放位置",href:"/archive"}]);
   },{group:"assistant"});
 }

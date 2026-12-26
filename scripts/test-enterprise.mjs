@@ -128,7 +128,7 @@ async function main() {
     const diag = await diagRes.json();
     assert.equal(diag.storage.engine, "sqlite");
     assert.equal(diag.storage.journalMode, "wal");
-    assert.equal(diag.storage.schemaVersion, 9);
+    assert.equal(diag.storage.schemaVersion, 10);
     assert.equal(diag.tables.items, 14);
 
     // 3. Idempotency-Key: invalid format + CONCURRENT race (Promise.all) + sequential replay + 409 conflict
@@ -213,71 +213,14 @@ async function main() {
     });
     assert.equal(privateHintConflict.status, 409, "修改隐藏线索后复用同一幂等键必须返回 409");
 
-    // 4. The former AI decision endpoint must not create or approve an application.
-    for (const action of ["start", "answer"]) {
-      const oldAction = await fetch(`${baseUrl}/api/claims`, {
-        method: "POST",
-        headers: { cookie, "x-demo-role": "loser", "content-type": "application/json" },
-        body: JSON.stringify({ action, itemId: created1.item.id }),
-      });
-      assert.equal(oldAction.status, 400);
+    // 4. Retired claims cannot expose contacts or exchange information.
+    for(const [method,path] of [["POST","/api/claims"],["GET","/api/claims?itemId="+created1.item.id],["PATCH","/api/claims/old"]]){
+      const res=await fetch(baseUrl+path,{method,headers:{cookie}});
+      assert.equal(res.status,410);
+      assert.ok(!(await res.text()).includes("13812345678"));
     }
-
-    const manualRes1 = await fetch(`${baseUrl}/api/claims`, {
-      method: "POST",
-      headers: { cookie, "x-demo-role": "loser", "content-type": "application/json", "idempotency-key": "idem-claim-manual-01" },
-      body: JSON.stringify({
-        action: "submit",
-        contactInfo: "EnterpriseOwner251",
-        itemId: created1.item.id,
-        evidence: "车架号后四位 9024，车座底部贴着荧光绿贴纸，下午3点半在图书馆东侧车棚停放。",
-      }),
-    });
-    assert.equal(manualRes1.status, 200);
-    const manualRes2 = await fetch(`${baseUrl}/api/claims`, {
-      method: "POST",
-      headers: { cookie, "x-demo-role": "loser", "content-type": "application/json", "idempotency-key": "idem-claim-manual-01" },
-      body: JSON.stringify({
-        action: "submit",
-        contactInfo: "EnterpriseOwner251",
-        itemId: created1.item.id,
-        evidence: "车架号后四位 9024，车座底部贴着荧光绿贴纸，下午3点半在图书馆东侧车棚停放。",
-      }),
-    });
-    assert.equal(manualRes2.headers.get("x-idempotent-replay"), "true");
-
-    const finderMe1 = await (await fetch(`${baseUrl}/api/me`, { headers: { cookie, "x-demo-role": "finder" } })).json();
-    const pendingReview = finderMe1.reviews.find((r) => r.item.id === created1.item.id);
-    assert.ok(pendingReview, "拾主应看到待复核申请");
-
-    const approveRes = await fetch(`${baseUrl}/api/claims/${encodeURIComponent(pendingReview.id)}`, {
-      method: "PATCH",
-      headers: { cookie, "x-demo-role": "finder", "content-type": "application/json" },
-      body: JSON.stringify({ action: "approve" }),
-    });
-    assert.equal(approveRes.status, 200);
-
-    const approvedClaim = await (await fetch(`${baseUrl}/api/claims?itemId=${created1.item.id}`, {
-      headers: { cookie, "x-demo-role": "loser" },
-    })).json();
-    assert.equal(approvedClaim.handoffCode, undefined, "新流程不再生成四位交接码");
-    for (let i = 0; i < 2; i += 1) {
-      const handedRes = await fetch(`${baseUrl}/api/claims/${encodeURIComponent(pendingReview.id)}`, {
-        method: "PATCH",
-        headers: { cookie, "x-demo-role": "finder", "content-type": "application/json" },
-        body: JSON.stringify({ action: "handed" }),
-      });
-      assert.equal(handedRes.status, 200);
-      const recvRes = await fetch(`${baseUrl}/api/claims`, {
-        method: "POST",
-        headers: { cookie, "x-demo-role": "loser", "content-type": "application/json" },
-        body: JSON.stringify({ action: "received", itemId: created1.item.id }),
-      });
-      assert.equal(recvRes.status, 200);
-    }
-
-    const finderMe2 = await (await fetch(`${baseUrl}/api/me`, { headers: { cookie, "x-demo-role": "finder" } })).json();
-    assert.equal(finderMe2.points, 10, "双方重复确认交接后，point_ledger 只能计 1 次 10 分");
+    const profile = await fetch(baseUrl+"/api/me",{headers:{cookie}}).then(res=>res.json());
+    assert.deepEqual(Object.keys(profile).sort(),["bikeCount","pendingMoves","reportCount"]);
 
     // 5. Delete item + verify audit trail has zero leaked secrets/contactInfo
     const tempLostRes = await fetch(`${baseUrl}/api/items`, {
@@ -303,16 +246,13 @@ async function main() {
     assert.ok(!diagText.includes("13812345678"), "诊断与审计接口绝不可泄露联系方式");
     assert.ok(!diagText.includes("9024"), "诊断与审计接口绝不可泄露隐藏线索");
     const actions = new Set(diagAfter.recentAudits.map((a) => a.action));
-    assert.ok(actions.has("item.create") && actions.has("item.delete") && actions.has("claim.finder_approve"));
+    assert.ok(actions.has("item.create") && actions.has("item.delete") && !actions.has("claim.finder_approve"));
 
     // 6. Live Background Job Worker Auto-Execution + Dedupe + Dead-Letter Verification
     const sqliteMod = process.getBuiltinModule("node:sqlite");
     const db = new sqliteMod.DatabaseSync(sqliteFile);
     try {
-      const ledgerRows = db.prepare("SELECT COUNT(*) AS c, COALESCE(SUM(delta), 0) AS s FROM point_ledger WHERE claim_id = ?")
-        .get(pendingReview.id);
-      assert.equal(Number(ledgerRows.c), 1);
-      assert.equal(Number(ledgerRows.s), 10);
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM relocations").get().n,0);
 
       // Insert a due job for a deleted/non-existent item (handler returns cleanly -> worker marks completed!)
       // plus verify active dedupe_key prevents duplicate pending jobs

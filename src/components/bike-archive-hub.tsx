@@ -292,7 +292,7 @@ export function BikeArchiveHub() {
                     <Link href={`/bikes/${encodeURIComponent(bike.id)}`} className="campus-button campus-button--secondary min-h-8 px-3 text-xs">
                       模拟扫码挪车 ›
                     </Link>
-                    {role !== "admin" && <Link href={"/publish?bike="+encodeURIComponent(bike.id)} className="campus-button campus-button--secondary min-h-8 px-3 text-xs">挂失</Link>}
+                    {role !== "admin" && <Link href="/agent?service=lost" className="campus-button campus-button--secondary min-h-8 px-3 text-xs">查迁移</Link>}
                     {!bike.id.startsWith("demo-") && (
                       <button
                         type="button"

@@ -100,7 +100,7 @@ export default async function StatsPage() {
               <StatsAdminLink />
             </div>
 
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5 sm:gap-6">
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-6 sm:gap-6">
               <div>
                 <dt className="text-xs text-white/65">车辆登记数</dt>
                 <dd className="mt-1 text-2xl font-bold tracking-tight text-white tabular-nums sm:text-3xl">
@@ -137,6 +137,9 @@ export default async function StatsPage() {
                 <dd className="mt-1 text-2xl font-bold tracking-tight text-white tabular-nums sm:text-3xl">
                   {data.activeZombiesCount}<span className="ml-0.5 text-sm font-medium text-white/75">辆</span>
                 </dd>
+              </div>
+              <div><dt className="text-xs text-white/65">累计迁移车次</dt>
+                <dd className="mt-1 text-2xl font-bold tabular-nums sm:text-3xl"><Link href="/moves">{data.relocatedCount}</Link></dd>
               </div>
             </dl>
           </div>
