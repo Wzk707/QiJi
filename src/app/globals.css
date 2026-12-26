@@ -1,19 +1,22 @@
 @import "tailwindcss";
 
 @theme {
-  --color-campus-bg: #f1f4f8;
-  --color-campus-ink: #0f172a;
-  --color-campus-muted: #64748b;
-  --color-campus-navy: #0e223d;
-  --color-campus-navy-hover: #16345c;
-  --color-campus-brand: #2563eb;
-  --color-campus-line: #e2e8f0;
-  --color-campus-hover: #1d4ed8;
-  --color-campus-deep: #0e223d;
-  --color-campus-soft: #eff6ff;
-  --color-campus-ai: #2563eb;
-  --color-campus-ai-hover: #1d4ed8;
-  --color-campus-ai-soft: #eff6ff;
+  --color-campus-bg: #faf8f5;
+  --color-campus-ink: #1f2421;
+  --color-campus-muted: #766f63;
+  --color-campus-navy: #1e4d3b;
+  --color-campus-navy-hover: #163b2d;
+  --color-campus-brand: #1e4d3b;
+  --color-campus-line: #e7e1d6;
+  --color-campus-hover: #163b2d;
+  --color-campus-deep: #1e4d3b;
+  --color-campus-soft: #eef4f0;
+  --color-campus-ai: #1e4d3b;
+  --color-campus-ai-hover: #163b2d;
+  --color-campus-ai-soft: #eef4f0;
+  --color-campus-terra: #c85a1e;
+  --color-campus-terra-soft: #fdf2ea;
+  --color-campus-terra-line: #f3d6c1;
 }
 
 @layer base {
@@ -38,10 +41,10 @@
 
 :root {
   accent-color: var(--color-campus-brand);
-  --radius-card: 0.75rem;
-  --radius-control: 0.625rem;
-  --shadow-card: 0 1px 2px rgb(15 23 42 / 3%);
-  --shadow-card-hover: 0 4px 12px -4px rgb(14 34 61 / 10%);
+  --radius-card: 0.9rem;
+  --radius-control: 0.65rem;
+  --shadow-card: 0 1px 2px rgb(31 36 33 / 4%);
+  --shadow-card-hover: 0 6px 16px -6px rgb(30 77 59 / 12%);
 }
 
 :where(a, button, input, select, textarea):focus-visible,
@@ -74,16 +77,20 @@
   max-width: 100%;
   min-height: 2.7rem;
   min-width: 0;
-  padding: 0.5rem 0.8rem;
-  border: 1px solid #cbd5e1;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid #d8d0c2;
   border-radius: var(--radius-control);
   background: #ffffff;
   color: var(--color-campus-ink);
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
-.campus-control:hover:not(:disabled) { border-color: #94a3b8; }
+select.campus-control {
+  padding-right: 2rem;
+}
+
+.campus-control:hover:not(:disabled) { border-color: #b7ad9c; }
 .campus-control:focus { border-color: var(--color-campus-brand); }
 .campus-control:user-invalid {
   border-color: #dc2626;
@@ -137,8 +144,8 @@
 }
 
 .campus-button--secondary:not(:disabled):hover {
-  background: #f8fafc;
-  border-color: #cbd5e1;
+  background: #f5f2ec;
+  border-color: #cfc6b6;
 }
 
 .campus-button--danger-soft {
@@ -163,17 +170,18 @@
 }
 
 .app-header--navy {
-  background: var(--color-campus-navy);
-  border-block-end-color: rgb(255 255 255 / 8%);
-  color: #ffffff;
+  background: #ffffff;
+  border-block-end-color: var(--color-campus-line);
+  color: var(--color-campus-ink);
 }
 
-.app-header--navy .brand-title { color: #ffffff; }
-.app-header--navy .brand-sub { color: rgb(255 255 255 / 68%); }
+.app-header--navy .brand-title { color: var(--color-campus-ink); }
+.app-header--navy .brand-sub { color: var(--color-campus-muted); }
 
 .navy-band {
-  background: var(--color-campus-navy);
-  color: #ffffff;
+  background: #ffffff;
+  color: var(--color-campus-ink);
+  border-block-end: 1px solid var(--color-campus-line);
 }
 
 .navy-role-pill {
@@ -182,19 +190,20 @@
   gap: 0.35rem;
   min-height: 2.1rem;
   padding: 0.15rem 0.65rem;
-  border-radius: 0.5rem;
-  background: rgb(255 255 255 / 14%);
-  color: #ffffff;
-  transition: background-color 140ms ease;
+  border-radius: 999px;
+  border: 1px solid var(--color-campus-line);
+  background: var(--color-campus-bg);
+  color: var(--color-campus-ink);
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-.navy-role-pill:hover { background: rgb(255 255 255 / 22%); }
-.navy-role-pill:focus-within { outline: 2px solid #93c5fd; outline-offset: 2px; }
+.navy-role-pill:hover { background: #f2ede4; border-color: #d6cdbd; }
+.navy-role-pill:focus-within { outline: 2px solid var(--color-campus-brand); outline-offset: 2px; }
 
 .navy-role-select {
   border: 0;
   background: transparent;
-  color: #ffffff;
+  color: var(--color-campus-ink);
   font-size: 0.8rem;
   font-weight: 600;
   padding: 0.2rem 0.1rem;
@@ -235,13 +244,13 @@
 }
 
 .app-header--navy .app-nav--desktop a {
-  color: rgb(255 255 255 / 72%);
+  color: var(--color-campus-muted);
 }
 
 .app-header--navy .app-nav--desktop a:hover,
 .app-header--navy .app-nav--desktop a[aria-current] {
-  background: rgb(255 255 255 / 14%);
-  color: #ffffff;
+  background: var(--color-campus-soft);
+  color: var(--color-campus-brand);
 }
 
 .nav-badge-dot {
@@ -331,16 +340,16 @@
 .clean-tabs {
   display: inline-flex;
   align-items: center;
-  gap: 0.12rem;
-  padding: 0.18rem;
-  border-radius: 0.55rem;
-  background: #f1f5f9;
+  gap: 0.15rem;
+  padding: 0.2rem;
+  border-radius: 0.65rem;
+  background: #f2ede4;
 }
 
 .clean-tabs button {
-  min-height: 1.95rem;
-  padding: 0.18rem 0.78rem;
-  border-radius: 0.42rem;
+  min-height: 2rem;
+  padding: 0.2rem 0.85rem;
+  border-radius: 0.48rem;
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--color-campus-muted);
@@ -348,10 +357,11 @@
   transition: background-color 140ms ease, color 140ms ease;
 }
 
-.clean-tabs button[aria-pressed="true"] {
+.clean-tabs button[aria-pressed="true"],
+.clean-tabs button[aria-selected="true"] {
   background: #ffffff;
-  color: var(--color-campus-ink);
-  box-shadow: 0 1px 2px rgb(15 23 42 / 8%);
+  color: var(--color-campus-brand);
+  box-shadow: 0 1px 2px rgb(31 36 33 / 8%);
 }
 
 .clean-tabs--navy button[aria-pressed="true"] {
@@ -1173,13 +1183,13 @@
   align-items: center;
   gap: 0.45rem;
   padding: 0.5rem 1rem;
-  border-radius: 0.6rem;
-  background: rgb(14 34 61 / 94%);
+  border-radius: 999px;
+  background: rgb(30 77 59 / 94%);
   color: #ffffff;
   font-size: 0.84rem;
   font-weight: 600;
   white-space: nowrap;
-  box-shadow: 0 10px 26px rgb(14 34 61 / 24%);
+  box-shadow: 0 10px 26px rgb(30 77 59 / 22%);
   pointer-events: none;
 }
 
@@ -1207,7 +1217,7 @@ dialog.photo-lightbox::backdrop {
 
 .campus-skeleton {
   border-radius: 0.5rem;
-  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+  background: linear-gradient(90deg, #ede7dc 25%, #f7f4ee 50%, #ede7dc 75%);
   background-size: 200% 100%;
   animation: campus-shimmer 1.3s ease-in-out infinite;
 }

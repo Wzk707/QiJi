@@ -139,14 +139,14 @@ export function BikeArchiveHub() {
 
   return (
     <main id="campus-content" tabIndex={-1}>
-      <section className="navy-band pt-1 pb-4 sm:pt-2 sm:pb-5" aria-label="车辆电子档案">
+      <section className="navy-band py-3.5 sm:py-4" aria-label="车辆电子档案">
         <div className="campus-width flex items-center justify-between gap-3">
-          <h1 className="text-lg font-bold tracking-tight text-white sm:text-xl">
+          <h1 className="text-lg font-bold tracking-tight text-campus-ink sm:text-xl">
             {role === "admin" ? "全校车辆档案" : "我的车辆档案"}
           </h1>
           <button
             type="button"
-            className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500"
+            className={showAdd ? "campus-button campus-button--secondary min-h-9 px-3.5 text-xs" : "campus-button min-h-9 px-3.5 text-xs"}
             onClick={() => setShowAdd((v) => !v)}
           >
             {showAdd ? "收起表单" : "+ 登记车辆"}

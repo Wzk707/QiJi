@@ -68,7 +68,6 @@ function NavIcon({ kind }: { kind: "home" | "bikes" | "agent" | "archive" | "me"
 export function DemoShell({ children }: { children: ReactNode }) {
   const role = useSyncExternalStore<DemoRole>(subscribeRole, getRoleSnapshot, () => "loser");
   const pathname = usePathname();
-  const navyHeader = pathname === "/" || pathname === "/bikes" || pathname === "/archive" || pathname === "/find" || (pathname === "/stats" && role === "admin") || pathname === "/me";
   const [toast, setToast] = useState("");
   const toastTimer = useRef<number | undefined>(undefined);
 
@@ -110,10 +109,10 @@ export function DemoShell({ children }: { children: ReactNode }) {
     <RoleContext.Provider value={role}>
       <SwitchRoleContext.Provider value={switchRole}>
         <a href="#campus-content" className="skip-link">跳到正文</a>
-        <header className={`app-header${navyHeader ? " app-header--navy" : ""}`}>
+        <header className="app-header">
           <div className="campus-width flex min-h-13 items-center justify-between gap-3">
             <Link href="/" className="flex min-h-10 shrink-0 items-baseline gap-2">
-              <span className="brand-title text-[17px] font-bold tracking-tight text-campus-ink">骑迹</span>
+              <span className="brand-title text-[17px] font-bold tracking-tight text-campus-brand">骑迹</span>
               <span className="brand-sub text-xs font-medium text-campus-muted">PTU 校园自行车</span>
             </Link>
             <nav className="app-nav app-nav--desktop" aria-label="主要导航">

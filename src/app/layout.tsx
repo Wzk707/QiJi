@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description: "PTU 校园自行车管理平台，覆盖车辆登记、扫码挪车、违停与僵尸车治理及校园找车。",
 };
 
-export const viewport: Viewport = { viewportFit: "cover", themeColor: "#ffffff" };
+export const viewport: Viewport = { viewportFit: "cover", themeColor: "#faf8f5" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

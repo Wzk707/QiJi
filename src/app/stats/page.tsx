@@ -90,56 +90,57 @@ export default async function StatsPage() {
   return (
     <StatsAdminGate demoMode={demoMode} serverAuthorized={serverAuthorized}>
       <main id="campus-content" tabIndex={-1}>
-        <section className="navy-band pt-2 pb-6 sm:pt-4 sm:pb-7" aria-label="治理核心指标">
+        <section className="navy-band py-5 sm:py-6" aria-label="治理核心指标">
           <div className="campus-width space-y-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div className="flex flex-wrap items-baseline gap-2.5">
-                <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">治理决策看板</h1>
-                <span className="text-xs text-white/65">{data.month} · PTU 校园自行车</span>
+                <h1 className="text-xl font-bold tracking-tight text-campus-ink sm:text-2xl">治理决策看板</h1>
+                <span className="text-xs text-campus-muted">{data.month} · PTU 校园自行车</span>
               </div>
               <StatsAdminLink />
             </div>
 
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-6 sm:gap-6">
-              <div>
-                <dt className="text-xs text-white/65">车辆登记数</dt>
-                <dd className="mt-1 text-2xl font-bold tracking-tight text-white tabular-nums sm:text-3xl">
-                  {data.registeredBikesCount}<span className="ml-0.5 text-sm font-medium text-white/75">辆</span>
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-6 sm:gap-4">
+              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+                <dt className="text-xs text-campus-muted">车辆登记数</dt>
+                <dd className="mt-1 text-2xl font-bold tracking-tight text-campus-ink tabular-nums">
+                  {data.registeredBikesCount}<span className="ml-0.5 text-xs font-medium text-campus-muted">辆</span>
                 </dd>
               </div>
-              <div>
-                <dt className="text-xs text-white/65">待处理违停</dt>
-                <dd className="mt-1 text-2xl font-bold tracking-tight text-white tabular-nums sm:text-3xl">
+              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+                <dt className="text-xs text-campus-muted">待处理违停</dt>
+                <dd className="mt-1 text-2xl font-bold tracking-tight text-campus-terra tabular-nums">
                   {data.pendingViolationsCount + data.notifiedViolationsCount}
-                  <span className="ml-1 text-xs font-medium text-white/70">/ {data.totalViolationsCount}</span>
+                  <span className="ml-1 text-xs font-medium text-campus-muted">/ {data.totalViolationsCount}</span>
                 </dd>
               </div>
-              <div>
-                <dt className="text-xs text-white/65">违停结案率</dt>
-                <dd className="mt-1 text-2xl font-bold tracking-tight text-white tabular-nums sm:text-3xl">
+              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+                <dt className="text-xs text-campus-muted">违停结案率</dt>
+                <dd className="mt-1 text-2xl font-bold tracking-tight text-campus-brand tabular-nums">
                   {data.violationResolveRate === null ? "—" : `${data.violationResolveRate}%`}
                 </dd>
-                <p className="mt-0.5 text-[11px] text-white/55 tabular-nums">
+                <p className="mt-0.5 text-[11px] text-campus-muted tabular-nums">
                   {data.totalViolationsCount > 0 ? `已结案 ${data.resolvedViolationsCount}/${data.totalViolationsCount}` : "暂无记录"}
                 </p>
               </div>
-              <div>
-                <dt className="text-xs text-white/65">挪车响应率</dt>
-                <dd className="mt-1 text-2xl font-bold tracking-tight text-white tabular-nums sm:text-3xl">
+              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+                <dt className="text-xs text-campus-muted">挪车响应率</dt>
+                <dd className="mt-1 text-2xl font-bold tracking-tight text-campus-brand tabular-nums">
                   {data.moveResponseRate === null ? "—" : `${data.moveResponseRate}%`}
                 </dd>
-                <p className="mt-0.5 text-[11px] text-white/55 tabular-nums">
+                <p className="mt-0.5 text-[11px] text-campus-muted tabular-nums">
                   {data.moveRequestTotal > 0 ? `已响应 ${data.moveRequestHandled}/${data.moveRequestTotal}` : "暂无记录"}
                 </p>
               </div>
-              <div>
-                <dt className="text-xs text-white/65">待清理僵尸车</dt>
-                <dd className="mt-1 text-2xl font-bold tracking-tight text-white tabular-nums sm:text-3xl">
-                  {data.activeZombiesCount}<span className="ml-0.5 text-sm font-medium text-white/75">辆</span>
+              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+                <dt className="text-xs text-campus-muted">待清理僵尸车</dt>
+                <dd className="mt-1 text-2xl font-bold tracking-tight text-campus-ink tabular-nums">
+                  {data.activeZombiesCount}<span className="ml-0.5 text-xs font-medium text-campus-muted">辆</span>
                 </dd>
               </div>
-              <div><dt className="text-xs text-white/65">累计迁移车次</dt>
-                <dd className="mt-1 text-2xl font-bold tabular-nums sm:text-3xl"><Link href="/moves">{data.relocatedCount}</Link></dd>
+              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+                <dt className="text-xs text-campus-muted">累计迁移车次</dt>
+                <dd className="mt-1 text-2xl font-bold text-campus-brand tabular-nums"><Link href="/moves" className="hover:underline">{data.relocatedCount}</Link></dd>
               </div>
             </dl>
           </div>

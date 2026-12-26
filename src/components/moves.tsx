@@ -82,7 +82,7 @@ function SearchPhoto() {
     } catch(e){setMessage(getErrorMessage(e));}finally{setBusy(false);}
   }
   return <section className="campus-panel space-y-4 p-4">
-    <label className="block font-semibold">上传自行车照片<input type="file" disabled={busy} className="mt-3 block w-full text-sm file:mr-2 file:rounded-lg file:bg-blue-50 file:p-3" accept={supportedPhotos.join(",")} onChange={e=>{
+    <label className="block font-semibold">上传自行车照片<input type="file" disabled={busy} className="mt-3 block w-full text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-campus-soft file:px-3.5 file:py-2.5 file:font-semibold file:text-campus-brand" accept={supportedPhotos.join(",")} onChange={e=>{
       const file=e.target.files?.[0];e.target.value="";if(file)void search(file);
     }}/></label>
     <p role="status" className="text-sm text-campus-muted">{message}</p>

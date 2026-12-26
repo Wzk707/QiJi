@@ -20,16 +20,16 @@ import { formatCampusDate } from "./item-card";
 type Tab = "violations" | "zombies" | "zones";
 
 const VIOLATION_STATUS_META: Record<PublicViolation["status"], { label: string; cls: string }> = {
-  pending: { label: "待处理", cls: "bg-red-50 text-red-700 border-red-200" },
+  pending: { label: "待处理", cls: "bg-campus-terra-soft text-campus-terra border-campus-terra-line" },
   notified: { label: "已通知挪车", cls: "bg-amber-50 text-amber-800 border-amber-200" },
-  resolved: { label: "已结案", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  resolved: { label: "已结案", cls: "bg-campus-soft text-campus-brand border-campus-line" },
 };
 
 const ZOMBIE_STAGE_META: Record<ZombieStage, { label: string; next?: ZombieStage; nextLabel?: string; cls: string }> = {
-  reported: { label: "待核查", next: "public_notice", nextLabel: "开始 7 天公示", cls: "bg-slate-100 text-slate-700 border-slate-200" },
+  reported: { label: "待核查", next: "public_notice", nextLabel: "开始 7 天公示", cls: "bg-[#f2ede4] text-campus-muted border-campus-line" },
   public_notice: { label: "公示中", next: "impounded", nextLabel: "移至暂存区", cls: "bg-amber-50 text-amber-800 border-amber-200" },
-  impounded: { label: "已暂存待领", next: "cleared", nextLabel: "完成清理归档", cls: "bg-sky-50 text-sky-700 border-sky-200" },
-  cleared: { label: "已清理归档", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  impounded: { label: "已暂存待领", next: "cleared", nextLabel: "完成清理归档", cls: "bg-campus-soft text-campus-brand border-campus-line" },
+  cleared: { label: "已清理归档", cls: "bg-campus-soft text-campus-brand border-campus-line" },
 };
 
 export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Tab; draft?: { place?: CampusPlaceId; type?: ViolationType; description?: string } }) {
@@ -210,36 +210,55 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
 
   return (
     <main id="campus-content" tabIndex={-1}>
-      <section className="navy-band pt-1 pb-4 sm:pt-2 sm:pb-5" aria-label="停放秩序治理">
-        <div className="campus-width flex items-center justify-between gap-3">
-          <h1 className="text-lg font-bold tracking-tight text-white sm:text-xl">停放治理</h1>
-          <div className="flex items-center gap-2 text-xs text-white/85 tabular-nums">
-            <span className="rounded-md bg-white/12 px-2.5 py-1">待处理违停 {openViolations}</span>
-            <span className="rounded-md bg-white/12 px-2.5 py-1">僵尸车 {activeZombies}</span>
+      <div className="border-b border-campus-line bg-white">
+        <div className="campus-width flex items-center justify-between gap-3 pt-3.5 pb-2">
+          <h1 className="text-lg font-bold tracking-tight text-campus-ink sm:text-xl">停放治理</h1>
+          <div className="flex items-center gap-2 text-xs text-campus-muted tabular-nums">
+            <span>待处理违停 <strong className="text-campus-terra">{openViolations}</strong></span>
+            <span aria-hidden="true">·</span>
+            <span>僵尸车 <strong className="text-campus-ink">{activeZombies}</strong></span>
           </div>
         </div>
-      </section>
-
-      <div className="border-b border-campus-line bg-white">
-        <div className="campus-width flex items-center justify-between gap-2 py-2.5">
-          <div className="clean-tabs" role="tablist" aria-label="治理模块">
-            <button type="button" role="tab" aria-selected={tab === "violations"} onClick={() => setTab("violations")}>
-              违停闭环{openViolations > 0 ? `（${openViolations}）` : ""}
+        <div className="campus-width">
+          <div className="grid grid-cols-3 text-center text-xs font-semibold sm:inline-grid sm:w-auto sm:gap-6 sm:text-left" role="tablist" aria-label="治理模块">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "violations"}
+              onClick={() => setTab("violations")}
+              className={`border-b-2 py-2.5 transition-colors ${tab === "violations" ? "border-campus-brand text-campus-brand" : "border-transparent text-campus-muted hover:text-campus-ink"}`}
+            >
+              违停闭环{openViolations > 0 ? ` (${openViolations})` : ""}
             </button>
-            <button type="button" role="tab" aria-selected={tab === "zombies"} onClick={() => setTab("zombies")}>
-              僵尸车清理{activeZombies > 0 ? `（${activeZombies}）` : ""}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "zombies"}
+              onClick={() => setTab("zombies")}
+              className={`border-b-2 py-2.5 transition-colors ${tab === "zombies" ? "border-campus-brand text-campus-brand" : "border-transparent text-campus-muted hover:text-campus-ink"}`}
+            >
+              僵尸车清理{activeZombies > 0 ? ` (${activeZombies})` : ""}
             </button>
-            <button type="button" role="tab" aria-selected={tab === "zones"} onClick={() => setTab("zones")}>
-              停放区（{zones.length}）
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "zones"}
+              onClick={() => setTab("zones")}
+              className={`border-b-2 py-2.5 transition-colors ${tab === "zones" ? "border-campus-brand text-campus-brand" : "border-transparent text-campus-muted hover:text-campus-ink"}`}
+            >
+              停放区 ({zones.length})
             </button>
           </div>
         </div>
       </div>
 
       <div className="campus-width space-y-4 py-4 pb-12 sm:py-6">
-        <Link href={role==="admin"?"/moves?new=1":"/moves"} className="campus-panel flex justify-between p-4 text-sm font-semibold">车辆迁移公告<span className="text-campus-brand">{role==="admin"?"发布公告":"查询去向"} ›</span></Link>
-        {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">{error}</p>}
-        {notice && <p role="status" className="rounded-lg border border-sky-200 bg-campus-soft px-3.5 py-2.5 text-xs font-medium text-campus-brand">{notice}</p>}
+        <Link href={role==="admin"?"/moves?new=1":"/moves"} className="campus-panel flex items-center justify-between px-4 py-3.5 text-sm font-semibold text-campus-ink transition-colors hover:border-campus-brand/40">
+          <span>车辆迁移公告</span>
+          <span className="text-xs font-semibold text-campus-brand">{role==="admin"?"发布公告":"查询去向"} ›</span>
+        </Link>
+        {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">{error}</p>}
+        {notice && <p role="status" className="rounded-xl border border-campus-line bg-campus-soft px-3.5 py-2.5 text-xs font-medium text-campus-brand">{notice}</p>}
 
         {loading && (
           <div className="campus-panel space-y-3 p-5" role="status">
@@ -252,9 +271,15 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
         {!loading && tab === "violations" && (
           <section className="space-y-3.5" aria-label="违停闭环治理">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-campus-ink">违停工单（{violations.length}）</h2>
-              <button type="button" className="campus-button min-h-9 px-3.5 text-xs" onClick={() => setShowVForm((v) => !v)}>
-                {showVForm ? "收起上报" : "+ 违停随手拍"}
+              <h2 className="text-sm font-bold text-campus-ink">
+                违停工单 <span className="ml-1 text-xs font-normal text-campus-muted">待处理 {openViolations} · 已结案 {violations.length - openViolations}</span>
+              </h2>
+              <button
+                type="button"
+                className={showVForm ? "campus-button campus-button--secondary min-h-9 px-3.5 text-xs" : "campus-button min-h-9 px-3.5 text-xs"}
+                onClick={() => setShowVForm((v) => !v)}
+              >
+                {showVForm ? "收起表单" : "+ 违停随手拍"}
               </button>
             </div>
 
@@ -293,7 +318,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                   <legend className="mb-2 text-xs font-semibold text-campus-muted">违规情况</legend>
                   {VIOLATION_TYPES.map(t => (
                     <button key={t} type="button" aria-pressed={vType === t} onClick={() => setVType(t)}
-                      className="min-h-11 rounded-xl border border-slate-200 text-sm font-semibold aria-pressed:border-blue-600 aria-pressed:bg-blue-50 aria-pressed:text-blue-700">{t}</button>
+                      className="min-h-11 rounded-xl border border-campus-line bg-white text-sm font-semibold text-campus-ink transition-colors hover:bg-campus-bg aria-pressed:border-campus-brand aria-pressed:bg-campus-soft aria-pressed:text-campus-brand">{t}</button>
                   ))}
                 </fieldset>
                 <label className="grid min-w-0 gap-1 text-xs font-semibold text-campus-muted">

@@ -59,17 +59,17 @@ function MyCampusView({ role, demoMode }: { role: DemoRole; demoMode: boolean })
 
   return (
     <main id="campus-content" tabIndex={-1}>
-      {/* Deep Maritime Navy Profile Header Band with Discreet Role Switcher */}
-      <section className="navy-band pt-2 pb-5 sm:pt-3 sm:pb-6" aria-label="账户与视角">
+      {/* Warm Editorial Profile Header Band with Discreet Role Switcher */}
+      <section className="navy-band py-4 sm:py-5" aria-label="账户与视角">
         <div className="campus-width flex items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-white">{roleTitles[role]}</h1>
-            <p className="mt-0.5 text-xs text-white/65">PTU 校园自行车管理</p>
+            <h1 className="text-xl font-bold tracking-tight text-campus-ink">{roleTitles[role]}</h1>
+            <p className="mt-0.5 text-xs text-campus-muted">PTU 校园自行车管理</p>
           </div>
           <div className="flex items-center gap-2">
             {demoMode && (
               <div className="navy-role-pill">
-                <label htmlFor="demo-role" className="text-[11px] font-medium text-white/75 pl-2 pr-1 hidden sm:inline">演示视角</label>
+                <label htmlFor="demo-role" className="text-[11px] font-medium text-campus-muted pl-1.5 pr-0.5 hidden sm:inline">演示视角</label>
                 <select
                   id="demo-role"
                   aria-label="切换视角"
@@ -84,7 +84,7 @@ function MyCampusView({ role, demoMode }: { role: DemoRole; demoMode: boolean })
             )}
             <button
               type="button"
-              className="rounded-md bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white/85 hover:bg-white/20"
+              className="campus-button campus-button--secondary min-h-9 px-3 text-xs"
               onClick={load}
             >
               刷新

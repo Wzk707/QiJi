@@ -8,7 +8,7 @@ export function StatsAdminLink() {
   if (role !== "admin") return null;
 
   return (
-    <Link href="/me" className="text-xs font-semibold text-blue-200 hover:text-white hover:underline">
+    <Link href="/me" className="text-xs font-semibold text-campus-brand hover:underline">
       进入管理台 ›
     </Link>
   );

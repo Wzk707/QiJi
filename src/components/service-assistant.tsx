@@ -72,11 +72,11 @@ function Conversation({role, start}: {role: DemoRole; start?: string}) {
       </header>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
         {(admin?staff:student).map(tool=><button key={tool} disabled={busy} onClick={()=>void ask(tool)}
-          className="min-h-11 rounded-lg border border-campus-line bg-white text-sm font-medium hover:text-campus-brand disabled:opacity-60">{tool}</button>)}
+          className="min-h-11 rounded-xl border border-campus-line bg-white text-sm font-medium text-campus-ink transition-colors hover:border-campus-brand hover:bg-campus-soft hover:text-campus-brand disabled:opacity-60">{tool}</button>)}
       </div>
       <ol role="log" aria-label="小智服务" className="grow space-y-5 text-sm leading-6 [overflow-wrap:anywhere]">
         {turns.map((turn,i)=><li key={i} ref={i===turns.length-1?latest:null} className="scroll-mb-40">
-          {turn.question && <p className="mb-3 ml-auto w-fit max-w-[86%] rounded-xl rounded-tr-sm bg-[#102844] px-4 py-3 text-white">{turn.question}</p>}
+          {turn.question && <p className="mb-3 ml-auto w-fit max-w-[86%] rounded-2xl rounded-tr-sm bg-campus-brand px-4 py-2.5 text-white shadow-xs">{turn.question}</p>}
           <section className="campus-panel max-w-xl divide-y divide-campus-line px-4">
             <p className="py-3 font-semibold">{turn.text}</p>
             {turn.rows.map((row,n)=>{
