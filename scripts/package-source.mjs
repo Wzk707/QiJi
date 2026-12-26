@@ -7,7 +7,7 @@ function git(...args) {
 }
 
 function aiKeys(text) {
-  const assignments = /^[ \t]*(?:export[ \t]+)?(?:ZHIPU_API_KEY|DASHSCOPE_API_KEY|CAMPUS_RESET_TOKEN)[ \t]*=[ \t]*(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^#\r\n]*))/gm;
+  const assignments = /^[ \t]*(?:export[ \t]+)?(?:ZHIPU_API_KEY|DASHSCOPE_API_KEY|AMAP_SECURITY_CODE|CAMPUS_RESET_TOKEN)[ \t]*=[ \t]*(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^#\r\n]*))/gm;
   return [...text.matchAll(assignments)].map((match) => (match[1] ?? match[2] ?? match[3]).trim()).filter(Boolean);
 }
 
@@ -30,7 +30,7 @@ function packageSource() {
   const localEnvFiles = readdirSync(".", { withFileTypes: true })
     .filter((entry) => entry.isFile() && /^\.env(?:\.|$)/i.test(entry.name));
   const keys = new Set(localEnvFiles.flatMap((entry) => aiKeys(readFileSync(entry.name, "utf8"))));
-  for (const name of ["ZHIPU_API_KEY", "DASHSCOPE_API_KEY", "CAMPUS_RESET_TOKEN"]) {
+  for (const name of ["ZHIPU_API_KEY", "DASHSCOPE_API_KEY", "AMAP_SECURITY_CODE", "CAMPUS_RESET_TOKEN"]) {
     const value = process.env[name]?.trim();
     if (value) keys.add(value);
   }

@@ -6,6 +6,10 @@ import type { Item } from "@/types/api";
 import { recordAiCall } from "@/lib/domain/telemetry";
 import { hasEmbedding } from "./embedding-vector.mjs";
 
+if (typeof window !== "undefined") {
+  throw new Error("embedding module must only be imported on the server.");
+}
+
 export { hasEmbedding };
 
 const model = "tongyi-embedding-vision-flash";

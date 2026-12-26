@@ -1,3 +1,4 @@
+import "server-only";
 import { recordAiCall } from "@/lib/domain/telemetry";
 
 interface Prompt {
