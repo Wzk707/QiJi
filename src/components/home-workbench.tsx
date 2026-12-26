@@ -1,11 +1,15 @@
 "use client";
 
 import { governanceReport } from "@/lib/governance-report";
+import type { ReactNode } from "react";
+import { ManagementLayout } from "./management-layout";
 import Link from "next/link";
 import type { ParkingZoneStat, PublicViolation, PublicZombie } from "@/types/bike";
 import { LatestMoves } from "./moves";
 import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
+
+function StudentLayout({children}:{children:ReactNode}) { return <>{children}</>; }
 
 interface HomeWorkbenchProps {
   now: number;
@@ -55,8 +59,10 @@ export function HomeWorkbench({
     .sort((a, b) => b.pendingViolationsCount - a.pendingViolationsCount || b.registeredCount - a.registeredCount)
     .slice(0, 3);
 
+  const Layout = isAdmin ? ManagementLayout : StudentLayout;
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width space-y-5 py-4 pb-12 sm:py-6">
+      <Layout current="home">
       {/* Editorial Top Summary Bar (No Heavy Dark Slab) */}
       <section className="space-y-3" aria-label={isAdmin ? "治理概览" : "骑行服务"}>
         <div className="flex items-center justify-between gap-3">
@@ -277,6 +283,7 @@ export function HomeWorkbench({
         </section>
         <LatestMoves action="publish" />
       </>}
+      </Layout>
     </main>
   );
 }

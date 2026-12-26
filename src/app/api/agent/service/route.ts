@@ -1,3 +1,4 @@
+import { expiredClaim } from "@/types/operations";
 import { governanceReport } from "@/lib/governance-report";
 import { moveAlerts } from "@/lib/db/move-alerts";
 import { source } from "@/types/relocation";
@@ -17,6 +18,7 @@ const stamp = (date: string) => new Date(date).toLocaleString("zh-CN", {timeZone
 
 async function intentOf(text: string, admin: boolean) {
   const tools = admin ? staff : student;
+  if (admin && /巡查任务|安排巡查|巡查计划/.test(text)) return "重点巡查";
   if (admin && /月报|本月|上月|上个月|这个月/.test(text) && !/重复|多次/.test(text)) return "治理月报";
   if (admin && /重复违停|反复违停|多次违停|同一辆|同车/.test(text)) return "重复违停";
   if (admin && /发布|写公告/.test(text)) return "发布公告";
@@ -97,8 +99,8 @@ export function POST(request: Request) {
         const groups = tool==="重复违停" ? report.repeated : report.places;
         return reply((place?.label ?? zone ?? "全校")+" · "+report.summary+
           "迁移 "+batchesInMonth.length+" 批，共 "+batchesInMonth.reduce((n,r)=>n+r.count,0)+" 辆次。",
-          groups.slice(0,5).map(g=>({title:(tool==="重复违停"?"同车关联 · ":"")+report.label(g[0]),
-            detail:g.length+" 单 · 未结 "+g.filter(v=>v.status!=="resolved").length+" 单",href:"/bikes#"+g[0].id})),true);
+          [...groups.slice(0,5).map(g=>({title:(tool==="重复违停"?"同车关联 · ":"")+report.label(g[0]),
+            detail:g.length+" 单 · 未结 "+g.filter(v=>v.status!=="resolved").length+" 单",href:"/bikes#"+g[0].id})),{title:"查看全校月报",href:"/manage?view=report"+(/上月|上个月/.test(message)?"&period=previous":"")}],true);
       }
       if (tool==="重点巡查") {
         const counts = new Map<string,number>();
@@ -106,14 +108,23 @@ export function POST(request: Request) {
         const priority = (v:typeof open[number]) => v.violationType==="占消防位"?2:v.violationType==="堵通道"?1:0;
         const list = [...open].sort((a,b)=>priority(b)-priority(a) || counts.get(report.label(b))!-counts.get(report.label(a))!);
         const seen = new Set<string>();
+        const assigned = new Set(tickets.filter(t=>{
+          const last=t.patrol?.at(-1);
+          return last?.action==="claim" && !expiredClaim(last,now);
+        }).map(t=>t.id));
+        const ids:string[]=[];
         const rows: ServiceRow[] = [];
         for (const v of list) {
           const title = report.label(v);
           if (seen.has(title)) continue;
           seen.add(title);
+          if(rows.length<5 && !assigned.has(v.id)) ids.push(v.id);
           rows.push({title,detail:v.violationType+" · 未结 "+counts.get(title)+" 单",href:"/bikes#"+v.id});
         }
-        return reply(rows.length?"建议先核查"+rows[0].title+"，优先处理占消防位和堵通道工单。":"暂无未结违停。",rows.slice(0,5),true);
+        const suggestions = rows.slice(0,5);
+        const plan = ids.join(",");
+        if(plan) suggestions.push({title:"核对并生成巡查任务",href:"/manage?view=patrol&plan="+encodeURIComponent(plan)});
+        return reply(rows.length?"建议先核查"+rows[0].title+"，优先处理占消防位和堵通道工单。":"暂无未结违停。",suggestions,true);
       }
       if (tool==="逾期工单" || tool==="待处理工单") {
         const list = tool==="待处理工单" ? open : report.overdue;

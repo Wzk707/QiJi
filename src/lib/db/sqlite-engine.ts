@@ -690,7 +690,7 @@ export class SqliteEngine {
         v.description ?? null, v.imageUrl ?? null, v.status,
         v.linkedBikeId ?? null, v.notifiedAt ?? null, v.resolutionNote ?? null,
         v.createdAt, v.resolvedAt ?? null,
-        v.photoVector || v.reports || v.separateIds ? JSON.stringify({separateIds:v.separateIds,photoVector: v.photoVector, reports: v.reports}) : null,
+        v.patrol || v.photoVector || v.reports || v.separateIds ? JSON.stringify({patrol:v.patrol,separateIds:v.separateIds,photoVector: v.photoVector, reports: v.reports}) : null,
       );
     }
 

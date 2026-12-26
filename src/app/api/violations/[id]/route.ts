@@ -34,6 +34,9 @@ export function PATCH(request: Request, context: Context): Promise<Response> {
           (secondary.separateIds??=[]).push(target.id);
           return target;
         }
+        if (secondary.patrol?.length) {
+          throw new ApiError(409, "patrol_history", "请保留有巡查记录的工单，分别核实处理。");
+        }
         target.separateIds=[...new Set([...(target.separateIds??[]),...(secondary.separateIds??[])])];
         const { reports = [], ...original } = secondary;
         target.reports = [...(target.reports ?? []), original, ...reports];

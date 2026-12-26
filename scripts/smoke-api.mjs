@@ -423,6 +423,30 @@ try {
   const freshPairs=await fetch(BASE+"/api/violations/duplicates",{headers}).then(r=>r.json());
   assert(!freshPairs.pairs.some(p=>[p.primary,p.duplicate].includes(untouched)&&[p.primary,p.duplicate].includes(another)),"separate survives reload");
   console.log("[PASS] batch lifecycle and linked reports");
+  const operations = BASE+"/api/admin/operations";
+  const dispatch = (action,ids,batch,note,cookie=admin) => fetch(operations,{
+    method:"POST",headers:{...headers,cookie},body:JSON.stringify({action,ids,batch,note})
+  });
+  assert((await fetch(operations,{headers:{cookie:studentA}})).status===403,"management only");
+  const proposed=await service(admin,"安排巡查任务");
+  assert(proposed.rows.some(r=>r.href?.startsWith("/manage?view=patrol&plan=")),"patrol preview");
+  const competing = await Promise.all([dispatch("claim",[untouched]),dispatch("claim",[untouched],undefined,undefined,studentB)]);
+  assert(competing.map(r=>r.status).sort().join(",")==="200,409","only one dispatch");
+  const who=competing[0].ok?admin:studentB;
+  const firstBatch=(await competing.find(r=>r.ok).json()).batch;
+  assert((await dispatch("claim",[another,untouched])).status===409,"batch conflict");
+  assert((await dispatch("release",[untouched],firstBatch,undefined,who)).ok,"release patrol");
+  const nextBatch=await (await dispatch("claim",[untouched,another])).json();
+  assert(nextBatch.count===2,"atomic patrol batch");
+  assert((await dispatch("finish",[untouched],firstBatch,"旧反馈")).status===409,"outdated patrol");
+  assert((await dispatch("finish",[untouched],nextBatch.batch,"巡查内部记录")).ok,"submit field result");
+  const desk=await fetch(operations,{headers}).then(r=>r.json());
+  const checked=desk.tickets.find(t=>t.id===untouched);
+  assert(checked.status==="pending" && checked.history.at(-1).note==="巡查内部记录","feedback persists independently");
+  assert(desk.fleet.some(b=>b.id===migrationBike.id && b.events.some(e=>e.title.includes("已结案"))),"bike history");
+  assert(!JSON.stringify(desk).includes("frameNumber") && !JSON.stringify(desk).includes("operator"),"management fields");
+  assert(!(await fetch(BASE+"/api/violations").then(r=>r.text())).includes("巡查内部记录"),"private feedback");
+  console.log("[PASS] admin fleet, concurrent patrol, batch rollback, field feedback");
   console.log("[PASS ALL] Governance API smoke & P1/P2 regression suite passed!");
 } finally {
   server.kill();

@@ -55,7 +55,16 @@ export interface CreateBikeInput {
   parkingZoneId?: CampusPlaceId;
 }
 
+export interface PatrolEvent {
+  action: "claim" | "release" | "finish";
+  at: string;
+  operator: string;
+  batch: string;
+  note?: string;
+}
+
 export interface ParkingViolation {
+  patrol?: PatrolEvent[];
   photoVector?: number[];
   separateIds?:string[];
   reports?: ParkingViolation[];
@@ -75,7 +84,7 @@ export interface ParkingViolation {
   resolvedAt?: string;
 }
 
-export type PublicViolation = Omit<ParkingViolation, "reporterId" | "photoVector" | "reports" | "separateIds"> & { reportCount?: number };
+export type PublicViolation = Omit<ParkingViolation, "patrol" | "reporterId" | "photoVector" | "reports" | "separateIds"> & { reportCount?: number };
 
 export interface CreateViolationInput {
   campusPlaceId?: CampusPlaceId;
