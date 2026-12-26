@@ -7,28 +7,32 @@ export const metadata = { title: "数据看板 · 骑迹" };
 export const dynamic = "force-dynamic";
 
 function ParkingHeatRanking({ entries }: { entries: CampusDashboard["parkingHeatRanking"] }) {
+  const max = Math.max(1, ...entries.map((e) => e.occupied + e.pendingViolationsCount));
   return (
     <section className="campus-panel p-4 sm:p-5">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-[15px] font-bold text-campus-ink">停放热力排行</h2>
-        <span className="text-xs text-campus-muted">车棚占用估算</span>
+        <h2 className="text-[15px] font-bold text-campus-ink">停放点记录分布</h2>
+        <span className="text-xs text-campus-muted">平台真实记录</span>
       </div>
       <ol className="mt-3 space-y-2.5">
-        {entries.map((entry, i) => (
-          <li key={entry.id}>
-            <div className="flex items-center justify-between gap-2 text-sm">
-              <span className={i === 0 ? "truncate font-semibold text-campus-ink" : "truncate font-medium text-slate-700"}>
-                {entry.zone} · {entry.name}
+        {entries.map((entry, i) => {
+          const total = entry.occupied + entry.pendingViolationsCount;
+          return (
+            <li key={entry.id}>
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span className={i === 0 ? "truncate font-semibold text-campus-ink" : "truncate font-medium text-slate-700"}>
+                  {entry.zone} · {entry.name}
+                </span>
+                <strong className="shrink-0 font-bold text-campus-navy tabular-nums">
+                  {total} 条（黄车 {entry.availableSharedCount} / 违停 {entry.pendingViolationsCount}）
+                </strong>
+              </div>
+              <span aria-hidden="true" className={`rank-track ${i === 0 ? "rank-track--top" : ""}`}>
+                <i style={{ width: `${Math.round((100 * total) / max)}%` }} />
               </span>
-              <strong className="shrink-0 font-bold text-campus-navy tabular-nums">
-                {entry.occupied}/{entry.capacity}（{entry.occupancyRate}%）
-              </strong>
-            </div>
-            <span aria-hidden="true" className={`rank-track ${i === 0 ? "rank-track--top" : ""}`}>
-              <i style={{ width: `${Math.min(100, entry.occupancyRate)}%` }} />
-            </span>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ol>
     </section>
   );

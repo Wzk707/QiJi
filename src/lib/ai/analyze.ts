@@ -17,7 +17,7 @@ function localAnalysis(description: string): AnalyzeImageResult {
     : known?.kind.name;
   return {
     title: name ? color + name : description ? "待补充名称的车辆" : "待辨认车辆",
-    category: known?.kind.category ?? "自行车",
+    category: known?.kind.category ?? "山地车",
     color,
     tags: [...new Set([color, name ?? "", ...features].filter(Boolean))].slice(0, 8),
     suggestedSecretHint: known?.kind.hint ?? "建议记录车架号后四位、隐藏改装细节或购买凭证特征，避免在公开描述中暴露。",

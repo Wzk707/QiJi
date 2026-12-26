@@ -50,13 +50,13 @@ const labels = { item: "车辆", features: "特征", place: "停放点", time: "
 const startersByIntent: Record<PostType, readonly string[]> = {
   lost: [
     "昨天在中11楼食堂门口丢了白色捷安特",
-    "在李文正图书馆东侧车棚丢了薄荷绿爱玛电动车",
+    "在李文正图书馆东侧停放区丢了浅蓝色崔克公路车",
     "在弘文楼门口发现一辆无人认领的黑红色美利达山地车",
   ],
   found: [
     "在中11楼食堂门口发现一辆无人认领的白色捷安特",
-    "在东区食堂门口发现一辆长期停放的黑色电动车",
-    "在李文正图书馆旁发现一辆灰色九号滑板车",
+    "在东区食堂门口发现一辆偏离停车线的黄色共享单车",
+    "在李文正图书馆旁发现一辆灰色迪卡侬折叠车",
   ],
 };
 const quickRepliesByField: Partial<Record<(typeof AGENT_FIELDS)[number], readonly string[]>> = {

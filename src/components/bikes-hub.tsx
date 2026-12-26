@@ -14,6 +14,7 @@ import {
   type OwnerBikeProfile, type ParkingViolation, type ParkingZoneStat, type ViolationType,
 } from "@/types/bike";
 import { BikeQrCode } from "./bike-qr-code";
+import { CampusParkingMap } from "./campus-parking-map";
 import { useDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
 
@@ -33,7 +34,7 @@ export function BikesHub({ initialTab = "zones" }: { initialTab?: Tab }) {
   // Bike registration form
   const [showAddBike, setShowAddBike] = useState(false);
   const [brand, setBrand] = useState("");
-  const [vehicleType, setVehicleType] = useState<ItemCategory>("自行车");
+  const [vehicleType, setVehicleType] = useState<ItemCategory>("山地车");
   const [color, setColor] = useState("");
   const [frameNumber, setFrameNumber] = useState("");
   const [bikeZone, setBikeZone] = useState<CampusZone>("中区");
@@ -249,48 +250,52 @@ export function BikesHub({ initialTab = "zones" }: { initialTab?: Tab }) {
                   </button>
                 ))}
               </div>
-              <span className="text-xs text-campus-muted">按车位占用率实时估算</span>
+              <span className="text-xs text-campus-muted">仅统计平台内真实登记、借还与上报记录</span>
             </div>
+
+            <CampusParkingMap
+              zones={visibleZones}
+              onReportViolation={(zone) => {
+                setVZone(zone.zone);
+                setVPlaceId(zone.campusPlaceId);
+                setTab("violations");
+              }}
+            />
 
             <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {visibleZones.map((zone) => {
-                const crowdClass =
-                  zone.crowdLevel === "紧张"
-                    ? "bg-red-50 text-red-700 border-red-200"
-                    : zone.crowdLevel === "适中"
-                      ? "bg-amber-50 text-amber-800 border-amber-200"
-                      : "bg-emerald-50 text-emerald-700 border-emerald-200";
-                const barClass =
-                  zone.crowdLevel === "紧张"
-                    ? "bg-red-500"
-                    : zone.crowdLevel === "适中"
-                      ? "bg-amber-500"
-                      : "bg-campus-brand";
+                const badgeClass =
+                  zone.pendingViolationsCount > 0
+                    ? "bg-amber-50 text-amber-800 border-amber-200"
+                    : "bg-slate-50 text-slate-600 border-slate-200";
                 return (
-                  <li key={zone.id} className="campus-panel flex flex-col justify-between gap-3 p-4">
+                  <li key={zone.id} className="campus-panel flex flex-col justify-between gap-2.5 p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <span className="text-[11px] font-semibold text-campus-brand">{zone.zone} · {zone.location}</span>
                         <h2 className="mt-0.5 text-sm font-bold text-campus-ink">{zone.name}</h2>
                       </div>
-                      <span className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${crowdClass}`}>
-                        {zone.crowdLevel}
+                      <span className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${badgeClass}`}>
+                        {zone.pendingViolationsCount > 0 ? `违停 ${zone.pendingViolationsCount}` : "秩序正常"}
                       </span>
                     </div>
-                    <div className="space-y-1.5">
-                      <div className="flex items-baseline justify-between text-xs">
-                        <span className="text-campus-muted">当前占用估算</span>
-                        <strong className="font-bold text-campus-navy tabular-nums">
-                          {zone.occupied} / {zone.capacity} 辆（{zone.occupancyRate}%）
-                        </strong>
+                    <dl className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 px-2.5 py-2 text-center text-xs tabular-nums">
+                      <div>
+                        <dt className="text-[11px] text-campus-muted">常停登记</dt>
+                        <dd className="font-bold text-campus-navy">{zone.registeredCount}</dd>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-                        <div className={`h-full rounded-full ${barClass}`} style={{ width: `${zone.occupancyRate}%` }} />
+                      <div>
+                        <dt className="text-[11px] text-campus-muted">可借黄车</dt>
+                        <dd className="font-bold text-amber-700">{zone.availableSharedCount}</dd>
                       </div>
-                    </div>
+                      <div>
+                        <dt className="text-[11px] text-campus-muted">寻车动态</dt>
+                        <dd className="font-bold text-campus-navy">{zone.openReportsCount}</dd>
+                      </div>
+                    </dl>
                     <div className="flex items-center justify-between pt-0.5 text-xs">
-                      <Link href={`/?campusPlaceId=${encodeURIComponent(zone.campusPlaceId)}`} className="font-semibold text-campus-brand hover:underline">
-                        查看该区车辆动态 ›
+                      <Link href={`/find?campusPlaceId=${encodeURIComponent(zone.campusPlaceId)}`} className="font-semibold text-campus-brand hover:underline">
+                        查看该区动态 ›
                       </Link>
                       <button
                         type="button"

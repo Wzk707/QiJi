@@ -28,7 +28,7 @@ export function HomeWorkbench({ zones, sharedBikes, recentItems }: HomeWorkbench
   const [feedFilter, setFeedFilter] = useState<"all" | "borrow" | "lost">("all");
 
   const availableCount = sharedBikes.filter((b) => b.status === "available").length;
-  const topZones = [...zones].sort((a, b) => b.occupancyRate - a.occupancyRate).slice(0, 3);
+  const topZones = [...zones].sort((a, b) => (b.occupied + b.pendingViolationsCount) - (a.occupied + a.pendingViolationsCount)).slice(0, 3);
 
   const feedEntries = [
     ...sharedBikes
@@ -176,10 +176,10 @@ export function HomeWorkbench({ zones, sharedBikes, recentItems }: HomeWorkbench
               <Link key={zone.id} href="/bikes?tab=zones" className="campus-panel space-y-1.5 p-3 hover:border-campus-brand/40">
                 <p className="truncate text-xs font-bold text-campus-ink">{zone.name}</p>
                 <p className="text-sm font-bold text-campus-navy tabular-nums">
-                  {zone.occupied}<span className="text-xs font-normal text-campus-muted">/{zone.capacity}</span>
+                  {zone.occupied}<span className="ml-0.5 text-xs font-normal text-campus-muted">条记录</span>
                 </p>
-                <span className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold ${CROWD_CLS[zone.crowdLevel]}`}>
-                  {zone.crowdLevel}
+                <span className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold ${zone.pendingViolationsCount > 0 ? "bg-amber-100 text-amber-800" : CROWD_CLS[zone.crowdLevel]}`}>
+                  {zone.pendingViolationsCount > 0 ? `违停 ${zone.pendingViolationsCount}` : `黄车 ${zone.availableSharedCount}`}
                 </span>
               </Link>
             ))}

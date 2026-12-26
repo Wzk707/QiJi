@@ -16,7 +16,7 @@ export interface BikeProfile {
   vehicleType: ItemCategory;
   color: string;
   imageUrl?: string;
-  frameNumber: string;
+  frameNumber: string; // Private, NEVER returned by public endpoint
   parkingZoneId?: CampusPlaceId;
   parkingZoneLabel?: string;
   messages: BikeMessage[];
@@ -33,18 +33,16 @@ export interface PublicBikeProfile {
   createdAt: string;
 }
 
-export interface OwnerBikeProfile extends PublicBikeProfile {
+export interface OwnerBikeProfile extends Omit<BikeProfile, "ownerId" | "frameNumber"> {
   maskedFrameNumber: string;
-  parkingZoneId?: CampusPlaceId;
-  messages: BikeMessage[];
 }
 
 export interface CreateBikeInput {
   brand: string;
   vehicleType: ItemCategory;
   color: string;
-  frameNumber: string;
   imageUrl?: string;
+  frameNumber: string;
   parkingZoneId?: CampusPlaceId;
 }
 
@@ -75,13 +73,19 @@ export interface ParkingZoneStat {
   name: string;
   campusPlaceId: CampusPlaceId;
   location: CampusLocation;
+  lat: number;
+  lng: number;
   capacity: number;
   occupied: number;
   occupancyRate: number;
   crowdLevel: "宽松" | "适中" | "紧张";
+  registeredCount: number;
+  availableSharedCount: number;
+  pendingViolationsCount: number;
+  openReportsCount: number;
 }
 
-export type SharedBikeType = "自行车" | "电动车";
+export type SharedBikeType = "自行车";
 export type SharedBikeStatus = "available" | "borrowed" | "maintenance";
 
 export interface SharedBike {

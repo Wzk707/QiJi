@@ -1,6 +1,6 @@
 export const POST_TYPES = ["lost", "found"] as const;
 export const ITEM_STATUSES = ["open", "verifying", "claimed", "resolved"] as const;
-export const ITEM_CATEGORIES = ["自行车", "电动车", "滑板车", "平衡车"] as const;
+export const ITEM_CATEGORIES = ["山地车", "公路车", "通勤车", "共享单车"] as const;
 export const CAMPUS_LOCATIONS = ["图书馆", "教学楼", "食堂", "操场", "宿舍区", "其他"] as const;
 
 export type PostType = (typeof POST_TYPES)[number];

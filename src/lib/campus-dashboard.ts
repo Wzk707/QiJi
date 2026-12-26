@@ -2,6 +2,7 @@ import { CAMPUS_PLACES, campusPlace, type CampusZone, type CampusPlaceId } from 
 import type { ParkingZoneStat } from "@/types/bike";
 import { computeParkingZoneStats } from "./parking-zones";
 import { readDatabase } from "./db/store";
+import { seedSharedBikes } from "./db/seed";
 
 export interface ZonePlaceStat {
   id: CampusPlaceId;
@@ -31,7 +32,7 @@ export interface CampusDashboard {
 }
 
 export async function campusDashboard(): Promise<CampusDashboard> {
-  const { items, bikes = [], violations = [] } = await readDatabase();
+  const { items, bikes = [], violations = [], sharedBikes } = await readDatabase();
   const monthFormat = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", year: "numeric", month: "long" });
   const now = new Date();
   const month = monthFormat.format(now);
@@ -83,8 +84,9 @@ export async function campusDashboard(): Promise<CampusDashboard> {
   const recoveredCount = items.filter(({ item }) => item.status === "resolved").length;
   const lostCount = lostItems.length;
   const recoveryRate = items.length ? Math.round((100 * recoveredCount) / items.length) : 0;
-  const parkingZones = computeParkingZoneStats(items, bikes, violations);
-  const parkingHeatRanking = [...parkingZones].sort((a, b) => b.occupancyRate - a.occupancyRate).slice(0, 6);
+  const pool = sharedBikes?.length ? sharedBikes : seedSharedBikes();
+  const parkingZones = computeParkingZoneStats(items, bikes, violations, pool);
+  const parkingHeatRanking = [...parkingZones].sort((a, b) => (b.occupied + b.pendingViolationsCount) - (a.occupied + a.pendingViolationsCount)).slice(0, 6);
 
   return {
     month,

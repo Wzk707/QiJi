@@ -4,13 +4,13 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import type { ItemCategory } from "@/types/api";
 
-type IconKind = "bike" | "ebike" | "scooter" | "balance";
+type IconKind = "mtb" | "road" | "commuter" | "shared";
 
 function resolveIcon(title: string, category: ItemCategory): { kind: IconKind; label: string } {
-  if (/平衡车|扭扭车/u.test(title) || category === "平衡车") return { kind: "balance", label: "平衡车" };
-  if (/滑板车/u.test(title) || category === "滑板车") return { kind: "scooter", label: "滑板车" };
-  if (/电动|电瓶|雅迪|爱玛|台铃|小牛|绿源|新日/u.test(title) || category === "电动车") return { kind: "ebike", label: "电动车" };
-  return { kind: "bike", label: "自行车" };
+  if (/共享|美团|小黄/u.test(title) || category === "共享单车") return { kind: "shared", label: "共享单车" };
+  if (/公路|弯把/u.test(title) || category === "公路车") return { kind: "road", label: "公路车" };
+  if (/通勤|折叠|永久|凤凰/u.test(title) || category === "通勤车") return { kind: "commuter", label: "通勤车" };
+  return { kind: "mtb", label: "山地车" };
 }
 
 function PlaceholderSvg({ kind, size }: { kind: IconKind; size: number }) {
@@ -19,46 +19,19 @@ function PlaceholderSvg({ kind, size }: { kind: IconKind; size: number }) {
     height: size,
     viewBox: "0 0 24 24",
     fill: "none",
-    stroke: "currentColor",
+    stroke: kind === "shared" ? "#d97706" : "currentColor",
     strokeWidth: 1.6,
     strokeLinecap: "round" as const,
     strokeLinejoin: "round" as const,
     "aria-hidden": true as const,
   };
-  switch (kind) {
-    case "ebike":
-      return (
-        <svg {...props}>
-          <circle cx="6.5" cy="17" r="3" />
-          <circle cx="17.5" cy="17" r="3" />
-          <path d="M6.5 17h4l2-7h3l1.5 7M13 6h3M11 10l-1.5 3h2.5l-1 3" />
-        </svg>
-      );
-    case "scooter":
-      return (
-        <svg {...props}>
-          <circle cx="6" cy="18" r="2.2" />
-          <circle cx="18" cy="18" r="2.2" />
-          <path d="M8.2 18H16l-1.5-11h3" />
-        </svg>
-      );
-    case "balance":
-      return (
-        <svg {...props}>
-          <circle cx="6" cy="16" r="3" />
-          <circle cx="18" cy="16" r="3" />
-          <path d="M9 16h6M12 16V7M10 7h4" />
-        </svg>
-      );
-    default:
-      return (
-        <svg {...props}>
-          <circle cx="6.5" cy="17" r="3.2" />
-          <circle cx="17.5" cy="17" r="3.2" />
-          <path d="M6.5 17 10 9.5h4.5l3 7.5M10 9.5l2.5 7.5M8.5 7.5h3" />
-        </svg>
-      );
-  }
+  return (
+    <svg {...props}>
+      <circle cx="6.5" cy="17" r="3.2" />
+      <circle cx="17.5" cy="17" r="3.2" />
+      <path d="M6.5 17 10 9.5h4.5l3 7.5M10 9.5l2.5 7.5M8.5 7.5h3" />
+    </svg>
+  );
 }
 
 function retryUrl(src: string, attempt: number): string {

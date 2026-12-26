@@ -252,7 +252,7 @@ export function PublishItem({
                   <label className="grid gap-1.5 text-xs font-semibold text-campus-muted">
                     <span>车辆名称 / 品牌型号 <span className="text-red-700" aria-hidden="true">*</span></span>
                     <input className="campus-control w-full font-normal" name="title" required maxLength={90} value={title}
-                      placeholder="如：白色捷安特山地车 / 浅蓝色雅迪电动车"
+                      placeholder="如：白色捷安特山地车 / 浅蓝色崔克公路车"
                       onChange={(event) => { invalidateAiSuggestions(); setTitle(event.target.value); }} />
                   </label>
                   <div className="grid grid-cols-2 gap-3">
