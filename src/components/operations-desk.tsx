@@ -63,9 +63,9 @@ function Desk({view,suggested,previous}:Props) {
   }
 
   const search = <input type="search" className={field} value={query} onChange={e=>setQuery(e.target.value)}
-    aria-label="搜索" placeholder={view==="fleet"?"搜索品牌、颜色、登记编号或停放区":"搜索地点或违停类型"}/>;
+    aria-label="搜索" placeholder={view==="fleet"?"搜索车型、车主、学号尾号或专业":"搜索地点或违停类型"}/>;
   const matches = (text:string)=>text.toLowerCase().includes(query.trim().toLowerCase());
-  const fleet = data?.fleet.filter(b=>matches([b.name,b.id,b.zone].join(" "))) ?? [];
+  const fleet = data?.fleet.filter(b=>matches([b.name,b.id,b.zone,b.student?.name,b.student?.number,b.student?.department,b.student?undefined:b.ownerCode].join(" "))) ?? [];
   const list = data?.tickets.filter(t=>{
     const last=t.history.at(-1);
     if(filter==="建议") return suggested.includes(t.id);
@@ -87,18 +87,41 @@ function Desk({view,suggested,previous}:Props) {
     {data && view==="fleet" && <>
       {search}
       <section className="campus-panel divide-y divide-campus-line px-4 text-sm">
-        <h2 className="py-3 font-semibold">登记车辆 · {fleet.length} 辆</h2>
-        {fleet.map(b=><details key={b.id}>
-          <summary className="cursor-pointer py-4">
-            <strong>{b.name}</strong>
-            <span className="ml-2 text-campus-muted">{b.zone}</span>
-            <span className="mt-1 block break-all font-mono text-xs text-campus-muted">{b.id}</span>
+        <div className="flex items-center justify-between py-3">
+          <h2 className="font-semibold">登记车辆 <span className="ml-1 text-campus-muted">{fleet.length}</span></h2>
+          {fleet.some(b=>b.student) && <span className="text-xs text-campus-muted">示例学生资料均为虚构</span>}
+        </div>
+        {fleet.map(b=><details key={b.id} className="group">
+          <summary className="flex cursor-pointer list-none items-center gap-2 py-4 sm:gap-4 [&::-webkit-details-marker]:hidden">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-campus-soft text-campus-brand sm:size-12">
+              <svg aria-hidden="true" viewBox="0 0 32 24" width="29" height="24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="6" cy="16" r="5"/><circle cx="26" cy="16" r="5"/>
+                <path d="M6 16l6-9h10l-6 9H6m10 0L10 4H8m1 0h4m13 12L21 3h4"/>
+              </svg>
+            </span>
+            <span className="grid min-w-0 flex-1 items-center gap-1 sm:grid-cols-[1.4fr_1fr_auto] sm:gap-4">
+              <strong className="break-words">{b.name}</strong>
+              {b.student ? <span className="flex flex-wrap items-center gap-x-2 text-xs text-campus-muted sm:text-sm">
+                <span className="font-semibold text-campus-ink">{b.student.name}</span>
+                <span>{b.student.department}</span><span className="tabular-nums">{b.student.number}</span>
+              </span> : <span className="text-xs text-campus-muted">车主编号 {b.ownerCode}</span>}
+              {b.pending>0 && <span className="text-xs font-medium text-campus-terra">待挪车 · {b.pending} 条</span>}
+            </span>
+            <svg aria-hidden="true" className="shrink-0 text-campus-muted group-open:rotate-90" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m6 3 5 5-5 5"/></svg>
           </summary>
-          <ol className="mb-4 space-y-2 border-l-2 border-campus-line pl-4">
-            {b.events.map((event,i)=><li key={i} className="grid gap-1 sm:grid-cols-[10rem_1fr]">
-              <time className="text-campus-muted">{time(event.at)}</time>{event.title}
-            </li>)}
-          </ol>
+          <div className="pb-4 sm:pl-16">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs leading-5">
+              <dt className="text-campus-muted">常停地点</dt><dd>{b.zone||"未填写"}</dd>
+              <dt className="text-campus-muted">车辆编号</dt><dd className="break-all">{b.id}</dd>
+            </dl>
+            <h3 className="mb-3 mt-4 font-semibold">车辆动态</h3>
+            <ol className="ml-1 border-l border-campus-line">
+              {b.events.map((event,i)=><li key={i} className="relative grid gap-1 pb-4 pl-4 last:pb-0 sm:grid-cols-[10rem_1fr]">
+                <span aria-hidden="true" className="absolute -left-1 top-1.5 size-2 rounded-full bg-campus-brand"/>
+                <time className="text-xs text-campus-muted">{time(event.at)}</time>{event.title}
+              </li>)}
+            </ol>
+          </div>
         </details>)}
         {!fleet.length && <p className="py-6 text-center text-campus-muted">未找到车辆</p>}
       </section>

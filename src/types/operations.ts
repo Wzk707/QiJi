@@ -12,6 +12,9 @@ export type DispatchTicket = Pick<PublicViolation, "id" | "locationLabel" | "vio
 export type FleetRecord = {
   id: string;
   name: string;
+  ownerCode: string;
+  student?: {name:string; department:string; number:string};
+  pending: number;
   zone: string;
   events: { at: string; title: string }[];
 };

@@ -1,9 +1,16 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
 import { expiredClaim, type Operations } from "@/types/operations";
-import { actor } from "../../_session";
+import { actor, isDemoModeEnabled } from "../../_session";
 import { ApiError, json, respond } from "../../_http";
 import { choice, invalid, readObject, requiredString } from "../../_validation";
+
+// Fictional display records for the three built-in bikes only.
+const examples = new Map([
+  ["demo-bike-giant-01", {name:"林予安", department:"软件工程", number:"23****16"}],
+  ["demo-bike-trek-02", {name:"陈思远", department:"土木工程", number:"24****32"}],
+  ["demo-bike-xds-03", {name:"许知夏", department:"汉语言文学", number:"25****08"}],
+]);
 
 export function GET(request: Request) {
   return respond(async () => {
@@ -32,6 +39,7 @@ export function GET(request: Request) {
       for (const id of r.bikeIds ?? []) add(id, r.movedAt, "集中迁移 · " + r.destination);
       return { at:r.movedAt, count:r.count };
     });
+    const demo = isDemoModeEnabled();
     const fleet = bikes.map(b => {
       add(b.id, b.createdAt, "车辆登记");
       for (const m of b.messages ?? []) {
@@ -40,6 +48,9 @@ export function GET(request: Request) {
         if (m.handledAt && m.status === "handled") add(b.id, m.handledAt, "车主已挪走");
       }
       return {
+        ownerCode:createHash("sha256").update("fleet-display:"+b.ownerId).digest("hex").slice(0,10).toUpperCase(),
+        student:demo && b.ownerId.startsWith("demo:") ? examples.get(b.id) : undefined,
+        pending:(b.messages ?? []).filter(m=>m.kind==="move_request" && (!m.status || m.status==="pending")).length,
         id:b.id, name:[b.color,b.brand,b.vehicleType].join(" "), zone:b.parkingZoneLabel ?? "",
         events:events.get(b.id)!.sort((a,b) => Date.parse(b.at)-Date.parse(a.at)),
       };

@@ -443,6 +443,8 @@ try {
   const desk=await fetch(operations,{headers}).then(r=>r.json());
   const checked=desk.tickets.find(t=>t.id===untouched);
   assert(checked.status==="pending" && checked.history.at(-1).note==="巡查内部记录","feedback persists independently");
+  const record=desk.fleet.find(b=>b.id===migrationBike.id);
+  assert(record && !record.student && /^[A-F0-9]{10}$/.test(record.ownerCode) && !record.ownerId,"anonymous vehicle owner");
   assert(desk.fleet.some(b=>b.id===migrationBike.id && b.events.some(e=>e.title.includes("已结案"))),"bike history");
   assert(!JSON.stringify(desk).includes("frameNumber") && !JSON.stringify(desk).includes("operator"),"management fields");
   assert(!(await fetch(BASE+"/api/violations").then(r=>r.text())).includes("巡查内部记录"),"private feedback");
