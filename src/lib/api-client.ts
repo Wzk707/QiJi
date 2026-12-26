@@ -3,7 +3,7 @@ import type {
   CreateItemInput, ItemResponse, ItemsQuery, ItemListResponse, MatchInput, MatchResult,
 } from "@/types/api";
 import type { AgentDraft, AgentHistoryEntry, AgentTask, AgentTurnResult } from "@/types/agent";
-import type { BorrowRecord, CreateBikeInput, CreateViolationInput, OwnerBikeProfile, ParkingViolation, ParkingZoneStat, PublicBikeProfile, SharedBike } from "@/types/bike";
+import type { BorrowRecord, CreateBikeInput, CreateViolationInput, CreateZombieInput, OwnerBikeProfile, ParkingViolation, ParkingZoneStat, PublicBikeProfile, SharedBike, ViolationAnalysisResult, ZombieBike, ZombieStage } from "@/types/bike";
 import type { ClaimInput, ClaimProgress, FinderInput, MyCampus } from "@/types/claim";
 
 export class CampusApiError extends Error {
@@ -148,10 +148,16 @@ export const campusApi = {
   publicBike(id: string, signal?: AbortSignal) {
     return request<{ bike: PublicBikeProfile }>(`/bikes/${encodeURIComponent(id)}`, { signal });
   },
-  sendBikeMessage(id: string, content: string) {
+  sendBikeMessage(id: string, content: string, kind: "move_request" | "reminder" = "move_request") {
     return request<{ ok: true }>(`/bikes/${encodeURIComponent(id)}/messages`, {
       method: "POST",
-      body: JSON.stringify({ content }),
+      body: JSON.stringify({ content, kind }),
+    });
+  },
+  handleBikeMessage(id: string, messageId: string, role: DemoRole) {
+    return personal<{ ok: true }>(`/bikes/${encodeURIComponent(id)}/messages`, role, {
+      method: "PATCH",
+      body: JSON.stringify({ messageId }),
     });
   },
   violations(signal?: AbortSignal) {
@@ -160,8 +166,35 @@ export const campusApi = {
   createViolation(input: CreateViolationInput, role: DemoRole) {
     return personal<{ violation: ParkingViolation }>("/violations", role, { method: "POST", body: JSON.stringify(input) });
   },
+  updateViolation(id: string, payload: { action: "notify" | "resolve"; linkedBikeId?: string; resolutionNote?: string }) {
+    return personal<{ violation: ParkingViolation }>(`/violations/${encodeURIComponent(id)}`, "admin", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
   resolveViolation(id: string) {
-    return personal<{ violation: ParkingViolation }>(`/violations/${encodeURIComponent(id)}`, "admin", { method: "PATCH" });
+    return personal<{ violation: ParkingViolation }>(`/violations/${encodeURIComponent(id)}`, "admin", {
+      method: "PATCH",
+      body: JSON.stringify({ action: "resolve" }),
+    });
+  },
+  analyzeViolation(input: { description?: string; imageBase64?: string }) {
+    return request<ViolationAnalysisResult>("/ai/analyze-image", {
+      method: "POST",
+      body: JSON.stringify({ mode: "violation", ...input }),
+    });
+  },
+  zombies(signal?: AbortSignal) {
+    return request<{ zombies: ZombieBike[] }>("/zombies", { signal });
+  },
+  createZombie(input: CreateZombieInput, role: DemoRole) {
+    return personal<{ zombie: ZombieBike }>("/zombies", role, { method: "POST", body: JSON.stringify(input) });
+  },
+  updateZombie(id: string, stage: ZombieStage) {
+    return personal<{ zombie: ZombieBike }>(`/zombies/${encodeURIComponent(id)}`, "admin", {
+      method: "PATCH",
+      body: JSON.stringify({ stage }),
+    });
   },
   parkingZones(signal?: AbortSignal) {
     return request<{ zones: ParkingZoneStat[] }>("/parking-zones", { signal });

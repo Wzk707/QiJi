@@ -68,7 +68,11 @@ async function verify(origin) {
       check(isObject(data) && Array.isArray(data.zones) && data.zones.length > 0, "停放区列表异常");
       return `停放区 ${data.zones.length} 个`;
     }],
-    ...["/", "/bikes", "/find", "/agent", "/publish", "/stats", "/me"].map(path => [path]),
+    ["/api/zombies", data => {
+      check(isObject(data) && Array.isArray(data.zombies) && data.zombies.length > 0, "僵尸车列表异常");
+      return `僵尸车台账 ${data.zombies.length} 条`;
+    }],
+    ...["/", "/bikes", "/archive", "/find", "/agent", "/publish", "/stats", "/me"].map(path => [path]),
   ];
   let passed = 0;
   for (const [path, validate] of routes) {

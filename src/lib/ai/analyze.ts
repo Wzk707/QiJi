@@ -1,4 +1,5 @@
 import { ITEM_CATEGORIES, type AnalyzeImageResult } from "@/types/api";
+import { VIOLATION_TYPES, type ViolationAnalysisResult, type ViolationType } from "@/types/bike";
 import { itemColor, itemKind } from "./features";
 import { aiObject, aiText, requestAiJson } from "./provider";
 
@@ -52,4 +53,39 @@ export async function analyze(description: string, image?: string): Promise<Anal
     }
   }
   return localAnalysis(description);
+}
+
+function localViolationAnalysis(description: string): ViolationAnalysisResult {
+  const text = description.trim();
+  let violationType: ViolationType = "未入线";
+  if (/消防|消火栓|黄线|应急/u.test(text)) violationType = "占消防位";
+  else if (/堵|通道|门口|斜坡|台阶|挡路|出入口/u.test(text)) violationType = "堵通道";
+  else if (/生锈|落灰|僵尸|长期|干瘪|很久|多日|无人/u.test(text)) violationType = "长期占位";
+  const color = itemColor(text);
+  const known = itemKind(text);
+  const autoDesc = text || `${color}${known?.kind.name ?? "自行车"}存在${violationType}情况，建议尽快整理或通知车主挪车。`;
+  return { violationType, description: autoDesc.slice(0, 260), usedMock: true };
+}
+
+export async function analyzeViolation(description: string, image?: string): Promise<ViolationAnalysisResult> {
+  const response = aiObject(await requestAiJson({
+    instruction: [
+      "你是校园自行车停放治理助手。请观察照片和描述，返回简短规范的违停工单 JSON。",
+      '{"violationType":"违规类型","description":"不超过80字的客观中文情况说明"}',
+      `violationType 必须从以下四项中选择其一：${VIOLATION_TYPES.join("、")}。`,
+      "description 客观描述自行车数量、大致颜色/车型和乱停现象（如横停堵路、超出白线、长期积灰生锈），不要捏造个人隐私信息。",
+    ].join(" "),
+    text: image
+      ? `请识别照片里的自行车违规停放情况并生成简短工单说明。补充描述：${JSON.stringify(description)}`
+      : `请根据描述分类并整理违停说明：${JSON.stringify(description)}`,
+    image,
+  }));
+  if (response) {
+    const violationType = VIOLATION_TYPES.find((v) => v === response.violationType);
+    const desc = aiText(response.description, 260);
+    if (violationType && desc) {
+      return { violationType, description: desc, usedMock: false };
+    }
+  }
+  return localViolationAnalysis(description);
 }

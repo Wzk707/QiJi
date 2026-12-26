@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { CampusPlaceId, ItemCategory, StoredItem } from "@/types/api";
-import type { BikeMessage, BikeProfile, BorrowRecord, ParkingViolation, SharedBike, SharedBikeStatus, SharedBikeType, ViolationType } from "@/types/bike";
+import type { BikeMessage, BikeProfile, BorrowRecord, ParkingViolation, SharedBike, SharedBikeStatus, SharedBikeType, ViolationType, ZombieBike, ZombieStage } from "@/types/bike";
 import type { AgentPhotoDraft, StoredAgentTask } from "@/lib/ai/agent-tasks";
 import type { ClaimNotice } from "@/types/claim";
 import { hasEmbedding } from "@/lib/ai/embedding-vector.mjs";
@@ -346,12 +346,30 @@ export class SqliteEngine {
       violationType: String(row.violation_type) as ViolationType,
       description: row.description ? String(row.description) : undefined,
       imageUrl: row.image_url ? String(row.image_url) : undefined,
-      status: row.status === "resolved" ? "resolved" : "pending",
+      status: row.status === "resolved" ? "resolved" : row.status === "notified" ? "notified" : "pending",
+      linkedBikeId: row.linked_bike_id ? String(row.linked_bike_id) : undefined,
+      notifiedAt: row.notified_at ? String(row.notified_at) : undefined,
+      resolutionNote: row.resolution_note ? String(row.resolution_note) : undefined,
       createdAt: String(row.created_at),
       resolvedAt: row.resolved_at ? String(row.resolved_at) : undefined,
     }));
 
-    return { version: 1, items, claims, agentTasks, agentPhotoDrafts, claimNotices, bikes, violations, sharedBikes, borrowRecords };
+    const zombieRows = this.db.prepare("SELECT * FROM zombie_bikes ORDER BY updated_at DESC").all() as Array<Record<string, unknown>>;
+    const zombies: ZombieBike[] = zombieRows.map((row) => ({
+      id: String(row.id),
+      title: String(row.title),
+      campusPlaceId: row.campus_place_id ? (String(row.campus_place_id) as CampusPlaceId) : undefined,
+      locationLabel: String(row.location_label),
+      description: row.description ? String(row.description) : undefined,
+      imageUrl: row.image_url ? String(row.image_url) : undefined,
+      stage: String(row.stage) as ZombieStage,
+      noticeUntil: row.notice_until ? String(row.notice_until) : undefined,
+      reporterId: String(row.reporter_id),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    }));
+
+    return { version: 1, items, claims, agentTasks, agentPhotoDrafts, claimNotices, bikes, violations, zombies, sharedBikes, borrowRecords };
   }
 
   public writeSnapshot(database: Database): void {
@@ -532,13 +550,28 @@ export class SqliteEngine {
 
     this.db.exec("DELETE FROM parking_violations;");
     const insertViolation = this.db.prepare(`
-      INSERT INTO parking_violations (id, reporter_id, campus_place_id, location_label, violation_type, description, image_url, status, created_at, resolved_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO parking_violations (id, reporter_id, campus_place_id, location_label, violation_type, description, image_url, status, linked_bike_id, notified_at, resolution_note, created_at, resolved_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const v of database.violations ?? []) {
       insertViolation.run(
         v.id, v.reporterId, v.campusPlaceId ?? null, v.locationLabel, v.violationType,
-        v.description ?? null, v.imageUrl ?? null, v.status, v.createdAt, v.resolvedAt ?? null,
+        v.description ?? null, v.imageUrl ?? null, v.status,
+        v.linkedBikeId ?? null, v.notifiedAt ?? null, v.resolutionNote ?? null,
+        v.createdAt, v.resolvedAt ?? null,
+      );
+    }
+
+    this.db.exec("DELETE FROM zombie_bikes;");
+    const insertZombie = this.db.prepare(`
+      INSERT INTO zombie_bikes (id, title, campus_place_id, location_label, description, image_url, stage, notice_until, reporter_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const z of database.zombies ?? []) {
+      insertZombie.run(
+        z.id, z.title, z.campusPlaceId ?? null, z.locationLabel,
+        z.description ?? null, z.imageUrl ?? null, z.stage,
+        z.noticeUntil ?? null, z.reporterId, z.createdAt, z.updatedAt,
       );
     }
 

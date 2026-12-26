@@ -2,7 +2,7 @@ import { CAMPUS_PLACES, campusPlace, type CampusZone, type CampusPlaceId } from 
 import type { ParkingZoneStat } from "@/types/bike";
 import { computeParkingZoneStats } from "./parking-zones";
 import { readDatabase } from "./db/store";
-import { seedSharedBikes } from "./db/seed";
+import { seedZombies } from "./db/seed";
 
 export interface ZonePlaceStat {
   id: CampusPlaceId;
@@ -23,20 +23,32 @@ export interface CampusDashboard {
   recoveredCount: number;
   recoveryRate: number;
   pendingViolationsCount: number;
+  notifiedViolationsCount: number;
+  resolvedViolationsCount: number;
   totalViolationsCount: number;
+  violationResolveRate: number;
+  moveRequestTotal: number;
+  moveRequestHandled: number;
+  moveResponseRate: number;
+  activeZombiesCount: number;
+  clearedZombiesCount: number;
+  totalZombiesCount: number;
   averageMatchDurationMs: number | null;
   locations: { label: string; count: number }[];
+  violationHotspots: { label: string; count: number }[];
   objects: { label: string; count: number }[];
   parkingHeatRanking: ParkingZoneStat[];
   zonePlaces: ZonePlaceStat[];
 }
 
 export async function campusDashboard(): Promise<CampusDashboard> {
-  const { items, bikes = [], violations = [], sharedBikes } = await readDatabase();
+  const { items, bikes = [], violations = [], zombies: storedZombies } = await readDatabase();
+  const zombies = storedZombies?.length ? storedZombies : seedZombies();
   const monthFormat = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", year: "numeric", month: "long" });
   const now = new Date();
   const month = monthFormat.format(now);
   const locations = new Map<string, number>();
+  const violationLocs = new Map<string, number>();
   const objects = new Map<string, number>();
   const placeTotals = new Map<CampusPlaceId, { count: number; openCount: number }>();
   let matchSamples = 0;
@@ -65,6 +77,10 @@ export async function campusDashboard(): Promise<CampusDashboard> {
     }
   }
 
+  for (const v of violations) {
+    increment(violationLocs, campusPlace(v.campusPlaceId)?.label ?? v.locationLabel);
+  }
+
   function ranking(counts: Map<string, number>) {
     return [...counts].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count).slice(0, 5);
   }
@@ -84,9 +100,32 @@ export async function campusDashboard(): Promise<CampusDashboard> {
   const recoveredCount = items.filter(({ item }) => item.status === "resolved").length;
   const lostCount = lostItems.length;
   const recoveryRate = items.length ? Math.round((100 * recoveredCount) / items.length) : 0;
-  const pool = sharedBikes?.length ? sharedBikes : seedSharedBikes();
-  const parkingZones = computeParkingZoneStats(items, bikes, violations, pool);
-  const parkingHeatRanking = [...parkingZones].sort((a, b) => (b.occupied + b.pendingViolationsCount) - (a.occupied + a.pendingViolationsCount)).slice(0, 6);
+
+  const pendingViolationsCount = violations.filter((v) => v.status === "pending").length;
+  const notifiedViolationsCount = violations.filter((v) => v.status === "notified").length;
+  const resolvedViolationsCount = violations.filter((v) => v.status === "resolved").length;
+  const totalViolationsCount = violations.length;
+  const violationResolveRate = totalViolationsCount ? Math.round((100 * resolvedViolationsCount) / totalViolationsCount) : 100;
+
+  let moveRequestTotal = 0;
+  let moveRequestHandled = 0;
+  for (const bike of bikes) {
+    for (const msg of bike.messages ?? []) {
+      if (msg.kind === "move_request") {
+        moveRequestTotal++;
+        if (msg.status === "handled") moveRequestHandled++;
+      }
+    }
+  }
+  const moveResponseRate = moveRequestTotal ? Math.round((100 * moveRequestHandled) / moveRequestTotal) : 100;
+
+  const clearedZombiesCount = zombies.filter((z) => z.stage === "cleared").length;
+  const activeZombiesCount = zombies.length - clearedZombiesCount;
+
+  const parkingZones = computeParkingZoneStats(items, bikes, violations);
+  const parkingHeatRanking = [...parkingZones]
+    .sort((a, b) => (b.pendingViolationsCount * 10 + b.registeredCount + b.openReportsCount) - (a.pendingViolationsCount * 10 + a.registeredCount + a.openReportsCount))
+    .slice(0, 6);
 
   return {
     month,
@@ -98,10 +137,20 @@ export async function campusDashboard(): Promise<CampusDashboard> {
     lostCount,
     recoveredCount,
     recoveryRate,
-    pendingViolationsCount: violations.filter((v) => v.status === "pending").length,
-    totalViolationsCount: violations.length,
+    pendingViolationsCount,
+    notifiedViolationsCount,
+    resolvedViolationsCount,
+    totalViolationsCount,
+    violationResolveRate,
+    moveRequestTotal,
+    moveRequestHandled,
+    moveResponseRate,
+    activeZombiesCount,
+    clearedZombiesCount,
+    totalZombiesCount: zombies.length,
     averageMatchDurationMs: matchSamples ? Math.round(matchTime / matchSamples) : null,
     locations: ranking(locations),
+    violationHotspots: ranking(violationLocs),
     objects: ranking(objects),
     parkingHeatRanking,
     zonePlaces,

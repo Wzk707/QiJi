@@ -3,9 +3,9 @@ import { readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Claim, ResetDemoResult, StoredItem } from "@/types/api";
-import type { BikeProfile, BorrowRecord, ParkingViolation, SharedBike } from "@/types/bike";
+import type { BikeProfile, BorrowRecord, ParkingViolation, SharedBike, ZombieBike } from "@/types/bike";
 import { legacyDemoPlace } from "@/types/api";
-import { seedBikes, seedItems, seedSharedBikes, seedViolations } from "./seed";
+import { seedBikes, seedItems, seedSharedBikes, seedViolations, seedZombies } from "./seed";
 import { syncSeedEmbeddings } from "./seed-embeddings";
 import { writeJson } from "./json-file";
 import { privateVerification } from "./verification";
@@ -37,6 +37,7 @@ export interface Database {
   claimNotices?: Array<ClaimNotice & { recipient: string }>;
   bikes?: BikeProfile[];
   violations?: ParkingViolation[];
+  zombies?: ZombieBike[];
   sharedBikes?: SharedBike[];
   borrowRecords?: BorrowRecord[];
 }
@@ -121,6 +122,7 @@ async function initialDatabase(previous?: StoredItem[]): Promise<Database> {
   const items = seedItems();
   const bikes = seedBikes();
   const violations = seedViolations();
+  const zombies = seedZombies();
   const sharedBikes = seedSharedBikes();
   await syncSeedEmbeddings(config.seedCacheFile, items, previous);
   const demoBike = items.find(({ item }) => item.id === "demo-found-giant-white");
@@ -147,7 +149,7 @@ async function initialDatabase(previous?: StoredItem[]): Promise<Database> {
     text: "有车主提交了防冒领车核验申请，请核对车架号与隐藏特征后决定是否解锁联系方式。",
     createdAt: now,
   }] : [];
-  return { version: 1, items, claims: demoClaims, claimNotices: demoNotices, bikes, violations, sharedBikes, borrowRecords: [] };
+  return { version: 1, items, claims: demoClaims, claimNotices: demoNotices, bikes, violations, zombies, sharedBikes, borrowRecords: [] };
 }
 
 function restoreClaimState(database: Database): Database {

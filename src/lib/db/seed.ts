@@ -1,5 +1,5 @@
 import type { CampusLocation, CampusPlaceId, ItemCategory, ItemStatus, PostType, StoredItem } from "@/types/api";
-import type { BikeProfile, ParkingViolation, SharedBike } from "@/types/bike";
+import type { BikeProfile, ParkingViolation, SharedBike, ZombieBike } from "@/types/bike";
 
 interface SeedPost {
   id: string;
@@ -273,9 +273,19 @@ export function seedBikes(now = Date.now()): BikeProfile[] {
       parkingZoneLabel: "中11楼（中区食堂/紫霄餐厅）",
       messages: [
         {
+          id: "demo-bike-msg-move-01",
+          kind: "move_request",
+          status: "pending",
+          content: "停在中11楼食堂南门斜坡边，请尽快挪入停车线内。",
+          createdAt: new Date(now - 38 * 60_000).toISOString(),
+        },
+        {
           id: "demo-bike-msg-01",
+          kind: "reminder",
+          status: "handled",
           content: "同学你好，你的后尾灯忘关了，帮你按掉了～",
           createdAt: new Date(now - 5 * hour - 17 * 60_000).toISOString(),
+          handledAt: new Date(now - 4 * hour).toISOString(),
         },
       ],
       createdAt: new Date(now - 72 * hour - 11 * 60_000).toISOString(),
@@ -312,12 +322,14 @@ export function seedViolations(now = Date.now()): ParkingViolation[] {
   return [
     {
       id: "demo-violation-01",
-      reporterId: "demo:finder",
+      reporterId: "demo:loser",
       campusPlaceId: "weizhuang-dining",
-      locationLabel: "中11楼（中区食堂/紫霄餐厅）南门通道口",
+      locationLabel: "中11楼（中区食堂/紫霄餐厅）南门斜坡",
       violationType: "堵通道",
-      description: "两辆黄色共享单车横停在食堂南侧出入口斜坡，影响高峰期通行。",
-      status: "pending",
+      description: "两辆自行车横停在食堂南侧出入口斜坡，影响饭点通行。",
+      status: "notified",
+      linkedBikeId: "demo-bike-giant-01",
+      notifiedAt: new Date(now - 38 * minute).toISOString(),
       createdAt: new Date(now - 94 * minute).toISOString(),
     },
     {
@@ -326,20 +338,71 @@ export function seedViolations(now = Date.now()): ParkingViolation[] {
       campusPlaceId: "hongwen",
       locationLabel: "中6楼（弘文楼）西侧消防栓旁",
       violationType: "占消防位",
-      description: "一辆黑色山地车锁在消防通道黄线区域内。",
+      description: "一辆黑色山地车锁在消防通道黄线区域内，未见登记二维码。",
       status: "pending",
       createdAt: new Date(now - 418 * minute).toISOString(),
     },
     {
       id: "demo-violation-03",
       reporterId: "demo:finder",
+      campusPlaceId: "library",
+      locationLabel: "中1楼（李文正图书馆）东侧台阶边",
+      violationType: "未入线",
+      description: "三辆单车超出白色停车框占用人行道。",
+      status: "pending",
+      createdAt: new Date(now - 690 * minute).toISOString(),
+    },
+    {
+      id: "demo-violation-04",
+      reporterId: "demo:finder",
       campusPlaceId: "linlu-8",
       locationLabel: "林庐8号楼北侧车棚角落",
       violationType: "长期占位",
-      description: "生锈无主自行车长期占用前排停车位，已移至暂存区。",
+      description: "生锈无主自行车长期占用前排停车位，已转入僵尸车清理。",
       status: "resolved",
+      resolutionNote: "已移交暂存区并列入僵尸车公示",
       createdAt: new Date(now - 2630 * minute).toISOString(),
       resolvedAt: new Date(now - 1810 * minute).toISOString(),
+    },
+  ];
+}
+
+export function seedZombies(now = Date.now()): ZombieBike[] {
+  const day = 86_400_000;
+  return [
+    {
+      id: "demo-zombie-01",
+      title: "银灰色无主山地车（前后轮干瘪生锈）",
+      campusPlaceId: "linlu-8",
+      locationLabel: "林庐8号楼北侧车棚最西端",
+      description: "车链条严重锈蚀、积灰厚重，宿管反馈超过两学期未移动。",
+      stage: "public_notice",
+      noticeUntil: new Date(now + 5 * day).toISOString(),
+      reporterId: "demo:finder",
+      createdAt: new Date(now - 2 * day).toISOString(),
+      updatedAt: new Date(now - 1 * day).toISOString(),
+    },
+    {
+      id: "demo-zombie-02",
+      title: "深蓝色老旧通勤车（车座破损）",
+      campusPlaceId: "weizhuang-10",
+      locationLabel: "渭庄10号楼南排棚区角落",
+      description: "后轮钢圈变形，无二维码档案，连续 30 天未挪动。",
+      stage: "reported",
+      reporterId: "demo:loser",
+      createdAt: new Date(now - 6 * 3_600_000).toISOString(),
+      updatedAt: new Date(now - 6 * 3_600_000).toISOString(),
+    },
+    {
+      id: "demo-zombie-03",
+      title: "酒红色折叠单车（已移至校园暂存区）",
+      campusPlaceId: "service-center",
+      locationLabel: "西区校园服务中心北侧暂存点",
+      description: "公示期满无人认领，保卫处已统一编号暂存待领。",
+      stage: "impounded",
+      reporterId: "demo:finder",
+      createdAt: new Date(now - 12 * day).toISOString(),
+      updatedAt: new Date(now - 3 * day).toISOString(),
     },
   ];
 }

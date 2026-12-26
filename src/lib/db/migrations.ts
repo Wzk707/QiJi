@@ -257,4 +257,48 @@ export const SQLITE_MIGRATIONS: readonly SqlMigration[] = [
       CREATE INDEX IF NOT EXISTS idx_borrow_records_borrower ON borrow_records(borrower_id, borrowed_at DESC);
     `,
   },
+  {
+    version: 7,
+    name: "007_governance_closed_loop",
+    sql: `
+      CREATE TABLE IF NOT EXISTS parking_violations_v7 (
+        id TEXT PRIMARY KEY,
+        reporter_id TEXT NOT NULL,
+        campus_place_id TEXT,
+        location_label TEXT NOT NULL,
+        violation_type TEXT NOT NULL,
+        description TEXT,
+        image_url TEXT,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'notified', 'resolved')),
+        linked_bike_id TEXT,
+        notified_at TEXT,
+        resolution_note TEXT,
+        created_at TEXT NOT NULL,
+        resolved_at TEXT
+      );
+      INSERT OR IGNORE INTO parking_violations_v7 (
+        id, reporter_id, campus_place_id, location_label, violation_type, description, image_url, status, created_at, resolved_at
+      )
+      SELECT id, reporter_id, campus_place_id, location_label, violation_type, description, image_url, status, created_at, resolved_at
+      FROM parking_violations;
+      DROP TABLE parking_violations;
+      ALTER TABLE parking_violations_v7 RENAME TO parking_violations;
+      CREATE INDEX IF NOT EXISTS idx_violations_status_created ON parking_violations(status, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS zombie_bikes (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        campus_place_id TEXT,
+        location_label TEXT NOT NULL,
+        description TEXT,
+        image_url TEXT,
+        stage TEXT NOT NULL CHECK (stage IN ('reported', 'public_notice', 'impounded', 'cleared')),
+        notice_until TEXT,
+        reporter_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_zombie_bikes_stage ON zombie_bikes(stage, updated_at DESC);
+    `,
+  },
 ];

@@ -188,16 +188,15 @@ function MyCampusView({ role }: { role: DemoRole }) {
           </div>
           <div className="flex items-center gap-2">
             <div className="navy-role-pill">
-              <label htmlFor="demo-role" className="text-[11px] font-medium text-white/75 pl-2 pr-1 hidden sm:inline">答辩演示视角</label>
+              <label htmlFor="demo-role" className="text-[11px] font-medium text-white/75 pl-2 pr-1 hidden sm:inline">演示视角</label>
               <select
                 id="demo-role"
-                aria-label="答辩演示视角"
+                aria-label="切换视角"
                 className="navy-role-select"
-                value={role}
+                value={role === "admin" ? "admin" : "loser"}
                 onChange={(event) => switchRole(event.target.value as DemoRole)}
               >
-                <option value="loser">车主视角</option>
-                <option value="finder">上报人视角</option>
+                <option value="loser">学生视角</option>
                 <option value="admin">管理员视角</option>
               </select>
             </div>
@@ -260,8 +259,11 @@ function MyCampusView({ role }: { role: DemoRole }) {
                     {diagnostics && (
                       <div className="mt-4 space-y-3 border-t border-slate-100 pt-3.5">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-campus-muted">
-                          <span className="font-semibold text-campus-ink">服务运行指标与审计</span>
-                          <Link href="/bikes" className="font-semibold text-campus-brand hover:underline">处理违规停放 ›</Link>
+                          <span className="font-semibold text-campus-ink">治理入口与运行指标</span>
+                          <div className="flex items-center gap-3">
+                            <Link href="/stats" className="font-semibold text-campus-brand hover:underline">决策看板 ›</Link>
+                            <Link href="/bikes" className="font-semibold text-campus-brand hover:underline">违停与僵尸车 ›</Link>
+                          </div>
                         </div>
                         <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                           <div className="rounded-lg bg-slate-50 p-2.5">

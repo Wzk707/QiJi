@@ -50,7 +50,7 @@ export function computeParkingZoneStats(
       (b) => b.parkingZoneId === def.campusPlaceId && b.status === "available",
     ).length;
     const pendingViolationsCount = violations.filter(
-      (v) => v.status === "pending" && v.campusPlaceId === def.campusPlaceId,
+      (v) => v.status !== "resolved" && v.campusPlaceId === def.campusPlaceId,
     ).length;
     const openReportsCount = items.filter(
       ({ item }) => item.campusPlaceId === def.campusPlaceId && item.status !== "resolved",

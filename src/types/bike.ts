@@ -1,11 +1,17 @@
 import type { CampusLocation, CampusPlaceId, CampusZone, ItemCategory } from "./api";
 
-export const VIOLATION_TYPES = ["堵通道", "占消防位", "长期占位"] as const;
+export const VIOLATION_TYPES = ["堵通道", "占消防位", "未入线", "长期占位"] as const;
 export type ViolationType = (typeof VIOLATION_TYPES)[number];
+
+export const ZOMBIE_STAGES = ["reported", "public_notice", "impounded", "cleared"] as const;
+export type ZombieStage = (typeof ZOMBIE_STAGES)[number];
 
 export interface BikeMessage {
   id: string;
   content: string;
+  kind?: "move_request" | "reminder";
+  status?: "pending" | "handled";
+  handledAt?: string;
   createdAt: string;
 }
 
@@ -54,7 +60,10 @@ export interface ParkingViolation {
   violationType: ViolationType;
   description?: string;
   imageUrl?: string;
-  status: "pending" | "resolved";
+  status: "pending" | "notified" | "resolved";
+  linkedBikeId?: string;
+  notifiedAt?: string;
+  resolutionNote?: string;
   createdAt: string;
   resolvedAt?: string;
 }
@@ -65,6 +74,34 @@ export interface CreateViolationInput {
   violationType: ViolationType;
   description?: string;
   imageUrl?: string;
+}
+
+export interface ZombieBike {
+  id: string;
+  title: string;
+  campusPlaceId?: CampusPlaceId;
+  locationLabel: string;
+  description?: string;
+  imageUrl?: string;
+  stage: ZombieStage;
+  noticeUntil?: string;
+  reporterId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateZombieInput {
+  title: string;
+  campusPlaceId?: CampusPlaceId;
+  locationLabel?: string;
+  description?: string;
+  imageUrl?: string;
+}
+
+export interface ViolationAnalysisResult {
+  violationType: ViolationType;
+  description: string;
+  usedMock: boolean;
 }
 
 export interface ParkingZoneStat {
