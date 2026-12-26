@@ -119,11 +119,6 @@ export function HomeWorkbench({
       )}
 
       {!isAdmin&&alertCount>0&&<Link href="/me" className="block rounded-xl bg-campus-soft p-4 text-sm font-bold text-campus-brand">你有 {alertCount} 条迁移提醒 · 查看详情 ›</Link>}
-      <Link href={isAdmin?"/moves?new=1":"/agent?service=lost"} className="flex items-center justify-between gap-3 rounded-2xl bg-campus-brand px-5 py-4 text-white">
-        <span><strong className="block text-lg">{isAdmin?"发布迁移公告":"我的车去哪了？"}</strong>
-        <span className="text-sm text-white/85">{isAdmin?"核对现场照片，关联待结工单":"按地点、时间或照片查找"}</span></span>
-        <span aria-hidden="true" className="text-2xl">→</span>
-      </Link>
       {/* 3 Clean Editorial Quick Actions (Unified Single Card, Fine Forest-Green Icons) */}
       <section aria-label="核心服务">
         <div className="campus-panel grid grid-cols-3 divide-x divide-campus-line overflow-hidden">
@@ -160,7 +155,7 @@ export function HomeWorkbench({
       </section>
 
       {/* Relocation Announcements */}
-      <LatestMoves />
+      <LatestMoves action={isAdmin ? "publish" : "find"} />
 
       {/* Active Violations & Zombie Notices (Grouped Hairline Lists, Zero Nested Card Spam) */}
       <div className="grid gap-4 md:grid-cols-2">

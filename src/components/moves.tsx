@@ -21,7 +21,7 @@ function Rows({list}:{list:Relocation[]}) {
   </div>;
 }
 
-export function LatestMoves() {
+export function LatestMoves({ action }: { action?: "publish" | "find" }) {
   const [list,setList] = useState<Relocation[]>();
   const [failed,setFailed] = useState(false);
   useEffect(()=>{
@@ -33,7 +33,15 @@ export function LatestMoves() {
     return ()=>controller.abort();
   },[]);
   return <section className="campus-panel px-4 pt-4">
-    <Link href="/moves" className="flex items-center justify-between font-bold">车辆迁移公告<span className="text-sm text-campus-brand">全部 ›</span></Link>
+    <div className="flex flex-wrap items-center justify-between gap-x-2">
+      <h2 className="text-sm font-bold"><Link href="/moves">车辆迁移公告</Link></h2>
+      <div className="flex items-center gap-4 text-xs font-semibold text-campus-brand">
+        {action && <Link className="py-2 hover:underline" href={action === "publish" ? "/moves?new=1" : "/agent?service=lost"}>
+          {action === "publish" ? "发布公告" : "查找车辆"}
+        </Link>}
+        <Link className="py-2 hover:underline" href="/moves">全部 ›</Link>
+      </div>
+    </div>
     {list?<Rows list={list}/>:<p className="py-4 text-sm">{failed?"暂时无法加载，请查看全部公告":"正在加载…"}</p>}
   </section>;
 }
