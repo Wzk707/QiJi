@@ -52,7 +52,7 @@ function syntheticUnitVector(seed) {
   return vec.map((v) => Number((v / norm).toFixed(6)));
 }
 
-const tsxCli = join(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs");
+const tsxArgs = ["--conditions=react-server", "--import", "tsx"];
 const migrateScript = join(process.cwd(), "scripts", "migrate-json-to-sqlite.ts");
 const backupScript = join(process.cwd(), "scripts", "db-backup.mjs");
 
@@ -103,7 +103,7 @@ async function main() {
     const health = await healthRes.json();
     assert.equal(health.ok, true);
     assert.equal(health.storageMode, "file");
-    assert.equal(health.itemsCount, 18);
+    assert.equal(health.itemsCount, 14);
 
     const sessionRes = await fetch(`${baseUrl}/api/session`, { method: "POST" });
     assert.equal(sessionRes.status, 200);
@@ -127,15 +127,15 @@ async function main() {
     const diag = await diagRes.json();
     assert.equal(diag.storage.engine, "sqlite");
     assert.equal(diag.storage.journalMode, "wal");
-    assert.equal(diag.storage.schemaVersion, 4);
-    assert.equal(diag.tables.items, 18);
+    assert.equal(diag.storage.schemaVersion, 7);
+    assert.equal(diag.tables.items, 14);
 
     // 3. Idempotency-Key: invalid format + CONCURRENT race (Promise.all) + sequential replay + 409 conflict
     const badKeyRes = await fetch(`${baseUrl}/api/items`, {
       method: "POST",
       headers: { cookie, "x-demo-role": "finder", "content-type": "application/json", "idempotency-key": "short" },
       body: JSON.stringify({
-        type: "found", title: "测试水杯", description: "弘文楼一楼拾到测试水杯", category: "生活用品",
+        type: "found", title: "测试单车", description: "弘文楼一楼发现长期停放测试单车", category: "通勤车",
         location: "教学楼", campusPlaceId: "hongwen", contactInfo: "13800138000",
       }),
     });
@@ -143,14 +143,14 @@ async function main() {
 
     const itemPayload = {
       type: "found",
-      title: "企业级测试黑色充电宝",
-      description: "在李文正图书馆二楼自习桌旁拾到一台黑色充电宝，表面有细微划痕。",
-      category: "电子数码",
+      title: "企业级测试黑色山地车",
+      description: "在李文正图书馆东侧停放区发现一辆哑光黑色山地车，后货架有细微划痕。",
+      category: "山地车",
       location: "图书馆",
       campusPlaceId: "library",
       color: "黑色",
-      secretHint: "背面贴了小熊维尼贴纸；接口旁刻着字母M",
-      privatePlace: "二楼南侧第5排靠墙插座",
+      secretHint: "车架号后四位 9024；车座底部贴着荧光绿贴纸",
+      privatePlace: "图书馆东侧车棚第二排靠墙立柱",
       privateTime: "下午3点半左右",
       contactInfo: "13812345678",
     };
@@ -178,7 +178,7 @@ async function main() {
     assert.ok(replays.includes("true"), "并发重复请求中必须有一次命中幂等重放标记");
 
     const countAfterConcurrent = (await (await fetch(`${baseUrl}/api/health`)).json()).itemsCount;
-    assert.equal(countAfterConcurrent, 19, "并发双提交后数据库物品数只能增加 1 条（18 -> 19）");
+    assert.equal(countAfterConcurrent, 15, "并发双提交后数据库物品数只能增加 1 条（14 -> 15）");
 
     // 3b. Sequential replay & payload conflict 409
     const seqReplay = await fetch(`${baseUrl}/api/items`, {
@@ -229,7 +229,7 @@ async function main() {
         action: "submit",
         contactInfo: "EnterpriseOwner251",
         itemId: created1.item.id,
-        evidence: "充电宝背面贴了小熊维尼贴纸，接口旁有字母M，下午3点半落在南侧插座。",
+        evidence: "车架号后四位 9024，车座底部贴着荧光绿贴纸，下午3点半在图书馆东侧车棚停放。",
       }),
     });
     assert.equal(manualRes1.status, 200);
@@ -240,7 +240,7 @@ async function main() {
         action: "submit",
         contactInfo: "EnterpriseOwner251",
         itemId: created1.item.id,
-        evidence: "充电宝背面贴了小熊维尼贴纸，接口旁有字母M，下午3点半落在南侧插座。",
+        evidence: "车架号后四位 9024，车座底部贴着荧光绿贴纸，下午3点半在图书馆东侧车棚停放。",
       }),
     });
     assert.equal(manualRes2.headers.get("x-idempotent-replay"), "true");
@@ -259,12 +259,12 @@ async function main() {
     const approvedClaim = await (await fetch(`${baseUrl}/api/claims?itemId=${created1.item.id}`, {
       headers: { cookie, "x-demo-role": "loser" },
     })).json();
-    assert.match(approvedClaim.handoffCode, /^\d{4}$/u);
+    assert.equal(approvedClaim.handoffCode, undefined, "新流程不再生成四位交接码");
     for (let i = 0; i < 2; i += 1) {
       const handedRes = await fetch(`${baseUrl}/api/claims/${encodeURIComponent(pendingReview.id)}`, {
         method: "PATCH",
         headers: { cookie, "x-demo-role": "finder", "content-type": "application/json" },
-        body: JSON.stringify({ action: "handed", code: approvedClaim.handoffCode }),
+        body: JSON.stringify({ action: "handed" }),
       });
       assert.equal(handedRes.status, 200);
       const recvRes = await fetch(`${baseUrl}/api/claims`, {
@@ -283,8 +283,8 @@ async function main() {
       method: "POST",
       headers: { cookie, "x-demo-role": "loser", "content-type": "application/json" },
       body: JSON.stringify({
-        type: "lost", title: "待下架临时物品", description: "测试下架与审计日志记录。",
-        category: "其他", location: "操场", campusPlaceId: "central-field",
+        type: "lost", title: "待下架临时车辆", description: "测试下架与审计日志记录。",
+        category: "通勤车", location: "操场", campusPlaceId: "central-field",
       }),
     });
     assert.equal(tempLostRes.status, 201);
@@ -300,7 +300,7 @@ async function main() {
     })).json();
     const diagText = JSON.stringify(diagAfter);
     assert.ok(!diagText.includes("13812345678"), "诊断与审计接口绝不可泄露联系方式");
-    assert.ok(!diagText.includes("小熊维尼"), "诊断与审计接口绝不可泄露隐藏线索");
+    assert.ok(!diagText.includes("9024"), "诊断与审计接口绝不可泄露隐藏线索");
     const actions = new Set(diagAfter.recentAudits.map((a) => a.action));
     assert.ok(actions.has("item.create") && actions.has("item.delete") && actions.has("claim.finder_approve"));
 
@@ -391,9 +391,9 @@ async function main() {
       item: {
         id: `syn-item-${i + 1}`,
         type: i % 2 === 0 ? "found" : "lost",
-        title: `合成测试物品 ${i + 1}`,
+        title: `合成测试车辆 ${i + 1}`,
         description: "用于隔离环境验证 JSON 到 SQLite 迁移与 768 维向量一致性的合成样本。",
-        category: "生活用品",
+        category: "通勤车",
         location: "图书馆",
         campusPlaceId: "library",
         color: "黑色",
@@ -428,14 +428,14 @@ async function main() {
     };
     writeFileSync(syntheticJson, JSON.stringify(sourcePayload), "utf8");
 
-    const migrateOut = runNode([tsxCli, migrateScript, "--from", syntheticJson, "--to", migratedSqlite]);
+    const migrateOut = runNode([...tsxArgs, migrateScript, "--from", syntheticJson, "--to", migratedSqlite]);
     const migrateRes = JSON.parse(migrateOut.slice(migrateOut.indexOf("{")));
     assert.equal(migrateRes.ok, true);
     assert.equal(migrateRes.deepFieldCheck, true);
     assert.equal(migrateRes.verifiedVectors, 18);
     assert.equal(migrateRes.minVectorCosine, 1);
 
-    const verifyOut = runNode([tsxCli, migrateScript, "--from", syntheticJson, "--to", migratedSqlite, "--verify-only"]);
+    const verifyOut = runNode([...tsxArgs, migrateScript, "--from", syntheticJson, "--to", migratedSqlite, "--verify-only"]);
     const verifyRes = JSON.parse(verifyOut.slice(verifyOut.indexOf("{")));
     assert.equal(verifyRes.ok, true);
 
@@ -446,7 +446,7 @@ async function main() {
     mutated.claims[0].status = "approved";
     writeFileSync(mutatedJson, JSON.stringify(mutated), "utf8");
 
-    const failVerify = runNodeAllowFail([tsxCli, migrateScript, "--from", mutatedJson, "--to", migratedSqlite, "--verify-only"]);
+    const failVerify = runNodeAllowFail([...tsxArgs, migrateScript, "--from", mutatedJson, "--to", migratedSqlite, "--verify-only"]);
     assert.notEqual(failVerify.status, 0, "源数据业务字段被修改后 --verify-only 必须返回非零退出码");
     const failJson = JSON.parse(failVerify.stdout.slice(failVerify.stdout.indexOf("{")));
     assert.equal(failJson.ok, false);
@@ -544,7 +544,7 @@ async function main() {
     runNode([backupScript, "restore", "--offline-confirmed", "--from", bakRes.backupFile, "--to", multiProcSqlite]);
 
     await Promise.all(["A", "B"].map((tag) => new Promise((resolve, reject) => {
-      const p = spawn(process.execPath, [tsxCli, workerScript], {
+      const p = spawn(process.execPath, [...tsxArgs, workerScript], {
         env: {
           ...process.env,
           CAMPUS_STORAGE_ENGINE: "sqlite",
@@ -592,13 +592,13 @@ async function main() {
       const crossKey = "idem-cross-process-0001";
       const crossPayload = {
         type: "found",
-        title: "跨进程幂等测试银色U盘",
+        title: "跨进程幂等测试银色公路车",
         description: "用于验证两个独立服务进程同时收到同一幂等键时仅执行一次。",
-        category: "电子数码",
+        category: "公路车",
         location: "教学楼",
         campusPlaceId: "hongwen",
         contactInfo: "13700001111",
-        secretHint: "金属外壳内侧有斜线刻痕",
+        secretHint: "车架号后四位 7712",
       };
       const [cp1, cp2] = await Promise.all([
         fetch(`${baseUrl}/api/items`, {
@@ -650,7 +650,7 @@ async function main() {
       }
       run().catch((err) => { console.error(err); process.exit(1); });
     `, "utf8");
-    runNode([tsxCli, errTestScript], {
+    runNode([...tsxArgs, errTestScript], {
       CAMPUS_STORAGE_ENGINE: "sqlite",
       CAMPUS_SQLITE_FILE: errTestSqlite,
       CAMPUS_DATA_FILE: "",
@@ -687,7 +687,7 @@ async function main() {
       assert.equal(summary.running, 0);
       e3.close();
     `, "utf8");
-    runNode([tsxCli, jobRecScript]);
+    runNode([...tsxArgs, jobRecScript]);
 
     // 14. Idempotency Lease-Expiry Split-Brain Fencing: expired owner MUST roll back its business write and NOT create duplicate items!
     const fenceSqlite = join(tempDir, "fencing.sqlite");
@@ -965,7 +965,7 @@ async function main() {
       }
       run().catch((err) => { console.error(err); process.exit(1); });
     `, "utf8");
-    runNode([tsxCli, fenceScript], {
+    runNode([...tsxArgs, fenceScript], {
       CAMPUS_STORAGE_ENGINE: "sqlite",
       CAMPUS_SQLITE_FILE: fenceSqlite,
       CAMPUS_DATA_FILE: "",

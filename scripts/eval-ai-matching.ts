@@ -15,31 +15,24 @@ interface EvalCase {
 }
 
 const CASES: EvalCase[] = [
-  // 5 Lost -> Found positive cases
-  { id: "L2F-1", group: "lost_to_found", query: "昨晚在李文正图书馆丢了一把黑色折叠雨伞", targetType: "found", expectedItemId: "demo-found-umbrella" },
-  { id: "L2F-2", group: "lost_to_found", query: "午饭后在渭庄食堂掉了白色无线蓝牙耳机", targetType: "found", expectedItemId: "demo-found-earbuds" },
-  { id: "L2F-3", group: "lost_to_found", query: "在弘文楼二楼丢了深蓝色带挂绳的校园卡套", targetType: "found", expectedItemId: "demo-found-card" },
-  { id: "L2F-4", group: "lost_to_found", query: "图书馆三楼靠窗自习落了一本紫色活页笔记本", targetType: "found", expectedItemId: "demo-found-notebook" },
-  { id: "L2F-5", group: "lost_to_found", query: "在东区宿舍取快递掉了银色钥匙串", targetType: "found", expectedItemId: "demo-found-keys" },
+  // 5 Lost -> Found positive cases (bicycles only)
+  { id: "L2F-1", group: "lost_to_found", query: "在中11楼食堂门口丢了一辆白色捷安特山地车，后轮黑色U型锁", targetType: "found", expectedItemId: "demo-found-giant-white" },
+  { id: "L2F-2", group: "lost_to_found", query: "在弘文楼教学楼下丢了一辆哑光黑美利达弯把公路车，带白色水壶架", targetType: "found", expectedItemId: "demo-found-merida-black" },
+  { id: "L2F-3", group: "lost_to_found", query: "在林庐8号楼宿舍区找不到酒红色迪卡侬折叠通勤自行车，带黑色后货架", targetType: "found", expectedItemId: "demo-found-decathlon-red" },
+  { id: "L2F-4", group: "lost_to_found", query: "在基础医学院教学楼丢了黑色喜德盛黑客380山地车，有橙色贴花", targetType: "found", expectedItemId: "demo-found-xds-black" },
+  { id: "L2F-5", group: "lost_to_found", query: "在中5楼教学楼丢了一辆水泥灰捷安特城市通勤车，带黑色尾架", targetType: "found", expectedItemId: "demo-found-giant-grey" },
   // 3 Found -> Lost bidirectional positive cases
-  { id: "F2L-1", group: "found_to_lost", query: "在渭庄大操场看台捡到一顶米白色棒球帽", targetType: "lost", expectedItemId: "demo-lost-cap" },
-  { id: "F2L-2", group: "found_to_lost", query: "在东区环境与生物工程学院教室捡到橙色拉链笔袋", targetType: "lost", expectedItemId: "demo-lost-pencilcase" },
-  { id: "F2L-3", group: "found_to_lost", query: "在东区宿舍长椅旁捡到一条灰色针织围巾", targetType: "lost", expectedItemId: "demo-lost-scarf" },
-  // 4 Negative out-of-inventory / cross-category cases (must reject cleanly)
+  { id: "F2L-1", group: "found_to_lost", query: "在李文正图书馆东侧停放区发现浅蓝色崔克弯把公路车，装金属水壶架", targetType: "lost", expectedItemId: "demo-lost-trek-blue" },
+  { id: "F2L-2", group: "found_to_lost", query: "在西1楼机电学院教学楼发现深灰色迪卡侬通勤车，带前车筐挡泥板", targetType: "lost", expectedItemId: "demo-lost-decathlon-grey" },
+  { id: "F2L-3", group: "found_to_lost", query: "在东区食堂门口发现银灰色喜德盛山地车，带链条锁和挡泥板", targetType: "lost", expectedItemId: "demo-lost-xds-silver" },
+  // 4 Negative out-of-inventory cases (must reject cleanly)
   { id: "NEG-1", group: "negative", query: "在操场丢了一把木吉他", targetType: "found" },
   { id: "NEG-2", group: "negative", query: "在东区体育馆丢了两支羽毛球拍", targetType: "found" },
   { id: "NEG-3", group: "negative", query: "在南门丢了一台红色平板电脑", targetType: "found" },
   { id: "NEG-4", group: "negative", query: "在林庐食堂丢了一个蓝色双肩书包", targetType: "found" },
 ];
 
-const CROSS_ITEM_PAIRS: Array<{ sourceId: string; expectedId: string; label: string }> = [
-  { sourceId: "demo-lost-umbrella", expectedId: "demo-found-umbrella", label: "黑色折叠伞" },
-  { sourceId: "demo-lost-earbuds", expectedId: "demo-found-earbuds", label: "白色蓝牙耳机" },
-  { sourceId: "demo-lost-card", expectedId: "demo-found-card", label: "蓝色校园卡套" },
-  { sourceId: "demo-lost-notebook", expectedId: "demo-found-notebook", label: "紫色活页本" },
-  { sourceId: "demo-lost-cap", expectedId: "demo-found-cap", label: "米白色棒球帽" },
-  { sourceId: "demo-lost-keys", expectedId: "demo-found-keys", label: "银色钥匙串" },
-];
+const CROSS_ITEM_PAIRS: Array<{ sourceId: string; expectedId: string; label: string }> = [];
 
 function percentile(values: number[], ratio: number): number {
   if (!values.length) return 0;
@@ -187,7 +180,7 @@ async function main() {
   if (jsonOutput) {
     console.log(JSON.stringify(summary, null, 2));
   } else {
-    console.log(`\n=== 智寻校园 AI 检索评估报告（${summary.condition}）===\n`);
+    console.log(`\n=== 骑迹 · PTU 跨模态检索评估报告（${summary.condition}）===\n`);
     console.log(`| 指标 | 实测结果 |`);
     console.log(`| --- | --- |`);
     console.log(`| 正样本 Recall@1 | ${recallAt1}/${posTotal} (${Math.round(summary.recallAt1 * 100)}%) |`);
