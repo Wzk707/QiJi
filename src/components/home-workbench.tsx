@@ -225,7 +225,7 @@ export function HomeWorkbench({
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
           {topZones.map((zone) => (
             <Link key={zone.id} href="/bikes?tab=zones" className="campus-panel min-w-0 space-y-1.5 overflow-hidden p-3 transition-colors hover:border-campus-brand/40 sm:p-3.5">
-              <p className="truncate text-xs font-bold text-campus-ink">{zone.name.replace(/停放区|非机动车区|集中停放棚|南排棚区/g, "")}</p>
+              <p className="truncate text-xs font-bold text-campus-ink">{zone.name.replace(/周边停放区|停放区|非机动车区|集中停放棚|南排棚区/g, "")}</p>
               <p className="truncate text-xs text-campus-muted tabular-nums">登记 <strong className="text-campus-ink">{zone.registeredCount}</strong> 辆</p>
               <span className={`inline-block max-w-full truncate rounded-full px-2 py-0.5 text-[11px] font-semibold ${zone.pendingViolationsCount > 0 ? "bg-campus-terra-soft text-campus-terra" : "bg-campus-soft text-campus-brand"}`}>
                 {zone.pendingViolationsCount > 0 ? `违停 ${zone.pendingViolationsCount}` : "秩序正常"}
