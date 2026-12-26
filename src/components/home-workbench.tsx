@@ -48,9 +48,7 @@ export function HomeWorkbench({
       <section className="navy-band pt-1 pb-5 sm:pt-3 sm:pb-6" aria-label="校园自行车治理概览">
         <div className="campus-width space-y-4">
           <div className="flex items-center justify-between gap-3">
-            <div>
-              <h1 className="text-lg font-bold tracking-tight text-white sm:text-xl">PTU 校园自行车治理</h1>
-            </div>
+            <h1 className="text-base font-bold tracking-tight text-white/95 sm:text-lg">今日概览</h1>
             <select
               aria-label="切换视角"
               className="navy-role-select rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-white"

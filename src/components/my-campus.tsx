@@ -184,7 +184,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
         <div className="campus-width flex items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold tracking-tight text-white">{roleTitles[role]}</h1>
-            <p className="mt-0.5 text-xs text-white/65">PTU AI 校园自行车管理</p>
+            <p className="mt-0.5 text-xs text-white/65">PTU 校园自行车管理</p>
           </div>
           <div className="flex items-center gap-2">
             <div className="navy-role-pill">
