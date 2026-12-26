@@ -110,10 +110,20 @@ export function DemoShell({ children }: { children: ReactNode }) {
       <SwitchRoleContext.Provider value={switchRole}>
         <a href="#campus-content" className="skip-link">跳到正文</a>
         <header className="app-header">
-          <div className="campus-width flex min-h-13 items-center justify-between gap-3">
-            <Link href="/" className="flex min-h-10 shrink-0 items-baseline gap-2">
-              <span className="brand-title text-[17px] font-bold tracking-tight text-campus-brand">骑迹</span>
-              <span className="brand-sub text-xs font-medium text-campus-muted">PTU 校园自行车</span>
+          <div className="campus-width flex min-h-14 items-center justify-between gap-3">
+            <Link href="/" className="flex min-h-10 shrink-0 items-center gap-2.5">
+              <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-campus-brand text-white shadow-xs" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="6.5" cy="16.5" r="3" />
+                  <circle cx="17.5" cy="16.5" r="3" />
+                  <path d="M6.5 16.5 10.5 9h4l3 7.5M10.5 9 9 6.5h2.5M14.5 9l1.5-2.5H18" />
+                </svg>
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="brand-title text-[17px] font-bold tracking-tight text-campus-ink">骑迹</span>
+                <span className="h-3.5 w-px bg-[#dfd8ca]" aria-hidden="true" />
+                <span className="brand-sub text-xs font-medium text-campus-muted">PTU 校园骑行</span>
+              </span>
             </Link>
             <nav className="app-nav app-nav--desktop" aria-label="主要导航">
               {navLinks}
