@@ -1,12 +1,18 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import { sessionActorKey } from "@/lib/domain/actor-key";
 import type { DemoRole } from "@/types/api";
 import { ApiError } from "./_http";
 
 export const DEMO_SESSION = "campus_demo";
+export { sessionActorKey };
 
 export function isDemoModeEnabled(): boolean {
   return process.env.CAMPUS_DEMO_MODE?.trim().toLowerCase() !== "false";
+}
+
+export function isResetConfigured(): boolean {
+  return Boolean(process.env.CAMPUS_ADMIN_TOKEN?.trim() || process.env.CAMPUS_RESET_TOKEN?.trim());
 }
 
 function constantTimeMatch(expected: string | undefined, supplied: string | null): boolean {
@@ -17,15 +23,14 @@ function constantTimeMatch(expected: string | undefined, supplied: string | null
   );
 }
 
-export function hasAdminCredential(request: Request): boolean {
+export function hasAdminCredentialFromHeaders(hdrs: Pick<Headers, "get">): boolean {
   const adminToken = process.env.CAMPUS_ADMIN_TOKEN?.trim() || process.env.CAMPUS_RESET_TOKEN?.trim();
-  const supplied = request.headers.get("x-admin-token") ?? request.headers.get("x-campus-reset-token");
+  const supplied = hdrs.get("x-admin-token") ?? hdrs.get("x-campus-reset-token");
   return constantTimeMatch(adminToken, supplied);
 }
 
-// Decouple stored business actor ID from raw session cookie value.
-export function sessionActorKey(rawSession: string): string {
-  return createHash("sha256").update(`ptu-actor:${rawSession}`).digest("hex").slice(0, 32);
+export function hasAdminCredential(request: Request): boolean {
+  return hasAdminCredentialFromHeaders(request.headers);
 }
 
 export async function demoSession() {

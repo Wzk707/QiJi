@@ -5,7 +5,7 @@ import { publicItem } from "@/lib/db/public-item";
 import { readDatabase } from "@/lib/db/store";
 import { CAMPUS_PLACES, type CampusPlaceId, type ItemsQuery } from "@/types/api";
 
-export const metadata: Metadata = { title: "AI 找车 · 骑迹" };
+export const metadata: Metadata = { title: "找车广场 · 骑迹" };
 export const dynamic = "force-dynamic";
 
 export default async function FindPage({

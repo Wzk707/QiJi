@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { campusApi, getErrorMessage } from "@/lib/api-client";
+import { BikePhoto } from "./bike-photo";
 import { preparePhoto, supportedPhotos } from "@/lib/item-photo";
 import {
   CAMPUS_PLACES, CAMPUS_ZONES,
@@ -347,31 +348,31 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
                   return bSame - aSame;
                 });
                 return (
-                  <li key={v.id} className="campus-panel space-y-2.5 p-4">
+                  <li key={v.id} className="campus-panel min-w-0 overflow-hidden space-y-2.5 p-4">
                     <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 space-y-1">
+                      <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-campus-ink">{v.violationType}</span>
                           <span className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${meta.cls}`}>{meta.label}</span>
                           <time className="text-[11px] text-campus-muted tabular-nums" dateTime={v.createdAt}>{formatCampusDate(v.createdAt)}</time>
                         </div>
-                        <p className="text-sm font-bold text-campus-ink">{v.locationLabel}</p>
-                        {v.description && <p className="text-xs text-slate-600">{v.description}</p>}
-                        {v.resolutionNote && <p className="text-xs font-medium text-emerald-700">处理结果：{v.resolutionNote}</p>}
+                        <p className="break-words text-sm font-bold text-campus-ink">{v.locationLabel}</p>
+                        {v.description && <p className="break-words text-xs text-slate-600">{v.description}</p>}
+                        {v.resolutionNote && <p className="break-words text-xs font-medium text-emerald-700">处理结果：{v.resolutionNote}</p>}
                       </div>
                       {v.imageUrl && (
-                        <Image unoptimized src={v.imageUrl} alt="现场图" width={72} height={54} className="h-14 w-18 shrink-0 rounded-lg border border-campus-line object-cover" />
+                        <BikePhoto src={v.imageUrl} alt="现场图" width={72} height={54} compact className="h-14 w-18 shrink-0 rounded-lg border border-campus-line object-cover" />
                       )}
                     </div>
 
                     {role === "admin" && v.status !== "resolved" && (
-                      <div className="space-y-2 border-t border-slate-100 pt-2.5">
+                      <div className="min-w-0 space-y-2 border-t border-slate-100 pt-2.5">
                         {selectingNotify ? (
-                          <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs">
-                            <p className="font-semibold text-amber-950">请核对现场车辆外观或二维码后，选择对应的已登记车辆：</p>
+                          <div className="min-w-0 space-y-2 overflow-hidden rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs">
+                            <p className="break-words font-semibold text-amber-950">请核对现场车辆外观或二维码后，选择对应的已登记车辆：</p>
                             <select
                               aria-label="选择核实车辆"
-                              className="campus-control bg-white text-xs"
+                              className="campus-control w-full max-w-full min-w-0 bg-white text-xs"
                               value={notifyDraft.bikeId}
                               onChange={(e) => setNotifyDraft({ violationId: v.id, bikeId: e.target.value })}
                             >
@@ -495,9 +496,9 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
               {zombies.map((z) => {
                 const meta = ZOMBIE_STAGE_META[z.stage];
                 return (
-                  <li key={z.id} className="campus-panel space-y-2.5 p-4">
+                  <li key={z.id} className="campus-panel min-w-0 overflow-hidden space-y-2.5 p-4">
                     <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 space-y-1">
+                      <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${meta.cls}`}>{meta.label}</span>
                           {z.stage === "public_notice" && z.noticeUntil && (
@@ -506,12 +507,12 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
                             </span>
                           )}
                         </div>
-                        <h3 className="text-sm font-bold text-campus-ink">{z.title}</h3>
-                        <p className="text-xs text-campus-muted">{z.locationLabel}</p>
-                        {z.description && <p className="text-xs text-slate-600">{z.description}</p>}
+                        <h3 className="break-words text-sm font-bold text-campus-ink">{z.title}</h3>
+                        <p className="break-words text-xs text-campus-muted">{z.locationLabel}</p>
+                        {z.description && <p className="break-words text-xs text-slate-600">{z.description}</p>}
                       </div>
                       {z.imageUrl && (
-                        <Image unoptimized src={z.imageUrl} alt={z.title} width={72} height={54} className="h-14 w-18 shrink-0 rounded-lg border border-campus-line object-cover" />
+                        <BikePhoto src={z.imageUrl} alt={z.title} width={72} height={54} compact className="h-14 w-18 shrink-0 rounded-lg border border-campus-line object-cover" />
                       )}
                     </div>
 

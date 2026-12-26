@@ -7,7 +7,7 @@ import { AGENT_FIELDS, type AgentDraft, type AgentTurnResult } from "@/types/age
 import { ITEM_CATEGORIES, POST_TYPES } from "@/types/api";
 import { ApiError, json } from "../_http";
 import { rateLimited } from "../_rate-limit";
-import { demoSession } from "../_session";
+import { demoSession, sessionActorKey } from "../_session";
 import { IMAGE_JSON_LIMIT, choice, imageDataUrl, invalid, optionalString, readObject, requiredString } from "../_validation";
 
 export const runtime = "nodejs";
@@ -50,8 +50,9 @@ function readHistory(value: unknown) {
 
 export function POST(request: Request) {
   return rateLimited(request, async () => {
-    const session = await demoSession();
-    if (!session) throw new ApiError(401, "session_required", "请刷新页面开启演示会话。");
+    const rawSession = await demoSession();
+    if (!rawSession) throw new ApiError(401, "session_required", "请刷新页面开启演示会话。");
+    const session = sessionActorKey(rawSession);
     const input = await readObject(request, IMAGE_JSON_LIMIT);
     const id = taskId(input.id);
     const message = optionalString(input.message, "消息", 500) ?? "";
@@ -100,8 +101,9 @@ export function POST(request: Request) {
 
 export function GET(request: Request) {
   return rateLimited(request, async () => {
-    const session = await demoSession();
-    if (!session) throw new ApiError(401, "session_required", "请刷新页面开启演示会话。");
+    const rawSession = await demoSession();
+    if (!rawSession) throw new ApiError(401, "session_required", "请刷新页面开启演示会话。");
+    const session = sessionActorKey(rawSession);
     const id = taskId(new URL(request.url).searchParams.get("task") ?? undefined);
     const task = getAgentTask(await readDatabase(), id, session);
     if (!task) throw new ApiError(404, "agent_task_missing", "没有找到这条寻车任务。");

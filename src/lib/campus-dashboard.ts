@@ -2,7 +2,6 @@ import { CAMPUS_PLACES, campusPlace, type CampusZone, type CampusPlaceId } from 
 import type { ParkingZoneStat } from "@/types/bike";
 import { computeParkingZoneStats } from "./parking-zones";
 import { readDatabase } from "./db/store";
-import { seedZombies } from "./db/seed";
 
 export interface ZonePlaceStat {
   id: CampusPlaceId;
@@ -42,8 +41,7 @@ export interface CampusDashboard {
 }
 
 export async function campusDashboard(): Promise<CampusDashboard> {
-  const { items, bikes = [], violations = [], zombies: storedZombies } = await readDatabase();
-  const zombies = storedZombies?.length ? storedZombies : seedZombies();
+  const { items, bikes = [], violations = [], zombies = [] } = await readDatabase();
   const monthFormat = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", year: "numeric", month: "long" });
   const now = new Date();
   const month = monthFormat.format(now);

@@ -1,10 +1,10 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { campusApi, getErrorMessage } from "@/lib/api-client";
 import type { PublicBikeProfile } from "@/types/bike";
+import { BikePhoto } from "./bike-photo";
 
 const movePresets = [
   { label: "堵通道请挪车", text: "你的车辆停在通道口影响通行，麻烦尽快挪入停车线内。", kind: "move_request" as const },
@@ -52,7 +52,7 @@ export function BikePublicView({ bike }: { bike: PublicBikeProfile }) {
           </div>
 
           {bike.imageUrl && (
-            <Image unoptimized src={bike.imageUrl} alt={bike.brand} width={560} height={380} className="aspect-[4/3] w-full rounded-xl border border-campus-line object-cover" />
+            <BikePhoto src={bike.imageUrl} alt={bike.brand} width={560} height={380} className="aspect-[4/3] w-full rounded-xl border border-campus-line object-cover" />
           )}
 
           <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-campus-muted">

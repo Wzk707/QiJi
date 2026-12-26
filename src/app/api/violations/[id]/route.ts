@@ -26,12 +26,15 @@ export function PATCH(request: Request, context: Context): Promise<Response> {
         if (target.status === "resolved") {
           throw new ApiError(409, "violation_already_resolved", "该工单已结案，无法再次发送挪车提醒。");
         }
-        // Idempotent repeat: second notify keeps notified status and NEVER resolves or duplicates messages.
-        if (target.status === "notified") {
-          return target;
-        }
         if (!linkedBikeId) {
           invalid("发送定向挪车提醒前，请先核实并选择目标登记车辆。");
+        }
+        // Idempotent repeat for the SAME verified bike; reject silent bike reassignment with 409.
+        if (target.status === "notified") {
+          if (target.linkedBikeId && target.linkedBikeId !== linkedBikeId) {
+            throw new ApiError(409, "violation_already_notified", "该工单已通知过其他关联车辆，无法直接更改通知对象。");
+          }
+          return target;
         }
         const bike = (db.bikes ?? []).find((b) => b.id === linkedBikeId);
         if (!bike) {
@@ -54,11 +57,21 @@ export function PATCH(request: Request, context: Context): Promise<Response> {
         return target;
       }
 
-      // Explicit resolve only
+      // Explicit resolve: close violation and atomically close its pending move_request as admin_closed
+      // (so owner's pending badge clears without falsely inflating owner moveResponseRate).
       if (target.status !== "resolved") {
         target.status = "resolved";
         target.resolvedAt = now;
         target.resolutionNote = resolutionNote || "管理员已核查处理完毕";
+        if (target.linkedBikeId) {
+          const linkedBike = (db.bikes ?? []).find((b) => b.id === target.linkedBikeId);
+          for (const msg of linkedBike?.messages ?? []) {
+            if (msg.kind === "move_request" && msg.violationId === target.id && msg.status === "pending") {
+              msg.status = "admin_closed";
+              msg.handledAt = now;
+            }
+          }
+        }
       }
       return target;
     });

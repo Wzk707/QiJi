@@ -10,11 +10,19 @@ const roleLabel = {
   admin: "管理员",
 } as const;
 
-export function StatsAdminGate({ children }: { children: ReactNode }) {
+export function StatsAdminGate({
+  children,
+  demoMode = true,
+  serverAuthorized = false,
+}: {
+  children: ReactNode;
+  demoMode?: boolean;
+  serverAuthorized?: boolean;
+}) {
   const role = useDemoRole();
   const switchRole = useSwitchDemoRole();
 
-  if (role === "admin") return <>{children}</>;
+  if (serverAuthorized || (demoMode && role === "admin")) return <>{children}</>;
 
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width py-10 sm:py-16">
@@ -27,23 +35,27 @@ export function StatsAdminGate({ children }: { children: ReactNode }) {
         </div>
         <div className="space-y-1.5">
           <h1 id="stats-restricted-heading" className="text-base font-bold text-campus-ink">
-            数据看板仅管理员可见
+            治理看板仅管理员可见
           </h1>
           <p className="text-xs leading-relaxed text-campus-muted">
-            当前为「{roleLabel[role]}」视角。运营统计与全校分布仅向管理员开放。
+            {demoMode
+              ? `当前为「${roleLabel[role]}」视角。运营统计与全校分布仅向管理员开放。`
+              : "正式模式下需通过服务端管理员授权后方可访问全校治理数据看板。"}
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
           <Link href="/" className="campus-button campus-button--secondary min-h-9 px-4 text-xs">
-            返回广场
+            返回首页
           </Link>
-          <button
-            type="button"
-            className="campus-button min-h-9 px-4 text-xs"
-            onClick={() => switchRole("admin")}
-          >
-            切换管理员视角
-          </button>
+          {demoMode && (
+            <button
+              type="button"
+              className="campus-button min-h-9 px-4 text-xs"
+              onClick={() => switchRole("admin")}
+            >
+              切换管理员视角
+            </button>
+          )}
         </div>
       </section>
     </main>

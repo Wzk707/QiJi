@@ -1,4 +1,6 @@
+import { headers } from "next/headers";
 import Link from "next/link";
+import { hasAdminCredentialFromHeaders, isDemoModeEnabled } from "@/app/api/_session";
 import { CampusZoneMap } from "@/components/campus-zone-map";
 import { StatsAdminGate } from "@/components/stats-gate";
 import { StatsAdminLink } from "@/components/stats-admin-link";
@@ -71,10 +73,22 @@ function ParkingOrderRanking({ entries }: { entries: CampusDashboard["parkingHea
 }
 
 export default async function StatsPage() {
+  const demoMode = isDemoModeEnabled();
+  const serverAuthorized = hasAdminCredentialFromHeaders(await headers());
+
+  // Production mode: enforce server-side admin authorization BEFORE reading or rendering governance metrics.
+  if (!demoMode && !serverAuthorized) {
+    return (
+      <StatsAdminGate demoMode={false} serverAuthorized={false}>
+        <></>
+      </StatsAdminGate>
+    );
+  }
+
   const data = await campusDashboard();
 
   return (
-    <StatsAdminGate>
+    <StatsAdminGate demoMode={demoMode} serverAuthorized={serverAuthorized}>
       <main id="campus-content" tabIndex={-1}>
         <section className="navy-band pt-2 pb-6 sm:pt-4 sm:pb-7" aria-label="治理核心指标">
           <div className="campus-width space-y-5">

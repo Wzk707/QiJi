@@ -47,12 +47,13 @@ const reviewPhaseLabel: Record<ClaimReviewEntry["phase"], string> = {
   resolved: "已完成交接",
 };
 
-export function MyCampusPage() {
+export function MyCampusPage({ demoMode = true }: { demoMode?: boolean }) {
   const role = useDemoRole();
-  return <MyCampusView key={role} role={role} />;
+  const effectiveRole: DemoRole = !demoMode && role === "admin" ? "loser" : role;
+  return <MyCampusView key={effectiveRole} role={effectiveRole} demoMode={demoMode} />;
 }
 
-function MyCampusView({ role }: { role: DemoRole }) {
+function MyCampusView({ role, demoMode }: { role: DemoRole; demoMode: boolean }) {
   const router = useRouter();
   const switchRole = useSwitchDemoRole();
   const [data, setData] = useState<MyCampus>();
@@ -208,19 +209,21 @@ function MyCampusView({ role }: { role: DemoRole }) {
             <p className="mt-0.5 text-xs text-white/65">PTU 校园自行车管理</p>
           </div>
           <div className="flex items-center gap-2">
-            <div className="navy-role-pill">
-              <label htmlFor="demo-role" className="text-[11px] font-medium text-white/75 pl-2 pr-1 hidden sm:inline">演示视角</label>
-              <select
-                id="demo-role"
-                aria-label="切换视角"
-                className="navy-role-select"
-                value={role === "admin" ? "admin" : "loser"}
-                onChange={(event) => switchRole(event.target.value as DemoRole)}
-              >
-                <option value="loser">学生视角</option>
-                <option value="admin">管理员视角</option>
-              </select>
-            </div>
+            {demoMode && (
+              <div className="navy-role-pill">
+                <label htmlFor="demo-role" className="text-[11px] font-medium text-white/75 pl-2 pr-1 hidden sm:inline">演示视角</label>
+                <select
+                  id="demo-role"
+                  aria-label="切换视角"
+                  className="navy-role-select"
+                  value={role === "admin" ? "admin" : "loser"}
+                  onChange={(event) => switchRole(event.target.value as DemoRole)}
+                >
+                  <option value="loser">学生视角</option>
+                  <option value="admin">管理员视角</option>
+                </select>
+              </div>
+            )}
             <button
               type="button"
               className="rounded-md bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white/85 hover:bg-white/20"

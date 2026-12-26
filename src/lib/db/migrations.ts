@@ -276,7 +276,7 @@ export const SQLITE_MIGRATIONS: readonly SqlMigration[] = [
         created_at TEXT NOT NULL,
         resolved_at TEXT
       );
-      INSERT OR IGNORE INTO parking_violations_v7 (
+      INSERT INTO parking_violations_v7 (
         id, reporter_id, campus_place_id, location_label, violation_type, description, image_url, status, created_at, resolved_at
       )
       SELECT id, reporter_id, campus_place_id, location_label, violation_type, description, image_url, status, created_at, resolved_at
@@ -300,5 +300,10 @@ export const SQLITE_MIGRATIONS: readonly SqlMigration[] = [
       );
       CREATE INDEX IF NOT EXISTS idx_zombie_bikes_stage ON zombie_bikes(stage, updated_at DESC);
     `,
+  },
+  {
+    version: 8,
+    name: "008_hash_legacy_session_actors",
+    sql: "SELECT 1;",
   },
 ];

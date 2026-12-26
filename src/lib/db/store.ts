@@ -10,6 +10,7 @@ import { syncSeedEmbeddings } from "./seed-embeddings";
 import { writeJson } from "./json-file";
 import { privateVerification } from "./verification";
 import { isNodeSqliteAvailable, SqliteEngine } from "./sqlite-engine";
+import { migrateLegacyActorId, migrateLegacySessionId } from "@/lib/domain/actor-key";
 import type { AgentPhotoDraft, StoredAgentTask } from "@/lib/ai/agent-tasks";
 import type { ClaimBrief, ClaimRound } from "@/types/claim";
 import type { ClaimNotice } from "@/types/claim";
@@ -153,14 +154,36 @@ async function initialDatabase(previous?: StoredItem[]): Promise<Database> {
 }
 
 function restoreClaimState(database: Database): Database {
-  for (const { item } of database.items) {
+  for (const record of database.items) {
+    const { item } = record;
+    if (record.ownerId) record.ownerId = migrateLegacyActorId(record.ownerId);
     if (item.isDemo) {
       item.campusPlaceId = legacyDemoPlace(item.id, item.campusPlaceId);
       item.description = item.description.replaceAll("二号食堂", "中区食堂");
     }
   }
+  for (const bike of database.bikes ?? []) {
+    bike.ownerId = migrateLegacyActorId(bike.ownerId) ?? bike.ownerId;
+  }
+  for (const violation of database.violations ?? []) {
+    violation.reporterId = migrateLegacyActorId(violation.reporterId) ?? violation.reporterId;
+  }
+  for (const zombie of database.zombies ?? []) {
+    zombie.reporterId = migrateLegacyActorId(zombie.reporterId) ?? zombie.reporterId;
+  }
+  for (const notice of database.claimNotices ?? []) {
+    notice.recipient = migrateLegacyActorId(notice.recipient) ?? notice.recipient;
+  }
+  for (const task of database.agentTasks ?? []) {
+    if (task.session) task.session = migrateLegacySessionId(task.session);
+  }
+  for (const draft of database.agentPhotoDrafts ?? []) {
+    draft.session = migrateLegacySessionId(draft.session) ?? draft.session;
+  }
   const records = new Map(database.items.map(record => [record.item.id, record]));
   for (const claim of database.claims) {
+    if (claim.applicantId) claim.applicantId = migrateLegacyActorId(claim.applicantId);
+    if (claim.finderId) claim.finderId = migrateLegacyActorId(claim.finderId);
     if (claim.resolvedAt) continue;
     if (claim.status === "approved" && claim.method === "automatic") {
       const record = records.get(claim.itemId);

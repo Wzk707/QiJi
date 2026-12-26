@@ -4,6 +4,7 @@ import { createServer } from "node:net";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const tempDir = mkdtempSync(join(tmpdir(), "zhixun-enterprise-"));
 const sqliteFile = join(tempDir, "campus.sqlite");
@@ -127,7 +128,7 @@ async function main() {
     const diag = await diagRes.json();
     assert.equal(diag.storage.engine, "sqlite");
     assert.equal(diag.storage.journalMode, "wal");
-    assert.equal(diag.storage.schemaVersion, 7);
+    assert.equal(diag.storage.schemaVersion, 8);
     assert.equal(diag.tables.items, 14);
 
     // 3. Idempotency-Key: invalid format + CONCURRENT race (Promise.all) + sequential replay + 409 conflict
@@ -962,6 +963,55 @@ async function main() {
 
         ve1.close();
         ve2.close();
+
+        // 17. P1-06 Corrupt-Row Safe Migration Test: invalid status in v6 parking_violations MUST fail & roll back (zero silent drop!)
+        const badMigPath = ${JSON.stringify(join(tempDir, "bad-v6-migration.sqlite"))};
+        const badRaw = new rawMod.DatabaseSync(badMigPath);
+        const { SQLITE_MIGRATIONS } = await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "src", "lib", "db", "migrations.ts")).href)});
+        badRaw.exec("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL);");
+        for (const m of SQLITE_MIGRATIONS.filter((entry) => entry.version <= 6)) {
+          badRaw.exec(m.sql);
+          badRaw.prepare("INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)").run(m.version, m.name, t0);
+        }
+        // Disable check temporarily via a malformed legacy table without CHECK (simulating corrupt row)
+        badRaw.exec("DROP TABLE parking_violations;");
+        badRaw.exec("CREATE TABLE parking_violations (id TEXT PRIMARY KEY, reporter_id TEXT NOT NULL, campus_place_id TEXT, location_label TEXT NOT NULL, violation_type TEXT NOT NULL, description TEXT, image_url TEXT, status TEXT NOT NULL, created_at TEXT NOT NULL, resolved_at TEXT);");
+        badRaw.prepare("INSERT INTO parking_violations (id, reporter_id, location_label, violation_type, status, created_at) VALUES ('corrupt-v1', 'demo:loser', '图书馆', '堵通道', 'INVALID_STATUS', ?)").run(t0);
+        badRaw.close();
+
+        let badMigThrew = false;
+        try {
+          const brokenEngine = new SqliteEngine(badMigPath);
+          brokenEngine.close();
+        } catch {
+          badMigThrew = true;
+        }
+        assert.equal(badMigThrew, true, "P1-06: 异常状态记录在 v7 迁移时必须报错回滚，绝不可静默丢弃");
+        const verifyRolledBack = new rawMod.DatabaseSync(badMigPath);
+        const keptCount = verifyRolledBack.prepare("SELECT COUNT(*) AS c FROM parking_violations WHERE id = 'corrupt-v1'").get();
+        verifyRolledBack.close();
+        assert.equal(Number(keptCount.c), 1, "P1-06: 迁移回滚后原表记录必须完整保留");
+
+        // 18. P1-03 Legacy 64-Hex Session Actor Migration (v7 -> v8) MUST hash raw session IDs and preserve ownership!
+        const legacyPath = ${JSON.stringify(join(tempDir, "legacy-v7-actors.sqlite"))};
+        const legacyRaw = new rawMod.DatabaseSync(legacyPath);
+        const legacyCookie = "a".repeat(64);
+        legacyRaw.exec("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL);");
+        for (const m of SQLITE_MIGRATIONS.filter((entry) => entry.version <= 7)) {
+          legacyRaw.exec(m.sql);
+          legacyRaw.prepare("INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)").run(m.version, m.name, t0);
+        }
+        legacyRaw.prepare("INSERT INTO bikes (id, owner_id, brand, vehicle_type, color, frame_number, messages_json, created_at) VALUES ('legacy-bike-1', ?, '老版本捷安特', '山地车', '白色', 'OLD20250001', '[]', ?)").run(legacyCookie + ":loser", t0);
+        legacyRaw.prepare("INSERT INTO agent_tasks (id, session_id, intent, details_json, clues_json, initial_json, updates_json, seq) VALUES ('legacy-task-1', ?, 'lost', '{}', '{}', '[]', '[]', 0)").run(legacyCookie);
+        legacyRaw.close();
+
+        const upgradedEngine = new SqliteEngine(legacyPath);
+        const { sessionActorKey } = await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "src", "lib", "domain", "actor-key.ts")).href)});
+        const expectedKey = sessionActorKey(legacyCookie);
+        const upgradedSnap = upgradedEngine.readSnapshot();
+        assert.equal(upgradedSnap.bikes?.find((b) => b.id === "legacy-bike-1")?.ownerId, expectedKey + ":loser", "P1-03: 旧车主车辆 ownerId 必须自动迁移为哈希身份并保留归属");
+        assert.equal(upgradedSnap.agentTasks?.find((t) => t.id === "legacy-task-1")?.session, expectedKey, "P1-03: 旧小智任务 session_id 必须自动迁移为哈希身份");
+        upgradedEngine.close();
       }
       run().catch((err) => { console.error(err); process.exit(1); });
     `, "utf8");

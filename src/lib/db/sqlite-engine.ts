@@ -7,6 +7,7 @@ import type { AgentPhotoDraft, StoredAgentTask } from "@/lib/ai/agent-tasks";
 import type { ClaimNotice } from "@/types/claim";
 import { hasEmbedding } from "@/lib/ai/embedding-vector.mjs";
 import { itemEmbeddingFingerprint } from "@/lib/ai/embedding";
+import { migrateLegacyActorId, migrateLegacySessionId } from "@/lib/domain/actor-key";
 import { SQLITE_MIGRATIONS } from "./migrations";
 import type { Database, StoredClaim } from "./store";
 
@@ -131,7 +132,16 @@ export class SqliteEngine {
     this.db = new mod.DatabaseSync(filePath);
     // Set busy_timeout FIRST so concurrent processes opening the DB never fail on WAL mode switch or migrations.
     this.db.exec("PRAGMA busy_timeout = 5000;");
-    const modeRow = this.db.prepare("PRAGMA journal_mode = WAL;").get() as { journal_mode?: string } | undefined;
+    let modeRow: { journal_mode?: string } | undefined;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        modeRow = this.db.prepare("PRAGMA journal_mode = WAL;").get() as { journal_mode?: string } | undefined;
+        break;
+      } catch (err) {
+        if (attempt === 4) throw err;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40 * (attempt + 1));
+      }
+    }
     this.journalMode = String(modeRow?.journal_mode ?? "wal");
     this.db.exec("PRAGMA synchronous = NORMAL;");
     this.db.exec("PRAGMA foreign_keys = ON;");
@@ -151,17 +161,122 @@ export class SqliteEngine {
       (this.db.prepare("SELECT version FROM schema_migrations").all() as Array<{ version: number }>)
         .map((row) => row.version),
     );
+    const pending = SQLITE_MIGRATIONS.filter((migration) => !applied.has(migration.version));
+    if (pending.length > 0 && applied.size > 0) {
+      const check = this.integrityCheck();
+      if (check !== "ok") {
+        throw new Error(`SQLite pre-migration integrity check failed: ${check}`);
+      }
+    }
     const insertMigration = this.db.prepare(
       "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
     );
-    for (const migration of SQLITE_MIGRATIONS) {
-      if (applied.has(migration.version)) continue;
+    for (const migration of pending) {
       this.inTransaction(() => {
         const exists = this.db.prepare("SELECT 1 FROM schema_migrations WHERE version = ?").get(migration.version);
         if (exists) return;
-        this.db.exec(migration.sql);
+        if (migration.version === 7) {
+          this.applyMigrationV7Locked();
+        } else if (migration.version === 8) {
+          this.migrateLegacySessionActorsLocked();
+        } else {
+          this.db.exec(migration.sql);
+        }
         insertMigration.run(migration.version, migration.name, new Date().toISOString());
       });
+    }
+  }
+
+  private applyMigrationV7Locked() {
+    const oldRows = this.db.prepare("SELECT id FROM parking_violations").all() as Array<{ id: string }>;
+    const oldIds = new Set(oldRows.map((row) => String(row.id)));
+
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS parking_violations_v7 (
+        id TEXT PRIMARY KEY,
+        reporter_id TEXT NOT NULL,
+        campus_place_id TEXT,
+        location_label TEXT NOT NULL,
+        violation_type TEXT NOT NULL,
+        description TEXT,
+        image_url TEXT,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'notified', 'resolved')),
+        linked_bike_id TEXT,
+        notified_at TEXT,
+        resolution_note TEXT,
+        created_at TEXT NOT NULL,
+        resolved_at TEXT
+      );
+      INSERT INTO parking_violations_v7 (
+        id, reporter_id, campus_place_id, location_label, violation_type, description, image_url, status, created_at, resolved_at
+      )
+      SELECT id, reporter_id, campus_place_id, location_label, violation_type, description, image_url, status, created_at, resolved_at
+      FROM parking_violations;
+    `);
+
+    const newRows = this.db.prepare("SELECT id FROM parking_violations_v7").all() as Array<{ id: string }>;
+    const newIds = new Set(newRows.map((row) => String(row.id)));
+    if (newIds.size !== oldIds.size || [...oldIds].some((id) => !newIds.has(id))) {
+      throw new Error(`Migration v7 row verification failed: expected ${oldIds.size}, got ${newIds.size}`);
+    }
+
+    this.db.exec(`
+      DROP TABLE parking_violations;
+      ALTER TABLE parking_violations_v7 RENAME TO parking_violations;
+      CREATE INDEX IF NOT EXISTS idx_violations_status_created ON parking_violations(status, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS zombie_bikes (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        campus_place_id TEXT,
+        location_label TEXT NOT NULL,
+        description TEXT,
+        image_url TEXT,
+        stage TEXT NOT NULL CHECK (stage IN ('reported', 'public_notice', 'impounded', 'cleared')),
+        notice_until TEXT,
+        reporter_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_zombie_bikes_stage ON zombie_bikes(stage, updated_at DESC);
+    `);
+  }
+
+  private migrateLegacySessionActorsLocked() {
+    const actorCols: Array<{ table: string; pk: string; col: string }> = [
+      { table: "items", pk: "id", col: "owner_id" },
+      { table: "claims", pk: "id", col: "applicant_id" },
+      { table: "claims", pk: "id", col: "finder_id" },
+      { table: "claim_notices", pk: "id", col: "recipient" },
+      { table: "point_ledger", pk: "id", col: "actor_id" },
+      { table: "audit_logs", pk: "id", col: "actor_id" },
+      { table: "bikes", pk: "id", col: "owner_id" },
+      { table: "parking_violations", pk: "id", col: "reporter_id" },
+      { table: "zombie_bikes", pk: "id", col: "reporter_id" },
+      { table: "shared_bikes", pk: "id", col: "current_borrower_id" },
+      { table: "borrow_records", pk: "id", col: "borrower_id" },
+    ];
+    for (const { table, pk, col } of actorCols) {
+      const rows = this.db.prepare(`SELECT ${pk} AS pk, ${col} AS val FROM ${table} WHERE ${col} IS NOT NULL`).all() as Array<{ pk: string | number; val: string }>;
+      const update = this.db.prepare(`UPDATE ${table} SET ${col} = ? WHERE ${pk} = ?`);
+      for (const row of rows) {
+        const next = migrateLegacyActorId(row.val);
+        if (next && next !== row.val) update.run(next, row.pk);
+      }
+    }
+
+    const taskRows = this.db.prepare("SELECT id, session_id FROM agent_tasks WHERE session_id IS NOT NULL").all() as Array<{ id: string; session_id: string }>;
+    const updateTask = this.db.prepare("UPDATE agent_tasks SET session_id = ? WHERE id = ?");
+    for (const row of taskRows) {
+      const next = migrateLegacySessionId(row.session_id);
+      if (next && next !== row.session_id) updateTask.run(next, row.id);
+    }
+
+    const draftRows = this.db.prepare("SELECT id, session_id FROM agent_photo_drafts").all() as Array<{ id: string; session_id: string }>;
+    const updateDraft = this.db.prepare("UPDATE OR REPLACE agent_photo_drafts SET session_id = ? WHERE id = ? AND session_id = ?");
+    for (const row of draftRows) {
+      const next = migrateLegacySessionId(row.session_id);
+      if (next && next !== row.session_id) updateDraft.run(next, row.id, row.session_id);
     }
   }
 

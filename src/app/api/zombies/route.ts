@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { publicZombie } from "@/lib/db/public-governance";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
-import { seedZombies } from "@/lib/db/seed";
 import { campusPlace } from "@/types/api";
 import type { ZombieBike } from "@/types/bike";
 import { json, respond } from "../_http";
@@ -14,7 +13,7 @@ export const runtime = "nodejs";
 export function GET(request: Request): Promise<Response> {
   return respond(async () => {
     const database = await readDatabase();
-    const zombies = database.zombies?.length ? database.zombies : seedZombies();
+    const zombies = database.zombies ?? [];
     return json({ zombies: zombies.map(publicZombie) });
   }, request);
 }
@@ -49,7 +48,7 @@ export function POST(request: Request): Promise<Response> {
     };
 
     await updateDatabase((db) => {
-      const list = (db.zombies ??= seedZombies());
+      const list = (db.zombies ??= []);
       list.unshift(zombie);
     });
 

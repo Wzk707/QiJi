@@ -3,14 +3,6 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   agentRules: false,
   experimental: { agentUpgrade: false },
-  async rewrites() {
-    return [
-      {
-        source: "/_AMapService/:path*",
-        destination: "/api/amap-proxy/:path*",
-      },
-    ];
-  },
   async headers() {
     return [
       {

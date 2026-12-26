@@ -10,6 +10,7 @@ import {
   type CampusPlaceId, type CampusZone, type ItemCategory,
 } from "@/types/api";
 import type { OwnerBikeProfile } from "@/types/bike";
+import { BikePhoto } from "./bike-photo";
 import { BikeQrCode } from "./bike-qr-code";
 import { useDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
@@ -55,7 +56,7 @@ export function BikeArchiveHub() {
 
   const pendingMoves = bikes.flatMap((bike) =>
     (bike.messages ?? [])
-      .filter((m) => m.kind === "move_request" && m.status !== "handled")
+      .filter((m) => m.kind === "move_request" && (!m.status || m.status === "pending"))
       .map((msg) => ({ bike, msg })),
   );
 
@@ -273,7 +274,7 @@ export function BikeArchiveHub() {
                       )}
                     </div>
                     {bike.imageUrl && (
-                      <Image unoptimized src={bike.imageUrl} alt={bike.brand} width={80} height={60} className="h-16 w-20 shrink-0 rounded-lg border border-campus-line object-cover" />
+                      <BikePhoto src={bike.imageUrl} alt={bike.brand} width={80} height={60} compact className="h-16 w-20 shrink-0 rounded-lg border border-campus-line object-cover" />
                     )}
                   </div>
 
@@ -310,7 +311,7 @@ export function BikeArchiveHub() {
                           <li key={m.id} className="flex items-start justify-between gap-2">
                             <span className="text-slate-700">{m.content}</span>
                             <span className="shrink-0 text-[11px] text-campus-muted tabular-nums">
-                              {m.kind === "move_request" && m.status !== "handled" ? (
+                              {m.kind === "move_request" && (!m.status || m.status === "pending") ? (
                                 <button
                                   type="button"
                                   className="font-semibold text-campus-brand hover:underline"
@@ -319,6 +320,8 @@ export function BikeArchiveHub() {
                                 >
                                   已挪走
                                 </button>
+                              ) : m.status === "admin_closed" ? (
+                                "管理员已结案"
                               ) : formatCampusDate(m.createdAt)}
                             </span>
                           </li>

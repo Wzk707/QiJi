@@ -42,8 +42,9 @@ export function computeParkingZoneStats(
       ({ item }) => item.campusPlaceId === def.campusPlaceId && item.status !== "resolved",
     ).length;
 
-    const occupied = registeredCount + pendingViolationsCount;
-    const occupancyRate = def.capacity > 0 ? Math.min(100, Math.round((occupied / def.capacity) * 100)) : 0;
+    // Without live IoT rack sensors, never sum registered bikes + violations into a fake physical occupancy rate.
+    const occupied = registeredCount;
+    const occupancyRate = 0;
     const crowdLevel: ParkingZoneStat["crowdLevel"] =
       pendingViolationsCount >= 2 ? "紧张"
         : pendingViolationsCount === 1 || openReportsCount >= 2 ? "适中"

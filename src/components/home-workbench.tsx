@@ -6,6 +6,7 @@ import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
 
 interface HomeWorkbenchProps {
+  demoMode?: boolean;
   registeredCount: number;
   myPendingMoveRequests: number;
   campusPendingMoveRequests: number;
@@ -28,6 +29,7 @@ const ZOMBIE_BADGE: Record<PublicZombie["stage"], { label: string; cls: string }
 };
 
 export function HomeWorkbench({
+  demoMode = true,
   registeredCount,
   myPendingMoveRequests,
   campusPendingMoveRequests,
@@ -37,7 +39,7 @@ export function HomeWorkbench({
 }: HomeWorkbenchProps) {
   const role = useDemoRole();
   const switchRole = useSwitchDemoRole();
-  const isAdmin = role === "admin";
+  const isAdmin = demoMode && role === "admin";
 
   const openViolations = violations.filter((v) => v.status !== "resolved");
   const activeZombies = zombies.filter((z) => z.stage !== "cleared");
@@ -51,15 +53,17 @@ export function HomeWorkbench({
         <div className="campus-width space-y-4">
           <div className="flex items-center justify-between gap-3">
             <h1 className="text-base font-bold tracking-tight text-white/95 sm:text-lg">今日概览</h1>
-            <select
-              aria-label="切换视角"
-              className="navy-role-select rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-white"
-              value={isAdmin ? "admin" : "loser"}
-              onChange={(e) => switchRole(e.target.value as "loser" | "admin")}
-            >
-              <option value="loser">学生视角</option>
-              <option value="admin">管理员视角</option>
-            </select>
+            {demoMode && (
+              <select
+                aria-label="切换视角"
+                className="navy-role-select rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-white"
+                value={isAdmin ? "admin" : "loser"}
+                onChange={(e) => switchRole(e.target.value as "loser" | "admin")}
+              >
+                <option value="loser">学生视角</option>
+                <option value="admin">管理员视角</option>
+              </select>
+            )}
           </div>
 
           <dl className="grid grid-cols-3 gap-2.5 sm:max-w-lg sm:gap-5">
@@ -103,33 +107,33 @@ export function HomeWorkbench({
 
         {/* 3 Core Governance Actions */}
         <section aria-label="核心服务">
-          <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5">
-            <Link href="/archive" className="campus-panel flex flex-col items-center gap-2 p-3.5 text-center transition-colors hover:border-campus-brand/40 sm:flex-row sm:p-4 sm:text-left">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3.5">
+            <Link href="/archive" className="campus-panel flex min-w-0 flex-col items-center gap-2 overflow-hidden p-3 text-center transition-colors hover:border-campus-brand/40 sm:flex-row sm:p-4 sm:text-left">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8.5 10h7M8.5 14h4.5" /></svg>
               </span>
-              <span className="min-w-0">
-                <strong className="block truncate text-sm font-bold text-campus-ink">车辆登记</strong>
+              <span className="w-full min-w-0">
+                <strong className="block truncate text-xs font-bold text-campus-ink sm:text-sm">车辆登记</strong>
                 <span className="hidden truncate text-xs text-campus-muted sm:block">二维码挪车贴纸</span>
               </span>
             </Link>
 
-            <Link href="/bikes" className="campus-panel flex flex-col items-center gap-2 p-3.5 text-center transition-colors hover:border-campus-brand/40 sm:flex-row sm:p-4 sm:text-left">
+            <Link href="/bikes" className="campus-panel flex min-w-0 flex-col items-center gap-2 overflow-hidden p-3 text-center transition-colors hover:border-campus-brand/40 sm:flex-row sm:p-4 sm:text-left">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-600" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></svg>
               </span>
-              <span className="min-w-0">
-                <strong className="block truncate text-sm font-bold text-campus-ink">拍违停上报</strong>
+              <span className="w-full min-w-0">
+                <strong className="block truncate text-xs font-bold text-campus-ink sm:text-sm">拍违停上报</strong>
                 <span className="hidden truncate text-xs text-campus-muted sm:block">AI 自动填单</span>
               </span>
             </Link>
 
-            <Link href="/bikes?tab=zombies" className="campus-panel flex flex-col items-center gap-2 p-3.5 text-center transition-colors hover:border-campus-brand/40 sm:flex-row sm:p-4 sm:text-left">
+            <Link href="/bikes?tab=zombies" className="campus-panel flex min-w-0 flex-col items-center gap-2 overflow-hidden p-3 text-center transition-colors hover:border-campus-brand/40 sm:flex-row sm:p-4 sm:text-left">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-600" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>
               </span>
-              <span className="min-w-0">
-                <strong className="block truncate text-sm font-bold text-campus-ink">僵尸车清理</strong>
+              <span className="w-full min-w-0">
+                <strong className="block truncate text-xs font-bold text-campus-ink sm:text-sm">僵尸车清理</strong>
                 <span className="hidden truncate text-xs text-campus-muted sm:block">公示与暂存</span>
               </span>
             </Link>
@@ -144,12 +148,12 @@ export function HomeWorkbench({
               全部 {zones.length} 个 ›
             </Link>
           </div>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
             {topZones.map((zone) => (
-              <Link key={zone.id} href="/bikes?tab=zones" className="campus-panel space-y-1.5 p-3 hover:border-campus-brand/40">
+              <Link key={zone.id} href="/bikes?tab=zones" className="campus-panel min-w-0 space-y-1.5 overflow-hidden p-2.5 hover:border-campus-brand/40 sm:p-3">
                 <p className="truncate text-xs font-bold text-campus-ink">{zone.name.replace(/停放区|非机动车区|集中停放棚|南排棚区/g, "")}</p>
-                <p className="text-xs text-campus-muted tabular-nums">登记 <strong className="text-campus-ink">{zone.registeredCount}</strong> 辆</p>
-                <span className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold ${zone.pendingViolationsCount > 0 ? "bg-amber-100 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>
+                <p className="truncate text-xs text-campus-muted tabular-nums">登记 <strong className="text-campus-ink">{zone.registeredCount}</strong> 辆</p>
+                <span className={`inline-block max-w-full truncate rounded px-1.5 py-0.5 text-[11px] font-semibold ${zone.pendingViolationsCount > 0 ? "bg-amber-100 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>
                   {zone.pendingViolationsCount > 0 ? `违停 ${zone.pendingViolationsCount}` : "秩序正常"}
                 </span>
               </Link>
@@ -159,52 +163,60 @@ export function HomeWorkbench({
 
         {/* Active Violations & Zombie Notices */}
         <div className="grid gap-4 md:grid-cols-2">
-          <section className="space-y-2.5" aria-labelledby="home-violations-heading">
-            <div className="flex items-center justify-between">
+          <section className="min-w-0 space-y-2.5" aria-labelledby="home-violations-heading">
+            <div className="flex items-center justify-between gap-2">
               <h2 id="home-violations-heading" className="text-sm font-bold text-campus-ink">最新违停工单</h2>
-              <Link href="/bikes" className="text-xs font-semibold text-campus-brand hover:underline">全部 ›</Link>
+              <Link href="/bikes" className="shrink-0 text-xs font-semibold text-campus-brand hover:underline">全部 ›</Link>
             </div>
-            <ul className="space-y-2">
-              {violations.slice(0, 3).map((v) => {
-                const badge = VIOLATION_BADGE[v.status];
-                return (
-                  <li key={v.id}>
-                    <Link href="/bikes" className="campus-panel flex items-center justify-between gap-3 px-3.5 py-3 hover:border-campus-brand/40">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-campus-ink">{v.locationLabel}</p>
-                        <p className="mt-0.5 truncate text-xs text-campus-muted">
-                          {v.violationType} · {formatCampusDate(v.createdAt)}
-                        </p>
-                      </div>
-                      <span className={`shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold ${badge.cls}`}>{badge.label}</span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+            {violations.length === 0 ? (
+              <p className="campus-panel px-3.5 py-4 text-center text-xs text-campus-muted">暂无违停工单。</p>
+            ) : (
+              <ul className="space-y-2">
+                {violations.slice(0, 3).map((v) => {
+                  const badge = VIOLATION_BADGE[v.status];
+                  return (
+                    <li key={v.id} className="min-w-0">
+                      <Link href="/bikes" className="campus-panel flex min-w-0 items-center justify-between gap-3 overflow-hidden px-3.5 py-3 hover:border-campus-brand/40">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-campus-ink">{v.locationLabel}</p>
+                          <p className="mt-0.5 truncate text-xs text-campus-muted">
+                            {v.violationType} · {formatCampusDate(v.createdAt)}
+                          </p>
+                        </div>
+                        <span className={`shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold ${badge.cls}`}>{badge.label}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </section>
 
-          <section className="space-y-2.5" aria-labelledby="home-zombies-heading">
-            <div className="flex items-center justify-between">
+          <section className="min-w-0 space-y-2.5" aria-labelledby="home-zombies-heading">
+            <div className="flex items-center justify-between gap-2">
               <h2 id="home-zombies-heading" className="text-sm font-bold text-campus-ink">僵尸车公示与暂存</h2>
-              <Link href="/bikes?tab=zombies" className="text-xs font-semibold text-campus-brand hover:underline">全部 ›</Link>
+              <Link href="/bikes?tab=zombies" className="shrink-0 text-xs font-semibold text-campus-brand hover:underline">全部 ›</Link>
             </div>
-            <ul className="space-y-2">
-              {zombies.slice(0, 3).map((z) => {
-                const badge = ZOMBIE_BADGE[z.stage];
-                return (
-                  <li key={z.id}>
-                    <Link href="/bikes?tab=zombies" className="campus-panel flex items-center justify-between gap-3 px-3.5 py-3 hover:border-campus-brand/40">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-campus-ink">{z.title}</p>
-                        <p className="mt-0.5 truncate text-xs text-campus-muted">{z.locationLabel}</p>
-                      </div>
-                      <span className={`shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold ${badge.cls}`}>{badge.label}</span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+            {zombies.length === 0 ? (
+              <p className="campus-panel px-3.5 py-4 text-center text-xs text-campus-muted">暂无待清理僵尸车。</p>
+            ) : (
+              <ul className="space-y-2">
+                {zombies.slice(0, 3).map((z) => {
+                  const badge = ZOMBIE_BADGE[z.stage];
+                  return (
+                    <li key={z.id} className="min-w-0">
+                      <Link href="/bikes?tab=zombies" className="campus-panel flex min-w-0 items-center justify-between gap-3 overflow-hidden px-3.5 py-3 hover:border-campus-brand/40">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-campus-ink">{z.title}</p>
+                          <p className="mt-0.5 truncate text-xs text-campus-muted">{z.locationLabel}</p>
+                        </div>
+                        <span className={`shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold ${badge.cls}`}>{badge.label}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </section>
         </div>
 

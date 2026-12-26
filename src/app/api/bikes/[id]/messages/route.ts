@@ -68,8 +68,8 @@ export function PATCH(request: Request, context: Context): Promise<Response> {
       if (msg.kind !== "move_request") {
         throw new ApiError(400, "not_move_request", "该消息不是挪车提醒，无需确认挪车。");
       }
-      // Idempotent repeat: confirming an already handled reminder NEVER touches other violations.
-      if (msg.status === "handled") return;
+      // Idempotent repeat: confirming an already handled or admin-closed reminder NEVER touches other violations.
+      if (msg.status === "handled" || msg.status === "admin_closed") return;
       msg.status = "handled";
       msg.handledAt = now;
 

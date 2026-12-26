@@ -37,6 +37,16 @@ export function DELETE(request: Request, context: Context): Promise<Response> {
       if (target.ownerId !== ownerKey && viewer.role !== "admin") {
         throw new ApiError(403, "bike_delete_forbidden", "只有车主本人或管理员可以删除该车辆档案。");
       }
+      const activeViolation = (db.violations ?? []).find(
+        (v) => v.linkedBikeId === id && v.status !== "resolved",
+      );
+      if (activeViolation) {
+        throw new ApiError(
+          409,
+          "bike_has_active_violation",
+          "该车辆尚有未结案的违停挪车工单，请先完成挪车响应或由管理员结案后再注销档案。",
+        );
+      }
       db.bikes = bikes.filter((entry) => entry.id !== id);
     });
     return json({ deleted: true, bikeId: id });

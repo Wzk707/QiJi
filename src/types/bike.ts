@@ -10,7 +10,7 @@ export interface BikeMessage {
   id: string;
   content: string;
   kind?: "move_request" | "reminder";
-  status?: "pending" | "handled";
+  status?: "pending" | "handled" | "admin_closed";
   violationId?: string;
   handledAt?: string;
   createdAt: string;

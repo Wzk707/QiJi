@@ -12,7 +12,7 @@ import { IMAGE_JSON_LIMIT, choice, invalid, publicImage, readObject, requiredStr
 export const runtime = "nodejs";
 
 function normalizeFrame(value: string): string {
-  return value.replace(/[\s-]+/g, "").toUpperCase();
+  return value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
 }
 
 function toOwnerView(bike: BikeProfile): OwnerBikeProfile {
@@ -50,7 +50,8 @@ export function POST(request: Request): Promise<Response> {
     const vehicleType = choice(body.vehicleType, ITEM_CATEGORIES, "车辆类型");
     const color = requiredString(body.color, "车辆颜色", 30);
     const frameNumber = requiredString(body.frameNumber, "车架号", 40);
-    if (frameNumber.length < 4) invalid("车架号至少填写 4 位（或后四位）。");
+    const normalizedFrame = normalizeFrame(frameNumber);
+    if (normalizedFrame.length < 4) invalid("车架号至少包含 4 位有效字母或数字。");
     const imageUrl = publicImage(body.imageUrl);
     const place = body.parkingZoneId ? campusPlace(body.parkingZoneId) : undefined;
     if (body.parkingZoneId !== undefined && body.parkingZoneId !== "" && !place) {
@@ -58,7 +59,6 @@ export function POST(request: Request): Promise<Response> {
     }
 
     const ownerKey = `${viewer.session}:loser`;
-    const normalizedFrame = normalizeFrame(frameNumber);
 
     const result = await withIdempotency<{ bike: OwnerBikeProfile }>(
       request,

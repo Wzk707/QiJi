@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -67,7 +68,9 @@ try {
   const admin = await createSession(BASE);
   const rawCookieHex = studentA.split("=")[1];
 
-  // H2: Production mode rejects demo admin without server token, accepts valid token
+  // H2 + P1-01 + P2-06: Production mode enforces server-side admin token on APIs AND /stats SSR; health resetEnabled matches
+  const prodHealth = await fetch(`${PROD_BASE}/api/health`).then((r) => r.json());
+  assert(prodHealth.resetEnabled === true, "P2-06: resetEnabled must reflect CAMPUS_ADMIN_TOKEN");
   const prodStudent = await createSession(PROD_BASE);
   const prodDeny = await fetch(`${PROD_BASE}/api/admin/diagnostics`, {
     headers: { cookie: prodStudent, "x-demo-role": "admin" },
@@ -77,7 +80,27 @@ try {
     headers: { cookie: prodStudent, "x-demo-role": "admin", "x-admin-token": "test-prod-admin-secret-01" },
   });
   assert(prodAllow.status === 200, `H2: expected 200 with valid admin token, got ${prodAllow.status}`);
-  console.log("[PASS H2] Production mode enforces server-side admin token");
+  const prodStatsDeniedHtml = await fetch(`${PROD_BASE}/stats`, { headers: { cookie: prodStudent } }).then((r) => r.text());
+  assert(
+    !prodStatsDeniedHtml.includes("违停高发点位") && !prodStatsDeniedHtml.includes("切换管理员视角"),
+    "P1-01: production /stats must not render metrics or demo admin toggle without server auth",
+  );
+  const prodStatsAllowedHtml = await fetch(`${PROD_BASE}/stats`, {
+    headers: { cookie: prodStudent, "x-admin-token": "test-prod-admin-secret-01" },
+  }).then((r) => r.text());
+  assert(prodStatsAllowedHtml.includes("违停高发点位"), "P1-01: production /stats with valid admin token should render dashboard");
+  const prodHomeHtml = await fetch(`${PROD_BASE}/`, { headers: { cookie: prodStudent } }).then((r) => r.text());
+  assert(!prodHomeHtml.includes("管理员视角"), "P1-01: production homepage must hide demo admin switcher");
+  console.log("[PASS H2 & P1-01 & P2-06] Production mode isolates APIs, /stats SSR, role switcher, and health resetEnabled");
+
+  // P2-02: Normalized frameNumber rejects pure punctuation like "----"
+  const badFrameRes = await fetch(`${BASE}/api/bikes`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: studentA },
+    body: JSON.stringify({ brand: "捷安特", vehicleType: "山地车", color: "黑", frameNumber: "----" }),
+  });
+  assert(badFrameRes.status === 400, `P2-02: frameNumber '----' expected 400, got ${badFrameRes.status}`);
+  console.log("[PASS P2-02] Pure-separator frameNumber rejected (400)");
 
   // M5 + M6: Concurrent duplicate bike registration blocked; public QR page hides frameNumber & parkingZoneLabel
   const bikePayload = JSON.stringify({
@@ -147,7 +170,14 @@ try {
     body: JSON.stringify({ action: "notify", linkedBikeId: createdBike.id }),
   }).then((r) => r.json());
   assert(n1.violation.status === "notified" && n1Again.violation.status === "notified", "H4: repeat notify must stay notified");
-  console.log("[PASS H3 & H4] Strict notify requires verified bike & repeat notify stays notified");
+  // P2-01: repeat notify with a DIFFERENT bike returns 409 (never silently keeps old bike as 200)
+  const notifyOtherBike = await fetch(`${BASE}/api/violations/${v1.id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", cookie: admin, "x-demo-role": "admin" },
+    body: JSON.stringify({ action: "notify", linkedBikeId: "demo-bike-giant-01" }),
+  });
+  assert(notifyOtherBike.status === 409, `P2-01: repeat notify with different bike expected 409, got ${notifyOtherBike.status}`);
+  console.log("[PASS H3 & H4 & P2-01] Strict notify requires verified bike, repeat same-bike idempotent, other-bike 409");
 
   // Notify v2 on SAME bike, then confirm ONLY v1's move_request -> v1 resolves, v2 stays notified
   await fetch(`${BASE}/api/violations/${v2.id}`, {
@@ -179,6 +209,66 @@ try {
   assert(afterVios.find((v) => v.id === v1.id).status === "resolved", "H5: v1 should be resolved");
   assert(afterVios.find((v) => v.id === v2.id).status === "notified", "H5: v2 must remain notified");
   console.log("[PASS H5] 1-to-1 move_request closure & owner-only confirmation verified");
+
+  // P1-05: Deleting bike while v2 is still active (notified) must be rejected with 409
+  const delBlocked = await fetch(`${BASE}/api/bikes/${createdBike.id}`, {
+    method: "DELETE",
+    headers: { cookie: studentA },
+  });
+  assert(delBlocked.status === 409, `P1-05: deleting bike with active violation expected 409, got ${delBlocked.status}`);
+
+  // P1-04: Admin manual resolve on v2 must atomically mark v2's move_request as admin_closed (no longer pending)
+  const resolveV2 = await fetch(`${BASE}/api/violations/${v2.id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", cookie: admin, "x-demo-role": "admin" },
+    body: JSON.stringify({ action: "resolve", resolutionNote: "保卫处现场移至规范车位" }),
+  });
+  assert(resolveV2.ok, `P1-04: admin resolve v2 failed ${resolveV2.status}`);
+  const ownerBikesAfterResolve = await fetch(`${BASE}/api/bikes`, { headers: { cookie: studentA } }).then((r) => r.json());
+  const msgForV2 = ownerBikesAfterResolve.bikes.find((b) => b.id === createdBike.id).messages.find((m) => m.violationId === v2.id);
+  assert(msgForV2?.status === "admin_closed", `P1-04: expected move_request status admin_closed, got ${msgForV2?.status}`);
+
+  // Now that all linked violations are resolved, owner can delete the bike (200)
+  const delAllowed = await fetch(`${BASE}/api/bikes/${createdBike.id}`, {
+    method: "DELETE",
+    headers: { cookie: studentA },
+  });
+  assert(delAllowed.status === 200, `P1-05: deleting bike after violations resolved expected 200, got ${delAllowed.status}`);
+  console.log("[PASS P1-04 & P1-05] Admin resolve closes linked reminder (admin_closed); active violation blocks bike deletion (409)");
+
+  // P1-02: Xiaozhi agent_tasks must NOT store raw session cookie hex in SQLite
+  const agentTaskId = randomBytes(16).toString("hex");
+  const agentRes = await fetch(`${BASE}/api/agent`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: studentA },
+    body: JSON.stringify({
+      id: agentTaskId,
+      message: "昨天下午3点在李文正图书馆东侧停放区丢了一辆白色捷安特山地车，后轮上着黑色U型锁，车座下面有贴纸",
+      draft: {
+        intent: "lost",
+        details: { item: "白色捷安特山地车", place: "李文正图书馆", time: "昨天下午3点", features: "黑色U型锁" },
+        asked: ["features", "place", "time"],
+      },
+    }),
+  });
+  assert(agentRes.ok, `P1-02: agent POST failed ${agentRes.status}`);
+  const agentJson = await agentRes.json();
+  assert(agentJson.task?.id === agentTaskId, `P1-02: expected agent task to be created, got ${JSON.stringify(agentJson)}`);
+  const agentGetOwn = await fetch(`${BASE}/api/agent?task=${agentTaskId}`, { headers: { cookie: studentA } });
+  assert(agentGetOwn.status === 200, `P1-02: owner GET /api/agent expected 200, got ${agentGetOwn.status}`);
+  const agentGetOther = await fetch(`${BASE}/api/agent?task=${agentTaskId}`, { headers: { cookie: studentB } });
+  assert(agentGetOther.status === 404, `P1-02: other student GET /api/agent expected 404, got ${agentGetOther.status}`);
+  const sqliteMod = process.getBuiltinModule("node:sqlite");
+  const checkDb = new sqliteMod.DatabaseSync(sqliteFile);
+  try {
+    const rawAgentRows = checkDb.prepare("SELECT COUNT(*) AS c FROM agent_tasks WHERE session_id = ?").get(rawCookieHex);
+    assert(Number(rawAgentRows.c) === 0, "P1-02: agent_tasks.session_id stored raw session cookie!");
+    const totalAgentRows = checkDb.prepare("SELECT COUNT(*) AS c FROM agent_tasks WHERE id = ?").get(agentTaskId);
+    assert(Number(totalAgentRows.c) === 1, "P1-02: agent task was not persisted");
+  } finally {
+    checkDb.close();
+  }
+  console.log("[PASS P1-02] Xiaozhi agent_tasks stores hashed actor key (zero raw session cookie)");
 
   // M2: Student B homepage shows only Student B's own pending move count (1 demo), NOT Student A's violation reminder
   assert(homeHtml.includes("你的名下有 1 条待响应挪车提醒"), "M2: homepage move count should match personal archive (1)");
@@ -257,13 +347,30 @@ try {
   assert(receivedRes.phase === "resolved", "M4: unified student no-code handoff did not resolve");
   console.log("[PASS M4] Unified Student perspective publishes found bike, reviews claim & resolves without hidden role");
 
-  // Clean wording check
+  // P1-07: Empty zombie_bikes table must stay empty (0 records), never auto-reseed 3 records
+  const clearZDb = new sqliteMod.DatabaseSync(sqliteFile);
+  try {
+    clearZDb.exec("DELETE FROM zombie_bikes;");
+  } finally {
+    clearZDb.close();
+  }
+  const emptyZRes = await fetch(`${BASE}/api/zombies`).then((r) => r.json());
+  assert(Array.isArray(emptyZRes.zombies) && emptyZRes.zombies.length === 0, `P1-07: empty zombie_bikes returned ${emptyZRes.zombies?.length} records instead of 0`);
+  const homeEmptyZ = await fetch(`${BASE}/`).then((r) => r.text());
+  assert(homeEmptyZ.includes("暂无待清理僵尸车"), "P1-07: homepage should show empty zombie state when table is empty");
+  console.log("[PASS P1-07] Empty zombie_bikes table returns 0 records cleanly");
+
+  // P2-05 + P2-07 + Clean wording check
+  const findHtml = await fetch(`${BASE}/find`).then((r) => r.text());
+  assert(findHtml.includes("找车广场 · 骑迹") && !findHtml.includes("AI 找车"), "P2-05: /find title still contains AI");
+  const amapRes = await fetch(`${BASE}/_AMapService/v3/config/district`);
+  assert(amapRes.status === 404, `P2-07: retired /_AMapService expected 404, got ${amapRes.status}`);
   const banned = ["失物招领", "寻物", "拾主", "智寻校园", "莆田学院", "交接码", "模拟数据"];
   for (const path of ["/", "/bikes", "/archive", "/find", "/me", "/stats"]) {
     const html = await fetch(`${BASE}${path}`).then((r) => r.text());
     for (const w of banned) assert(!html.includes(w), `${path} contains banned word "${w}"`);
   }
-  console.log("[PASS ALL] Governance API smoke & regression suite passed!");
+  console.log("[PASS ALL] Governance API smoke & P1/P2 regression suite passed!");
 } finally {
   server.kill();
   prodServer.kill();
