@@ -54,6 +54,12 @@ async function verify(origin) {
   let hasHongwen = false;
   const routes = [
     ["/api/health", health],
+    ["/api/relocations", data => {
+      check(isObject(data) && Array.isArray(data.notices) &&
+        data.notices.every(n=>isObject(n) && typeof n.id==="string" && isCount(n.count) && n.count>0 &&
+          !("vectors" in n || "before" in n || "after" in n)), "迁移公告摘要异常");
+      return `公告 ${data.notices.length} 批`;
+    }],
     ["/api/items", data => {
       items(data);
       hasHongwen = data.items.some(item => item.campusPlaceId === "hongwen");
@@ -80,6 +86,15 @@ async function verify(origin) {
       const response = await fetch(new URL(path, origin), {
         method: "GET", credentials: "omit", redirect: "manual", signal: AbortSignal.timeout(10_000),
       });
+      if (path === "/publish") {
+        const location = response.headers.get("location");
+        await response.body?.cancel();
+        check([307,308].includes(response.status) && location && new URL(location,origin).href === new URL("/moves",origin).href,
+          "旧发布入口未正确跳转到迁移公告");
+        console.log("[通过] GET /publish → /moves");
+        passed++;
+        continue;
+      }
       if (response.status !== 200) {
         await response.body?.cancel();
         throw new CheckFailure(`HTTP ${response.status}`);
