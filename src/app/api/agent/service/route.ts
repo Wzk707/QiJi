@@ -1,3 +1,4 @@
+import { governanceReport } from "@/lib/governance-report";
 import { moveAlerts } from "@/lib/db/move-alerts";
 import { source } from "@/types/relocation";
 import { readDatabase } from "@/lib/db/store";
@@ -16,6 +17,8 @@ const stamp = (date: string) => new Date(date).toLocaleString("zh-CN", {timeZone
 
 async function intentOf(text: string, admin: boolean) {
   const tools = admin ? staff : student;
+  if (admin && /月报|本月|上月|上个月|这个月/.test(text) && !/重复|多次/.test(text)) return "治理月报";
+  if (admin && /重复违停|反复违停|多次违停|同一辆|同车/.test(text)) return "重复违停";
   if (admin && /发布|写公告/.test(text)) return "发布公告";
   if (!admin && /照片找车|以图|拍照找车/.test(text)) return "照片找车";
   if (/迁移|暂存|挪走|拖走|公告|移到|挪到|搬走|去向/.test(text)) return "迁移公告";
@@ -86,14 +89,39 @@ export function POST(request: Request) {
           (place ? z.campusPlaceId===place.id : !zone || campusPlace(z.campusPlaceId)?.zone===zone));
         return reply("已过公示期 "+due.length+" 辆",due.map(z=>({title:z.title,detail:z.locationLabel+" · "+stamp(z.noticeUntil!),href:"/bikes?tab=zombies#"+z.id})));
       }
-      const open = tickets.filter(v=>v.status!=="resolved");
+      const report = governanceReport(tickets,now,/上月|上个月/.test(message));
+      const open = report.open;
+      if (tool==="治理月报" || tool==="重复违停") {
+        const batchesInMonth = relocations.filter(r=>!r.withdrawn && report.inPeriod(r.movedAt) &&
+          (place ? r.placeId===place.id : !zone || campusPlace(r.placeId)?.zone===zone));
+        const groups = tool==="重复违停" ? report.repeated : report.places;
+        return reply((place?.label ?? zone ?? "全校")+" · "+report.summary+
+          "迁移 "+batchesInMonth.length+" 批，共 "+batchesInMonth.reduce((n,r)=>n+r.count,0)+" 辆次。",
+          groups.slice(0,5).map(g=>({title:(tool==="重复违停"?"同车关联 · ":"")+report.label(g[0]),
+            detail:g.length+" 单 · 未结 "+g.filter(v=>v.status!=="resolved").length+" 单",href:"/bikes#"+g[0].id})),true);
+      }
+      if (tool==="重点巡查") {
+        const counts = new Map<string,number>();
+        for (const v of open) counts.set(report.label(v),(counts.get(report.label(v))??0)+1);
+        const priority = (v:typeof open[number]) => v.violationType==="占消防位"?2:v.violationType==="堵通道"?1:0;
+        const list = [...open].sort((a,b)=>priority(b)-priority(a) || counts.get(report.label(b))!-counts.get(report.label(a))!);
+        const seen = new Set<string>();
+        const rows: ServiceRow[] = [];
+        for (const v of list) {
+          const title = report.label(v);
+          if (seen.has(title)) continue;
+          seen.add(title);
+          rows.push({title,detail:v.violationType+" · 未结 "+counts.get(title)+" 单",href:"/bikes#"+v.id});
+        }
+        return reply(rows.length?"建议先核查"+rows[0].title+"，优先处理占消防位和堵通道工单。":"暂无未结违停。",rows.slice(0,5),true);
+      }
       if (tool==="逾期工单" || tool==="待处理工单") {
-        const list = open.filter(v=>tool==="待处理工单" || now-Date.parse(v.createdAt)>=day);
+        const list = tool==="待处理工单" ? open : report.overdue;
         return reply((tool==="逾期工单"?"超过 24 小时未结案":"待处理")+" "+list.length+" 单",
           list.map(v=>({title:v.locationLabel,detail:v.violationType+" · "+status[v.status]+" · "+stamp(v.createdAt),href:"/bikes#"+v.id})));
       }
       const since = tool==="本周报告" ? today-((new Date(today+28800000).getUTCDay()+6)%7)*day : today;
-      const pool = tool==="重点巡查" ? open : tickets.filter(v=>Date.parse(v.createdAt)>=since);
+      const pool = tickets.filter(v=>Date.parse(v.createdAt)>=since);
       const counts = new Map<string,number>();
       for(const v of pool){
         const label = campusPlace(v.campusPlaceId)?.label ?? v.locationLabel;
@@ -101,8 +129,7 @@ export function POST(request: Request) {
       }
       const top = [...counts].sort((a,b)=>b[1]-a[1]).slice(0,5);
       const closed = pool.filter(v=>v.status==="resolved").length;
-      const summary = tool==="重点巡查" ? "未结工单 "+open.length+" 单" :
-        tool+" · 新增 "+pool.length+" 单，其中已结 "+closed+" 单。当前未结 "+open.length+" 单";
+      const summary = tool+" · 新增 "+pool.length+" 单，其中已结 "+closed+" 单。当前未结 "+open.length+" 单";
       const priority = open.find(v=>(campusPlace(v.campusPlaceId)?.label ?? v.locationLabel)===top[0]?.[0]);
       return reply((place?.label ?? zone ?? "全校")+" · "+summary+(priority?"。建议优先核查"+top[0][0]+"。":"。"),
         [...top.map(([title,n])=>({title,detail:n+" 单",href:"/bikes"})),{title:"查看治理看板",href:"/stats"}],true);

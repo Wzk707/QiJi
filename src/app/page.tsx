@@ -7,9 +7,14 @@ import { computeParkingZoneStats } from "@/lib/parking-zones";
 
 export const dynamic = "force-dynamic";
 
+async function loadSnapshot() {
+  const data = await readDatabase();
+  return { ...data, now: Date.now() };
+}
+
 export default async function Home() {
-  const [{ items, relocations=[], bikes = [], violations = [], zombies = [] }, rawSession] = await Promise.all([
-    readDatabase(),
+  const [{ now, items, relocations=[], bikes = [], violations = [], zombies = [] }, rawSession] = await Promise.all([
+    loadSnapshot(),
     demoSession(),
   ]);
   const zones = computeParkingZoneStats(items, bikes, violations);
@@ -33,6 +38,7 @@ export default async function Home() {
 
   return (
     <HomeWorkbench
+      now={now}
       alertCount={ownerKey?moveAlerts(studentBikes,relocations).length:0}
       demoMode={demoMode}
       registeredCount={bikes.length}

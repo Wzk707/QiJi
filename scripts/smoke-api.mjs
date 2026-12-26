@@ -336,7 +336,8 @@ try {
   const emptyZRes = await fetch(`${BASE}/api/zombies`).then((r) => r.json());
   assert(Array.isArray(emptyZRes.zombies) && emptyZRes.zombies.length === 0, `P1-07: empty zombie_bikes returned ${emptyZRes.zombies?.length} records instead of 0`);
   const homeEmptyZ = await fetch(`${BASE}/`).then((r) => r.text());
-  assert(homeEmptyZ.includes("暂无待清理僵尸车"), "P1-07: homepage should show empty zombie state when table is empty");
+  assert(homeEmptyZ.includes("暂无公示或暂存车辆"), "P1-07: homepage should show empty zombie state when table is empty");
+  assert(!["重点停放区", "未结违停", "待清理僵尸车"].some(label => homeEmptyZ.includes(label)), "Student home excludes management panels");
   console.log("[PASS P1-07] Empty zombie_bikes table returns 0 records cleanly");
 
   // P2-05 + P2-07 + Clean wording check
@@ -356,6 +357,9 @@ try {
     assert(res.ok, "service "+res.status);
     return res.json();
   };
+  assert((await service(admin,"本月治理月报")).text.includes("结案率"),"monthly report");
+  assert((await service(admin,"重复违停")).text.includes("重复关联车辆"),"repeat report");
+  assert(!(await service(studentA,"治理月报")).text.includes("重复关联车辆"),"staff report scope");
   assert((await service(admin,"本周哪里违停最多？")).text.includes("本周报告"),"weekly briefing");
   assert((await service(studentA,"我的车不见了")).rows.some(r=>r.href==="/moves?photo=1"),"missing bike lookup");
   assert((await service(studentA,"找不到停车位")).rows.some(r=>r.href==="/bikes?tab=zones"),"parking lookup");
