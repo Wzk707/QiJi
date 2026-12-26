@@ -187,4 +187,38 @@ export const SQLITE_MIGRATIONS: readonly SqlMigration[] = [
     name: "004_claim_manual_review",
     sql: "ALTER TABLE claims ADD COLUMN review_json TEXT;",
   },
+  {
+    version: 5,
+    name: "005_bikes_and_parking_violations",
+    sql: `
+      CREATE TABLE IF NOT EXISTS bikes (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        brand TEXT NOT NULL,
+        vehicle_type TEXT NOT NULL,
+        color TEXT NOT NULL,
+        image_url TEXT,
+        frame_number TEXT NOT NULL,
+        parking_zone_id TEXT,
+        parking_zone_label TEXT,
+        messages_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_bikes_owner ON bikes(owner_id);
+
+      CREATE TABLE IF NOT EXISTS parking_violations (
+        id TEXT PRIMARY KEY,
+        reporter_id TEXT NOT NULL,
+        campus_place_id TEXT,
+        location_label TEXT NOT NULL,
+        violation_type TEXT NOT NULL,
+        description TEXT,
+        image_url TEXT,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'resolved')),
+        created_at TEXT NOT NULL,
+        resolved_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_violations_status_created ON parking_violations(status, created_at DESC);
+    `,
+  },
 ];

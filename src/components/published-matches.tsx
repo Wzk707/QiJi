@@ -71,13 +71,13 @@ export function PublishedMatches({ id }: { id: string }) {
             : (
               <p role="status" className="text-sm text-campus-muted">
                 {item?.type === "found"
-                  ? "暂时没有相近的寻物启事，后续有新发布时会在「我的」提醒。"
-                  : "暂时没有相近的失物招领，后续有新发布时会在「我的」提醒。"}
+                  ? "暂时没有相近的寻车启事，后续有新发布时会在「我的」提醒。"
+                  : "暂时没有相近的无主车辆上报，后续有新发布时会在「我的」提醒。"}
               </p>
             )
         )}
         <div className="flex flex-wrap gap-2.5 pt-1">
-          <Link href={itemHref(id)} className="campus-button">查看已发布物品</Link>
+          <Link href={itemHref(id)} className="campus-button">查看已发布车辆</Link>
           <Link href="/me" className="campus-button campus-button--secondary">查看我的记录</Link>
           <Link href="/" className="campus-button campus-button--secondary">返回广场</Link>
         </div>

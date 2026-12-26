@@ -13,10 +13,11 @@ import { MatchCards, MatchScan, scanDuration } from "./match-results";
 import { EmptyState, ErrorBanner } from "./ui/primitives";
 import { useCampusZonePrompt } from "./use-campus-zone-prompt";
 
-const boardTypes: Array<{ type: ItemsQuery["type"]; label: string }> = [
-  { type: undefined, label: "全部" },
-  { type: "found", label: "招领" },
-  { type: "lost", label: "寻物" },
+const boardTabs: Array<{ key: "all" | "lost" | "found" | "resolved"; label: string }> = [
+  { key: "all", label: "全部" },
+  { key: "lost", label: "寻车" },
+  { key: "found", label: "无主车辆" },
+  { key: "resolved", label: "已找回" },
 ];
 
 type BoardResult = { query: ItemsQuery; data: ItemListResponse } | { query: ItemsQuery; error: string };
@@ -167,9 +168,16 @@ export function CampusBoard({
   return (
     <main id="campus-content" className="campus-board" tabIndex={-1}>
       {/* Deep Maritime Navy Top Search Band */}
-      <section className="navy-band pt-1 pb-4" aria-label="物品搜索">
-        <div className="campus-width space-y-2">
-          <h1 className="sr-only">智寻校园失物招领广场</h1>
+      <section className="navy-band pt-1 pb-4" aria-label="车辆搜索">
+        <div className="campus-width space-y-2.5">
+          <h1 className="sr-only">骑迹校园车辆广场</h1>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] font-medium text-sky-100/85">
+            <span>文字/拍照跨模态匹配</span>
+            <span aria-hidden="true" className="text-sky-300/60">·</span>
+            <span>小智持续留意</span>
+            <span aria-hidden="true" className="text-sky-300/60">·</span>
+            <span>防冒领车核验</span>
+          </p>
           <form onSubmit={(e) => { void submitAi(e); }}>
             <fieldset disabled={aiBusy} className="min-w-0">
               <div className="navy-search-bar">
@@ -179,7 +187,7 @@ export function CampusBoard({
                 <input
                   ref={searchInput}
                   type="search"
-                  aria-label="输入物品名、地点，或拍照搜索"
+                  aria-label="输入车辆品牌、颜色、停放点，或拍照搜索"
                   maxLength={1000}
                   value={searchText}
                   onChange={e => setSearchText(e.target.value)}
@@ -188,7 +196,7 @@ export function CampusBoard({
                       e.preventDefault();
                     }
                   }}
-                  placeholder="搜物品名或地点"
+                  placeholder="搜品牌、颜色、车型或停放点，支持拍照搜车"
                 />
                 <label className="finder-photo-icon" title="上传照片搜索">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -221,22 +229,34 @@ export function CampusBoard({
       <div className="border-b border-campus-line bg-white">
         <div className="campus-width flex flex-wrap items-center justify-between gap-1.5 py-2">
           <div className="flex items-center gap-2.5">
-            <div className="clean-tabs" role="group" aria-label="发布类型">
-              {boardTypes.map(({ type, label }) => (
-                <button
-                  type="button"
-                  key={label}
-                  aria-pressed={query.type === type}
-                  onClick={() => {
-                    if (query.type !== type) {
-                      setDraft((current) => ({ ...current, type }));
-                      runSearch({ ...query, type });
-                    }
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="clean-tabs" role="group" aria-label="车辆动态筛选">
+              {boardTabs.map(({ key, label }) => {
+                const active =
+                  key === "resolved"
+                    ? query.status === "resolved" && !query.type
+                    : key === "all"
+                      ? !query.type && query.status !== "resolved"
+                      : query.type === key && query.status !== "resolved";
+                return (
+                  <button
+                    type="button"
+                    key={key}
+                    aria-pressed={active}
+                    onClick={() => {
+                      const next: ItemsQuery =
+                        key === "resolved"
+                          ? { ...query, type: undefined, status: "resolved" }
+                          : key === "all"
+                            ? { ...query, type: undefined, status: query.status === "resolved" ? undefined : query.status }
+                            : { ...query, type: key, status: query.status === "resolved" ? undefined : query.status };
+                      setDraft(next);
+                      runSearch(next);
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
             <span role="status" className="hidden text-xs font-medium text-campus-muted tabular-nums sm:inline">
               {data ? `共 ${data.total} 条` : ""}
@@ -256,12 +276,12 @@ export function CampusBoard({
               <option value="">全部校区</option>
               {CAMPUS_ZONES.map(value => <option key={value}>{value}</option>)}
             </select>
-            <label className="sr-only" htmlFor="quick-place-select">选择地点</label>
+            <label className="sr-only" htmlFor="quick-place-select">选择停放点</label>
             {zone ? <select
               id="quick-place-select"
-              aria-label="按校园地标筛选"
+              aria-label="按校园停放点筛选"
               data-active={Boolean(query.campusPlaceId) || undefined}
-              className="filter-select min-w-0 max-w-[6rem] truncate sm:max-w-[9rem]"
+              className="filter-select min-w-0 max-w-[8.5rem] truncate sm:max-w-[11.5rem]"
               value={query.campusPlaceId ?? ""}
               onChange={(event) => {
                 const placeId = (event.target.value || undefined) as CampusPlaceId | undefined;
@@ -270,13 +290,13 @@ export function CampusBoard({
                 runSearch(next);
               }}
             >
-              <option value="">全部地点</option>
+              <option value="">全部停放点</option>
               {CAMPUS_PLACES.filter(place => place.zone === zone).map((place) => (
                 <option key={place.id} value={place.id}>{place.label}</option>
               ))}
             </select> : (
-              <button id="quick-place-select" type="button" onClick={showPrompt} className="filter-select">
-                全部地点
+              <button id="quick-place-select" type="button" onClick={showPrompt} className="filter-select shrink-0">
+                全部停放点
                 <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
               </button>
             )}
@@ -310,7 +330,7 @@ export function CampusBoard({
 
       {/* Main Content on Cool Mist */}
       <section className="campus-width space-y-3 pt-3.5 pb-10 sm:pt-5 sm:pb-14" aria-labelledby="board-items-heading">
-        <h2 id="board-items-heading" className="sr-only">校园失物招领列表</h2>
+        <h2 id="board-items-heading" className="sr-only">校园车辆广场列表</h2>
 
         {aiBusy && <div className="campus-panel px-4 py-3"><MatchScan /></div>}
         {aiFallbackNote && (
@@ -325,8 +345,8 @@ export function CampusBoard({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p role="status" className="text-sm font-semibold text-campus-ink">
                 {aiResults.length
-                  ? `找到 ${aiResults.length} 条相近${aiTargetType === "lost" ? "寻物启事" : "失物招领"}`
-                  : `暂未找到相近${aiTargetType === "lost" ? "寻物启事" : "失物招领"}`}
+                  ? `找到 ${aiResults.length} 条相近${aiTargetType === "lost" ? "寻车记录" : "无主车辆"}`
+                  : `暂未找到相近${aiTargetType === "lost" ? "寻车记录" : "无主车辆"}`}
               </p>
               <button type="button" className="text-xs font-semibold text-campus-muted hover:text-campus-ink"
                 onClick={() => setAiResults(undefined)}>收起</button>
@@ -346,7 +366,7 @@ export function CampusBoard({
                 href={aiTargetType === "lost"
                   ? { pathname: "/publish", query: { type: "found", description: searchText.trim(), ...(searchText.trim().length <= 16 ? { title: searchText.trim() } : {}) } }
                   : { pathname: "/publish", query: { type: "lost", description: searchText.trim(), ...(searchText.trim().length <= 16 ? { title: searchText.trim() } : {}) } }}>
-                {aiTargetType === "lost" ? "发布招领" : "发布寻物"}
+                {aiTargetType === "lost" ? "上报无主车辆" : "发布寻车"}
               </Link>
             </div>
           </div>
@@ -360,29 +380,29 @@ export function CampusBoard({
                 id="board-query"
                 type="search"
                 className="campus-control w-full"
-                placeholder="物品名或地点"
+                placeholder="品牌、颜色或停放点"
                 maxLength={160}
                 value={draft.q ?? ""}
                 onChange={(event) => setDraft({ ...draft, q: event.target.value })}
               />
             </div>
             <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor="board-location" className="text-xs font-medium text-campus-muted">地点类型</label>
+              <label htmlFor="board-location" className="text-xs font-medium text-campus-muted">停放区域</label>
               <select id="board-location" className="campus-control w-full" value={draft.location ?? ""}
                 onChange={(event) => setDraft({
                   ...draft, campusPlaceId: undefined, location: CAMPUS_LOCATIONS.find((location) => location === event.target.value),
                 })}>
-                <option value="">全部地点类型</option>
+                <option value="">全部区域</option>
                 {CAMPUS_LOCATIONS.map((location) => <option key={location}>{location}</option>)}
               </select>
             </div>
             <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor="board-category" className="text-xs font-medium text-campus-muted">类别</label>
+              <label htmlFor="board-category" className="text-xs font-medium text-campus-muted">车辆类型</label>
               <select id="board-category" className="campus-control w-full" value={draft.category ?? ""}
                 onChange={(event) => setDraft({
                   ...draft, category: ITEM_CATEGORIES.find((category) => category === event.target.value),
                 })}>
-                <option value="">全部类别</option>
+                <option value="">全部车型</option>
                 {ITEM_CATEGORIES.map((category) => <option key={category}>{category}</option>)}
               </select>
             </div>
@@ -487,18 +507,18 @@ export function CampusBoard({
                 <div className="space-y-2.5">
                   {aiResults && (
                     <div className="flex items-center justify-between gap-2 pt-1">
-                      <h3 className="text-xs font-semibold text-campus-muted">最新校园记录</h3>
+                      <h3 className="text-xs font-semibold text-campus-muted">最新校园车辆动态</h3>
                       <span className="text-xs text-campus-muted tabular-nums">共 {data.total} 条</span>
                     </div>
                   )}
-                  <ul className="item-row-list item-row-list--grid" aria-label="物品列表">
+                  <ul className="item-row-list item-row-list--grid" aria-label="车辆列表">
                     {data.items.map((item) => <li key={item.id}><ItemRow item={item} /></li>)}
                   </ul>
                 </div>
               )
               : (
                 <EmptyState
-                  title={`暂无符合条件的${query.type ? itemTypeLabels[query.type] : "物品"}`}
+                  title={`暂无符合条件的${query.type ? itemTypeLabels[query.type] : "车辆"}`}
                   hint="放宽筛选或交给小智持续留意"
                   actions={
                     <>

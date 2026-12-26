@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { CampusAgent } from "@/components/campus-agent";
 import { POST_TYPES } from "@/types/api";
 
-export const metadata: Metadata = { title: "小智寻物助手 · 智寻校园" };
+export const metadata: Metadata = { title: "小智寻车助手 · 骑迹" };
 
 type AgentSearchParams = {
   q?: string;

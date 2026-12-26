@@ -59,7 +59,7 @@ function taskView(task: StoredAgentTask, items: StoredItem[]): AgentTask {
   function visible(matches: StoredMatch[]) {
     return matches.flatMap(({ itemId, ...match }) => {
       const item = candidates.get(itemId);
-      return item ? [{ ...match, item, reason: item.type === "found" ? "记录与寻物线索相近。" : match.reason }] : [];
+      return item ? [{ ...match, item }] : [];
     });
   }
   return {

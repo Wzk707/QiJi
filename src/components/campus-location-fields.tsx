@@ -61,7 +61,7 @@ export function CampusLocationFields({
   return (
     <section className="campus-panel min-w-0 space-y-3.5 p-4 sm:p-5" aria-labelledby="publish-location-title">
       <h2 id="publish-location-title" className="text-sm font-bold text-campus-ink">
-        {isFound ? "拾到地点与时间" : "遗失地点与时间"}
+        {isFound ? "发现停放地点与时间" : "报失地点与时间"}
       </h2>
       <div className="grid gap-1.5">
         <label htmlFor="publish-zone" className="text-xs font-semibold text-campus-muted">校区</label>
@@ -75,33 +75,33 @@ export function CampusLocationFields({
           {CAMPUS_ZONES.map(value => <option key={value}>{value}</option>)}
         </select>
         <label htmlFor="publish-place" className="text-xs font-semibold text-campus-muted">
-          {isFound ? "拾到地点" : "遗失地点"} <span className="text-red-700" aria-hidden="true">*</span>
+          {isFound ? "发现停放点" : "报失停放点"} <span className="text-red-700" aria-hidden="true">*</span>
         </label>
         {zone ? <select id="publish-place" name="place" className="campus-control w-full" required
           value={placeId ?? ""}
           onChange={(event) => choose(event.target.value)}>
-          <option value="" disabled>选择该区建筑或地标</option>
+          <option value="" disabled>选择该区楼栋或停放点</option>
           {CAMPUS_PLACES.filter(place => place.zone === zone).map(place => (
             <option value={place.id} key={place.id}>{place.name}</option>
           ))}
         </select> : (
           <button id="publish-place" type="button" onClick={showPrompt}
             className="campus-control flex w-full items-center justify-between text-left">
-            选择该区建筑或地标
+            选择该区楼栋或停放点
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
           </button>
         )}
         {prompt && <div className="role-toast" role="status">请先选择校区</div>}
       </div>
       <label className="grid gap-1.5 text-xs font-semibold text-campus-muted">
-        具体位置（选填）
+        具体停放位置（选填）
         <input name="locationDetail" maxLength={100} className="campus-control font-normal"
           value={locationDetail ?? ""}
           onChange={(event) => onLocationDetail?.(event.target.value)}
-          placeholder={isFound ? "如：沁园12号楼下" : "如：二楼靠窗自习区"} />
+          placeholder={isFound ? "如：南侧车棚第二排靠柱子旁" : "如：食堂门口东侧车位"} />
       </label>
       <div className="grid gap-2">
-        <span className="text-xs font-semibold text-campus-muted">{isFound ? "拾到时间（选填）" : "遗失时间（选填）"}</span>
+        <span className="text-xs font-semibold text-campus-muted">{isFound ? "发现时间（选填）" : "报失时间（选填）"}</span>
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="快捷时间选择">
           {([
             ["now", "刚刚"],

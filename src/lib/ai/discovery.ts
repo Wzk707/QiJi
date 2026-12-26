@@ -77,7 +77,7 @@ function tagRelevance(clues: Clues, item: Item) {
   const colorPoints = color && candidateColor ? (color === candidateColor ? 12 : -20) : 0;
   const score = Math.min(100, Math.round((sameKind ? 71 : 42) + 25 * hits.length / Math.max(1, terms.length) + colorPoints));
   if (score < 53) return;
-  return { score, reason: sameKind ? "物品类型吻合：" + kind + "。" : "描述或标签包含「" + hits.slice(0, 2).join("、") + "」。" };
+  return { score, reason: sameKind ? "车型吻合：" + kind + "。" : "描述或特征包含「" + hits.slice(0, 2).join("、") + "」。" };
 }
 
 function buildMatchReason(
@@ -104,8 +104,8 @@ function buildMatchReason(
   if (params.location === 100) parts.push(`同在${formatItemLocation(item)}`);
   else if (params.location !== undefined && params.location >= 60) parts.push(`位于相近区域（${item.location}）`);
   if (params.time !== undefined && params.time >= 75) parts.push("发生时间接近");
-  if (params.kindConflict) parts.push("物品品类存在差异，请核对实物");
-  if (!parts.length) return "部分线索与该记录存在关联，建议点进核对细节。";
+  if (params.kindConflict) parts.push("车型存在差异，请核对实车");
+  if (!parts.length) return "部分线索与该车辆记录存在关联，建议点进核对细节。";
   return parts.join("，") + "。";
 }
 
@@ -141,7 +141,7 @@ function matchCard(clues: Clues, record: StoredItem, raw?: number, tag?: { score
     category,
     location,
     time,
-    reason: buildMatchReason(visible, { method, vector, category, location, time, tagReason: item.type === "found" && tag ? "描述与物品记录有关联" : tag?.reason, kindConflict }),
+    reason: buildMatchReason(visible, { method, vector, category, location, time, tagReason: tag?.reason, kindConflict }),
   };
 }
 

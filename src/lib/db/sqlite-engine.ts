@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import type { StoredItem } from "@/types/api";
+import type { CampusPlaceId, ItemCategory, StoredItem } from "@/types/api";
+import type { BikeMessage, BikeProfile, ParkingViolation, ViolationType } from "@/types/bike";
 import type { AgentPhotoDraft, StoredAgentTask } from "@/lib/ai/agent-tasks";
 import type { ClaimNotice } from "@/types/claim";
 import { hasEmbedding } from "@/lib/ai/embedding-vector.mjs";
@@ -291,7 +292,36 @@ export class SqliteEngine {
       createdAt: String(row.created_at),
     }));
 
-    return { version: 1, items, claims, agentTasks, agentPhotoDrafts, claimNotices };
+    const bikeRows = this.db.prepare("SELECT * FROM bikes ORDER BY created_at DESC").all() as Array<Record<string, unknown>>;
+    const bikes: BikeProfile[] = bikeRows.map((row) => ({
+      id: String(row.id),
+      ownerId: String(row.owner_id),
+      brand: String(row.brand),
+      vehicleType: String(row.vehicle_type) as ItemCategory,
+      color: String(row.color),
+      imageUrl: row.image_url ? String(row.image_url) : undefined,
+      frameNumber: String(row.frame_number),
+      parkingZoneId: row.parking_zone_id ? (String(row.parking_zone_id) as CampusPlaceId) : undefined,
+      parkingZoneLabel: row.parking_zone_label ? String(row.parking_zone_label) : undefined,
+      messages: JSON.parse(String(row.messages_json ?? "[]")) as BikeMessage[],
+      createdAt: String(row.created_at),
+    }));
+
+    const violationRows = this.db.prepare("SELECT * FROM parking_violations ORDER BY created_at DESC").all() as Array<Record<string, unknown>>;
+    const violations: ParkingViolation[] = violationRows.map((row) => ({
+      id: String(row.id),
+      reporterId: String(row.reporter_id),
+      campusPlaceId: row.campus_place_id ? (String(row.campus_place_id) as CampusPlaceId) : undefined,
+      locationLabel: String(row.location_label),
+      violationType: String(row.violation_type) as ViolationType,
+      description: row.description ? String(row.description) : undefined,
+      imageUrl: row.image_url ? String(row.image_url) : undefined,
+      status: row.status === "resolved" ? "resolved" : "pending",
+      createdAt: String(row.created_at),
+      resolvedAt: row.resolved_at ? String(row.resolved_at) : undefined,
+    }));
+
+    return { version: 1, items, claims, agentTasks, agentPhotoDrafts, claimNotices, bikes, violations };
   }
 
   public writeSnapshot(database: Database): void {
@@ -455,6 +485,32 @@ export class SqliteEngine {
     (database.claimNotices ?? []).forEach((entry, seq) => {
       insertNotice.run(entry.id, entry.recipient, entry.itemId, entry.title, entry.text, entry.createdAt, seq);
     });
+
+    this.db.exec("DELETE FROM bikes;");
+    const insertBike = this.db.prepare(`
+      INSERT INTO bikes (id, owner_id, brand, vehicle_type, color, image_url, frame_number, parking_zone_id, parking_zone_label, messages_json, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const bike of database.bikes ?? []) {
+      insertBike.run(
+        bike.id, bike.ownerId, bike.brand, bike.vehicleType, bike.color,
+        bike.imageUrl ?? null, bike.frameNumber,
+        bike.parkingZoneId ?? null, bike.parkingZoneLabel ?? null,
+        JSON.stringify(bike.messages ?? []), bike.createdAt,
+      );
+    }
+
+    this.db.exec("DELETE FROM parking_violations;");
+    const insertViolation = this.db.prepare(`
+      INSERT INTO parking_violations (id, reporter_id, campus_place_id, location_label, violation_type, description, image_url, status, created_at, resolved_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const v of database.violations ?? []) {
+      insertViolation.run(
+        v.id, v.reporterId, v.campusPlaceId ?? null, v.locationLabel, v.violationType,
+        v.description ?? null, v.imageUrl ?? null, v.status, v.createdAt, v.resolvedAt ?? null,
+      );
+    }
   }
 
   public getActorLedgerPoints(actorId: string): number {

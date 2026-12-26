@@ -84,27 +84,27 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
 
   return (
     <section className="campus-panel space-y-4 p-4 sm:p-6" aria-labelledby="item-claim-heading">
-      <h2 id="item-claim-heading" className="text-base font-bold">归属核验</h2>
+      <h2 id="item-claim-heading" className="text-base font-bold">防冒领车核验</h2>
       {!progress && !error && <p role="status" className="text-sm text-campus-muted">正在读取认领进度…</p>}
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-      {phase === "pending" && <p role="status" className="text-sm text-campus-muted">已提交，等待拾主复核。</p>}
+      {phase === "pending" && <p role="status" className="text-sm text-campus-muted">已提交，等待上报人复核。</p>}
       {phase === "rejected" && (
         <div role="status" className="space-y-1 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2.5 text-sm text-amber-950">
           <p className="font-medium">
-            拾主未通过这条认领申请{progress?.rejectionReason ? `：${progress.rejectionReason}` : "。"}
+            上报人未通过这条认领申请{progress?.rejectionReason ? `：${progress.rejectionReason}` : "。"}
           </p>
           {["open", "verifying"].includes(progress?.itemStatus ?? "") && (
-            <p className="text-xs text-amber-900/80">可补充更具体的未公开特征后重新提交。</p>
+            <p className="text-xs text-amber-900/80">可补充更具体的未公开车辆特征后重新提交。</p>
           )}
         </div>
       )}
-      {phase === "unavailable" && <p role="status" className="text-sm text-campus-muted">该物品目前无法发起认领。</p>}
+      {phase === "unavailable" && <p role="status" className="text-sm text-campus-muted">该车辆目前无法发起认领。</p>}
 
       {Boolean(progress?.rounds?.length) && (
         <ol className="divide-y divide-campus-line border-y border-campus-line text-sm">
           {progress?.rounds?.map(round => (
             <li key={round.id} className="space-y-1 py-2 wrap-break-word">
-              <p><strong>拾主：</strong>{round.question}</p>
+              <p><strong>上报人：</strong>{round.question}</p>
               {round.reply && <p><strong>我的回复：</strong>{round.reply}</p>}
             </li>
           ))}
@@ -114,13 +114,13 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
         <form onSubmit={submit} className="space-y-3">
           {!progress?.needsContact && (
             <label className="grid gap-1.5 text-sm font-medium">
-              {phase === "follow_up" ? "回复拾主" : "归属描述"}
+              {phase === "follow_up" ? "回复上报人" : "车辆归属描述"}
               <textarea className="campus-control" required rows={3} maxLength={600} value={text}
                 onChange={event => setText(event.target.value)} disabled={busy}
-                placeholder={phase === "follow_up" ? "回复拾主的问题" : "请写未公开特征，如内侧标记、卡号后四位或贴纸位置，避免只写公开外观。"} />
+                placeholder={phase === "follow_up" ? "回复上报人的追问" : "请填写未公开特征，如车架号后四位、隐藏改装细节、贴纸位置或购车凭证特征，避免只写公开外观。"} />
             </label>
           )}
-          {canSubmit && !progress?.needsContact && lostPosts.length > 0 && <label className="grid gap-1">关联我的寻物启事
+          {canSubmit && !progress?.needsContact && lostPosts.length > 0 && <label className="grid gap-1">关联我的寻车启事
             <select className="campus-control" value={lostItemId} onChange={e => setLostItemId(e.target.value)}>
               <option value="">不关联</option>{lostPosts.map(post => <option key={post.id} value={post.id}>{post.title}</option>)}
             </select></label>}
@@ -130,7 +130,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
               <input className="campus-control" type="text" autoComplete="off" required maxLength={25}
                 value={contact} onChange={event => setContact(event.target.value)} disabled={busy}
                 placeholder="手机号或微信号" />
-              <span className="text-xs font-normal text-campus-muted">拾主通过后才可查看。</span>
+              <span className="text-xs font-normal text-campus-muted">上报人通过后才可查看。</span>
             </label>
           )}
           <button className="campus-button w-full sm:w-auto" disabled={busy} type="submit">
@@ -167,10 +167,10 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
       )}
       {(phase === "approved" || phase === "resolved") && (
         <div className="space-y-3 border-y border-campus-line py-3">
-          <p role="status" className="font-semibold">{phase === "approved" ? "拾主已通过认领" : "双方已确认交接完成"}</p>
+          <p role="status" className="font-semibold">{phase === "approved" ? "上报人已通过认领" : "双方已确认交接完成"}</p>
           {progress?.contactInfo && (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="wrap-break-word text-sm">拾主联系方式：{progress.contactInfo}</p>
+              <p className="wrap-break-word text-sm">上报人联系方式：{progress.contactInfo}</p>
               <button type="button" className="campus-button campus-button--secondary" onClick={async () => {
                 setCopyStatus(await copyText(progress.contactInfo!) ? "已复制" : "请长按复制");
               }}>{copyStatus || "复制"}</button>
@@ -187,12 +187,12 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
             </form>
           )}
           {progress?.handoffCode && !progress.finderConfirmed && (
-            <p className="text-sm">当面向拾主出示交接码 <strong className="tracking-wider tabular-nums">{progress.handoffCode}</strong></p>
+            <p className="text-sm">当面向上报人出示交接码 <strong className="tracking-wider tabular-nums">{progress.handoffCode}</strong></p>
           )}
           {phase === "approved" && (
             <button type="button" className="campus-button" disabled={busy || !progress?.finderConfirmed}
               onClick={() => void send({ action: "received", itemId: item.id })}>
-              {progress?.finderConfirmed ? "确认已交接" : "等待拾主核对交接码"}
+              {progress?.finderConfirmed ? "确认已交接" : "等待上报人核对交接码"}
             </button>
           )}
         </div>
@@ -205,7 +205,7 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
             <button type="button" className="text-sm font-semibold text-campus-brand" onClick={() => {
               switchRole("finder");
               router.push("/me");
-            }}>切换拾主视角</button>
+            }}>切换上报人视角</button>
           )}
         </div>
       )}

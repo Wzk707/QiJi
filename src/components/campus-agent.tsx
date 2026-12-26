@@ -46,21 +46,21 @@ interface CampusAgentProps {
 const storageKey = "campus:agent-conversations";
 const storageEvent = "campus:agent-conversations-changed";
 const emptyHistory = "{}";
-const labels = { item: "物品", features: "特征", place: "地点", time: "时间" };
+const labels = { item: "车辆", features: "特征", place: "停放点", time: "时间" };
 const startersByIntent: Record<PostType, readonly string[]> = {
   lost: [
-    "昨天在图书馆丢了一把黑色折叠伞",
-    "午饭后在中区食堂掉了白色蓝牙耳机",
-    "在操场捡到一个绿色水杯，查一下有没有人丢",
+    "昨天在中11楼食堂门口丢了白色捷安特",
+    "在李文正图书馆东侧车棚丢了薄荷绿爱玛电动车",
+    "在弘文楼门口发现一辆无人认领的黑红色美利达山地车",
   ],
   found: [
-    "在图书馆捡到一把黑色折叠伞，查一下有没有人丢",
-    "在操场捡到一个水杯，帮我找失主",
-    "在中区食堂捡到白色蓝牙耳机",
+    "在中11楼食堂门口发现一辆无人认领的白色捷安特",
+    "在东区食堂门口发现一辆长期停放的黑色电动车",
+    "在李文正图书馆旁发现一辆灰色九号滑板车",
   ],
 };
 const quickRepliesByField: Partial<Record<(typeof AGENT_FIELDS)[number], readonly string[]>> = {
-  place: ["李文正图书馆", "中区食堂", "弘文楼", "中区大操场", "东区食堂", "记不清地点"],
+  place: ["中11楼食堂门口", "李文正图书馆", "弘文楼", "中区大操场", "东区食堂", "记不清停放点"],
   time: ["今天", "昨天", "前天", "记不清时间"],
   features: ["没有明显特征，直接找"],
 };
@@ -164,14 +164,14 @@ function buildPublishHref(details: AgentDetails, intent: PostType) {
   const featureParts = (details.features ?? "").split(/[、，, ]+/u).map(part => part.trim()).filter(Boolean);
   const shortModifier = featureParts.find(part => part !== color && part.length <= 4 && !/贴纸|挂件|划痕/u.test(part));
   if (details.item) {
-    const base = details.item === "伞" ? (shortModifier ? "伞" : "雨伞") : details.item;
+    const base = details.item;
     const prefix = [
       color && !base.includes(color) ? color : "",
       shortModifier && !base.includes(shortModifier) ? shortModifier : "",
     ].join("");
     query.title = `${prefix}${base}`.slice(0, 90);
   }
-  const verb = intent === "found" ? "拾到" : "遗失";
+  const verb = intent === "found" ? "发现" : "遗失";
   const parts: string[] = [];
   if (details.time) parts.push(details.time);
   if (details.place) parts.push(`在${details.place}`);
@@ -426,7 +426,7 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
     setText("");
     setPhoto(undefined);
     if (fileInput.current) fileInput.current.value = "";
-    const displayQuestion = message || "已上传物品照片";
+    const displayQuestion = message || "已上传车辆照片";
     const isDirectSearch = /就这些|只有这些|开始找|先帮我找|直接找|开始匹配|立即查/u.test(message);
     const waitingLabel = image ? "正在识别照片" : isDirectSearch ? "正在检索匹配" : "正在思考中";
     setWaiting({ text: displayQuestion, photoUrl: image?.dataUrl, label: waitingLabel });
@@ -465,7 +465,7 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
       }
       const changedFields = AGENT_FIELDS.filter(field => result.draft.details[field] && result.draft.details[field] !== current.draft.details[field]);
       if (targetId !== current.id) {
-        announce("已打开原寻物任务");
+        announce("已打开原寻车任务");
       } else if (changedFields.length) {
         announce(`已记录：${changedFields.map(field => labels[field]).join("、")}`);
       }
@@ -552,7 +552,7 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
             </dl>
             {publishHref && (
               <Link href={publishHref} className="campus-button mt-3 w-full text-xs">
-                {isFound ? "带入线索发布招领" : "带入线索发布寻物"}
+                {isFound ? "带入线索上报无主车" : "带入线索发布寻车"}
               </Link>
             )}
             {hasHistory && (
@@ -624,7 +624,7 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
                             >
                               <span className="flex items-center gap-1.5 min-w-0">
                                 <span className="agent-thread-badge" data-type={itemFound ? "found" : "lost"}>
-                                  {itemFound ? "招领" : "寻物"}
+                                  {itemFound ? "无主车" : "寻车"}
                                 </span>
                                 <span className="truncate text-[13px] font-semibold text-campus-ink">{title}</span>
                               </span>
@@ -655,20 +655,20 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
           </div>
         </aside>
 
-        <section className="agent-chat" aria-label="小智对话">
+        <section className="agent-chat" aria-label="小智寻车助手对话">
           <div className="agent-chat-bar">
             <div className="flex items-center gap-2">
-              <h1 className="text-base font-bold text-campus-ink">小智</h1>
-              <span className="text-xs text-campus-muted">{isFound ? "招领值班" : "寻物值班"}</span>
+              <h1 className="text-base font-bold text-campus-ink">小智寻车助手</h1>
+              <span className="text-xs text-campus-muted">{isFound ? "无主车辆值班" : "寻车值班"}</span>
             </div>
             <div className="flex items-center gap-2">
               {!conversation?.started && !turns.length ? (
                 <div className="clean-tabs" role="group" aria-label="对话模式">
                   <button type="button" aria-pressed={!isFound} onClick={() => switchIntent("lost")}>
-                    我丢了
+                    我丢车了
                   </button>
                   <button type="button" aria-pressed={isFound} onClick={() => switchIntent("found")}>
-                    我捡到
+                    发现无主车
                   </button>
                 </div>
               ) : (
@@ -701,8 +701,8 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
               <p className="agent-bubble">
                 <span className="sr-only">小智</span>
                 {isFound
-                  ? "捡到了什么物品？发照片或说说特征与地点，我帮你查找失主。"
-                  : "丢了或捡到物品都可以直接发消息或照片，我帮你检索核对。"}
+                  ? "发现了什么无主车辆？发照片或说说品牌、颜色与停放点，我帮你查找车主。"
+                  : "丢车或发现无主车辆都可以直接发消息或照片，我帮你跨模态检索并持续留意。"}
               </p>
             </li>
             {!turns.length && !waiting && !conversation?.started && (
@@ -723,7 +723,7 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
                   <div className="agent-bubble agent-user">
                     <span className="sr-only">你</span>
                     {thumb && (
-                      <Image unoptimized src={thumb} alt="上传的物品照片" width={200} height={140}
+                      <Image unoptimized src={thumb} alt="上传的车辆照片" width={200} height={140}
                         className="mb-2 max-h-40 w-auto rounded-lg object-cover" />
                     )}
                     <p>{turn.question}</p>
@@ -740,17 +740,17 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
             {conversation?.started && publishHref && (
               <li className="agent-publish-card">
                 <p className="min-w-0 text-sm font-semibold text-campus-ink">
-                  {isFound ? `发布「${details.item}」招领` : `发布「${details.item}」寻物启事`}
+                  {isFound ? `上报「${details.item}」无主车辆` : `发布「${details.item}」寻车启事`}
                 </p>
                 <Link href={publishHref} className={isFound ? "campus-button min-h-9 shrink-0 px-3.5 text-xs" : "campus-button campus-button--secondary min-h-9 shrink-0 px-3.5 text-xs"}>
-                  {isFound ? "发布招领 ›" : "发布寻物 ›"}
+                  {isFound ? "上报无主车 ›" : "发布寻车 ›"}
                 </Link>
               </li>
             )}
             {views?.updates.map(match => (
               <li key={match.item.id} className="agent-matches agent-live-push space-y-2">
                 <span className="status-tag" data-status="open">
-                  {isFound ? "新寻物提醒" : "新招领提醒"}
+                  {isFound ? "新寻车提醒" : "新无主车辆提醒"}
                 </span>
                 <MatchCards matches={[match]} />
               </li>
@@ -793,12 +793,12 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
                     ? "任务已失效"
                     : monitorState === "temporary_error"
                       ? "暂时无法检查"
-                      : isFound ? "持续留意新寻物中" : "持续留意新招领中"}
+                      : isFound ? "持续留意新寻车中" : "持续留意新无主车辆中"}
                 </p>
                 <div className="flex shrink-0 items-center gap-1.5">
                   {publishHref && (
                     <Link href={publishHref} className="agent-mini-btn">
-                      {isFound ? "发布招领" : "发布寻物"}
+                      {isFound ? "上报无主车" : "发布寻车"}
                     </Link>
                   )}
                   <button type="button" className="agent-mini-btn hidden md:inline-flex"
@@ -858,12 +858,12 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
             {!conversation?.started && Boolean(details.item) && (
               <div className="flex flex-wrap items-center gap-2">
                 <button className="agent-start" type="button" disabled={Boolean(waiting)}
-                  onClick={() => void send(isFound ? "帮我查失主" : "开始找")}>
-                  {isFound ? "就这些，立即查找失主 ›" : "就这些，立即查找 ›"}
+                  onClick={() => void send(isFound ? "帮我查车主" : "开始找")}>
+                  {isFound ? "就这些，立即查找车主 ›" : "就这些，立即查找 ›"}
                 </button>
                 {publishHref && (
                   <Link href={publishHref} className="px-1 text-xs font-semibold text-campus-brand hover:underline">
-                    {isFound ? "直接发布招领" : "直接发布寻物"}
+                    {isFound ? "直接上报无主车" : "直接发布寻车"}
                   </Link>
                 )}
               </div>

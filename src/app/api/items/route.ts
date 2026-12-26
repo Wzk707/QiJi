@@ -148,8 +148,8 @@ export function POST(request: Request): Promise<Response> {
               itemId: record.item.id,
               title: record.item.title,
               text: record.item.type === "found"
-                ? `有新招领与你的寻物启事「${target.item.title}」高度匹配（${score}%），点击查看并认领。`
-                : `有新寻物启事与你的招领「${target.item.title}」高度匹配（${score}%），点击查看详情。`,
+                ? `有新无主车辆上报与你的寻车记录「${target.item.title}」高度匹配（${score}%），点击查看并核验认领。`
+                : `有新寻车报失与你上报的无主车辆「${target.item.title}」高度匹配（${score}%），点击查看详情。`,
               createdAt: now,
             });
           }

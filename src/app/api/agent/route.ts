@@ -88,12 +88,12 @@ export function POST(request: Request) {
       : undefined;
     const defaultReply = intent === "found"
       ? (task.initial.length
-        ? "帮你查到可能匹配的寻物启事了。已开启持续监控，有新寻物发布也会自动提醒；也可以点下方按钮一键发布失物招领。"
-        : "暂时还没有匹配的寻物启事。已帮你持续盯着，有新寻物发布会自动提醒；建议点下方按钮一键发布失物招领，方便失主认领。")
+        ? "帮你查到可能匹配的寻车记录了。已开启持续留意，有新报失也会自动提醒；也可以点下方按钮一键上报无主车辆。"
+        : "暂时还没有匹配的寻车记录。已帮你持续留意，有新报失会自动提醒；建议点下方按钮一键上报无主车辆，方便车主认领。")
       : (task.initial.length
-        ? "帮你建好寻物任务了。先看看这几件可能匹配的物品。已帮你持续盯着，有新招领会自动比对。"
-        : "帮你建好寻物任务了。暂时没有合适的结果。已帮你持续盯着，有新招领会自动比对。");
-    const reply = task.id !== id ? "已有相同物品和地点的寻物任务，已为你打开原任务。" : updatedNotice ?? defaultReply;
+        ? "帮你建好寻车任务了。先看看这几辆可能匹配的车辆。已帮你持续留意，有新无主车辆上报会自动比对。"
+        : "帮你建好寻车任务了。暂时没有合适的结果。已帮你持续留意，有新无主车辆上报会自动比对。");
+    const reply = task.id !== id ? "已有相同车辆和地点的寻车任务，已为你打开原任务。" : updatedNotice ?? defaultReply;
     return json<AgentTurnResult>({ draft: { intent, details: task.details, asked: turn.draft.asked }, reply, task });
   });
 }
@@ -104,7 +104,7 @@ export function GET(request: Request) {
     if (!session) throw new ApiError(401, "session_required", "请刷新页面开启演示会话。");
     const id = taskId(new URL(request.url).searchParams.get("task") ?? undefined);
     const task = getAgentTask(await readDatabase(), id, session);
-    if (!task) throw new ApiError(404, "agent_task_missing", "没有找到这条寻物任务。");
+    if (!task) throw new ApiError(404, "agent_task_missing", "没有找到这条寻车任务。");
     return json(task);
   });
 }

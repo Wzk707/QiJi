@@ -3,7 +3,7 @@ import { itemHref } from "@/lib/api-client";
 import { formatItemLocation, type ItemStatus, type PostType, type PublicItem } from "@/types/api";
 import { ItemThumb } from "./item-thumb";
 
-export const itemTypeLabels: Record<PostType, string> = { found: "失物招领", lost: "寻物启事" };
+export const itemTypeLabels: Record<PostType, string> = { found: "无主车辆", lost: "寻车" };
 export const itemStatusLabels: Record<ItemStatus, string> = {
   open: "待认领", verifying: "核验中", claimed: "已认领", resolved: "已找回",
 };
@@ -38,7 +38,7 @@ export function ItemRow({ item }: { item: PublicItem }) {
             </Link>
           </h3>
           <span className="type-text shrink-0" data-type={item.type}>
-{item.status === "open" ? (item.type === "found" ? "招领" : "寻物") : itemStatusLabel(item.status, item.type)}
+            {item.status === "open" ? (item.type === "found" ? "无主车" : "寻车") : itemStatusLabel(item.status, item.type)}
           </span>
         </div>
         {item.description !== item.title && (

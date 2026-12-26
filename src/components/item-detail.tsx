@@ -217,7 +217,7 @@ export function ItemDetail({ id, initialItem }: { id: string; initialItem?: Publ
       </div>
 
       {!item && !error && (
-        <div className="campus-panel space-y-4 p-5" role="status" aria-label="正在加载物品详情">
+        <div className="campus-panel space-y-4 p-5" role="status" aria-label="正在加载车辆详情">
           <div className="campus-skeleton h-52 w-full" />
           <div className="campus-skeleton h-7 w-1/2" />
           <div className="campus-skeleton h-4 w-3/4" />
@@ -226,7 +226,7 @@ export function ItemDetail({ id, initialItem }: { id: string; initialItem?: Publ
 
       {error && (
         <div className="campus-panel space-y-3 p-6">
-          <h1 className="text-xl font-bold">{error.missing ? "物品不存在" : "无法加载详情"}</h1>
+          <h1 className="text-xl font-bold">{error.missing ? "车辆记录不存在" : "无法加载详情"}</h1>
           <p role="alert" className="text-sm text-campus-muted">{error.message}</p>
           {!error.missing && (
             <button type="button" className="campus-button" onClick={() => {
@@ -266,12 +266,12 @@ export function ItemDetail({ id, initialItem }: { id: string; initialItem?: Publ
 
               <dl className="mt-3.5 border-t border-slate-100 pt-1 text-sm">
                 <div className="notion-prop-row">
-                  <dt className="text-xs font-medium text-campus-muted">物品类别</dt>
+                  <dt className="text-xs font-medium text-campus-muted">车辆类型</dt>
                   <dd className="font-semibold text-campus-ink">{item.category}</dd>
                 </div>
                 {item.color && (
                   <div className="notion-prop-row">
-                    <dt className="text-xs font-medium text-campus-muted">外观颜色</dt>
+                    <dt className="text-xs font-medium text-campus-muted">车身颜色</dt>
                     <dd className="font-semibold text-campus-ink">{item.color}</dd>
                   </div>
                 )}
@@ -284,10 +284,10 @@ export function ItemDetail({ id, initialItem }: { id: string; initialItem?: Publ
               ? <ClaimFlow item={item} onStatus={updateStatus} />
               : (
                 <section className="campus-panel flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-                  <h2 className="text-sm font-semibold text-campus-ink">当前为「{role === "finder" ? "拾主" : "管理员"}」视角</h2>
+                  <h2 className="text-sm font-semibold text-campus-ink">当前为「{role === "finder" ? "上报人" : "管理员"}」视角</h2>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className="campus-button min-h-9 px-3.5 text-xs" onClick={() => switchRole("loser")}>
-                      切换失主认领
+                      切换车主认领
                     </button>
                     <Link className="campus-button campus-button--secondary min-h-9 px-3.5 text-xs" href="/me">
                       查看我的记录 ›
@@ -302,7 +302,7 @@ export function ItemDetail({ id, initialItem }: { id: string; initialItem?: Publ
               {ownsLost && (
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-campus-ink">已找回这件物品？</p>
+                    <p className="text-sm font-semibold text-campus-ink">已找回这辆车？</p>
                     {resolveError && <p role="alert" className="mt-1 text-xs text-red-800">{resolveError}</p>}
                   </div>
                   <button type="button" className="campus-button campus-button--primary-blue min-h-9 shrink-0 px-3.5 text-xs" disabled={resolving} onClick={() => void markLostResolved()}>
@@ -311,7 +311,7 @@ export function ItemDetail({ id, initialItem }: { id: string; initialItem?: Publ
                 </div>
               )}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-sm font-semibold text-campus-ink">捡到了这件物品？</h2>
+                <h2 className="text-sm font-semibold text-campus-ink">发现了这辆车？</h2>
                 <Link
                   className="campus-button min-h-9 px-3.5 text-xs"
                   href={{
@@ -325,7 +325,7 @@ export function ItemDetail({ id, initialItem }: { id: string; initialItem?: Publ
                     },
                   }}
                 >
-                  发布招领 ›
+                  上报无主车辆 ›
                 </Link>
               </div>
             </section>

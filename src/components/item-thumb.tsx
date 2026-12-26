@@ -4,25 +4,13 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import type { ItemCategory } from "@/types/api";
 
-type IconKind = "card" | "device" | "book" | "umbrella" | "bottle" | "wear" | "key" | "glasses" | "box";
+type IconKind = "bike" | "ebike" | "scooter" | "balance";
 
 function resolveIcon(title: string, category: ItemCategory): { kind: IconKind; label: string } {
-  if (/眼镜|墨镜/u.test(title)) return { kind: "glasses", label: "眼镜" };
-  if (/钥匙/u.test(title)) return { kind: "key", label: "钥匙" };
-  if (/伞/u.test(title)) return { kind: "umbrella", label: "雨伞" };
-  if (/杯|水壶/u.test(title)) return { kind: "bottle", label: "水杯" };
-  if (/卡|钱包|身份证/u.test(title)) return { kind: "card", label: "卡证" };
-  if (/耳机|U盘|u盘|硬盘|充电/u.test(title)) return { kind: "device", label: "数码" };
-  if (/笔记|书|课本|笔袋|文具/u.test(title)) return { kind: "book", label: "文具" };
-  if (/帽|围巾|手套|衣/u.test(title)) return { kind: "wear", label: "衣物" };
-  switch (category) {
-    case "证件卡包": return { kind: "card", label: "证件" };
-    case "电子数码": return { kind: "device", label: "数码" };
-    case "书籍文具": return { kind: "book", label: "文具" };
-    case "生活用品": return { kind: "bottle", label: "日用" };
-    case "衣物饰品": return { kind: "wear", label: "衣物" };
-    default: return { kind: "box", label: "物品" };
-  }
+  if (/平衡车|扭扭车/u.test(title) || category === "平衡车") return { kind: "balance", label: "平衡车" };
+  if (/滑板车/u.test(title) || category === "滑板车") return { kind: "scooter", label: "滑板车" };
+  if (/电动|电瓶|雅迪|爱玛|台铃|小牛|绿源|新日/u.test(title) || category === "电动车") return { kind: "ebike", label: "电动车" };
+  return { kind: "bike", label: "自行车" };
 }
 
 function PlaceholderSvg({ kind, size }: { kind: IconKind; size: number }) {
@@ -38,24 +26,38 @@ function PlaceholderSvg({ kind, size }: { kind: IconKind; size: number }) {
     "aria-hidden": true as const,
   };
   switch (kind) {
-    case "card":
-      return <svg {...props}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h4" /></svg>;
-    case "device":
-      return <svg {...props}><path d="M4 13a8 8 0 0 1 16 0" /><rect x="3" y="13" width="4" height="6" rx="1.5" /><rect x="17" y="13" width="4" height="6" rx="1.5" /></svg>;
-    case "book":
-      return <svg {...props}><path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2V4Z" /><path d="M9 8h5M9 12h4" /></svg>;
-    case "umbrella":
-      return <svg {...props}><path d="M4 12a8 8 0 0 1 16 0H4Z" /><path d="M12 12v6a2 2 0 0 1-4 0" /></svg>;
-    case "bottle":
-      return <svg {...props}><path d="M9 3h6v3l1.5 2v11a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2V8L9 6V3Z" /><path d="M9 6h6" /></svg>;
-    case "wear":
-      return <svg {...props}><path d="M5 14a7 7 0 0 1 14 0v2H5v-2Z" /><path d="M3 16h18" /></svg>;
-    case "key":
-      return <svg {...props}><circle cx="8" cy="14" r="3.5" /><path d="m10.8 11.2 7.7-7.7M16 6l2.5 2.5M13.5 8.5l2 2" /></svg>;
-    case "glasses":
-      return <svg {...props}><circle cx="7" cy="13" r="3" /><circle cx="17" cy="13" r="3" /><path d="M10 13h4M4 13l1-5M20 13l-1-5" /></svg>;
+    case "ebike":
+      return (
+        <svg {...props}>
+          <circle cx="6.5" cy="17" r="3" />
+          <circle cx="17.5" cy="17" r="3" />
+          <path d="M6.5 17h4l2-7h3l1.5 7M13 6h3M11 10l-1.5 3h2.5l-1 3" />
+        </svg>
+      );
+    case "scooter":
+      return (
+        <svg {...props}>
+          <circle cx="6" cy="18" r="2.2" />
+          <circle cx="18" cy="18" r="2.2" />
+          <path d="M8.2 18H16l-1.5-11h3" />
+        </svg>
+      );
+    case "balance":
+      return (
+        <svg {...props}>
+          <circle cx="6" cy="16" r="3" />
+          <circle cx="18" cy="16" r="3" />
+          <path d="M9 16h6M12 16V7M10 7h4" />
+        </svg>
+      );
     default:
-      return <svg {...props}><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M4 10h16" /></svg>;
+      return (
+        <svg {...props}>
+          <circle cx="6.5" cy="17" r="3.2" />
+          <circle cx="17.5" cy="17" r="3.2" />
+          <path d="M6.5 17 10 9.5h4.5l3 7.5M10 9.5l2.5 7.5M8.5 7.5h3" />
+        </svg>
+      );
   }
 }
 

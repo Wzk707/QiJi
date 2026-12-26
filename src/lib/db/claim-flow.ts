@@ -8,7 +8,7 @@ import { getActorPointsFromLedger, readDatabase, updateDatabase, type Database, 
 import { containsPrivateClue, privateClues, publicItem } from "./public-item";
 
 function isUnclaimedDemoReview(claim: StoredClaim) {
-  return claim.id === "demo-claim-card-review"
+  return claim.id === "demo-claim-bike-review"
     && claim.status === "pending"
     && claim.finderId === "demo:finder"
     && claim.applicantId === "demo:loser";
@@ -19,7 +19,7 @@ function bindDemoReview(database: Database, claim: StoredClaim, session: string)
   claim.finderId = `${session}:finder`;
   claim.applicantId = `${session}:loser`;
   const seedNotice = database.claimNotices?.find(
-    entry => entry.id === "demo-notice-card-review" && entry.recipient === "demo:finder",
+    entry => entry.id === "demo-notice-bike-review" && entry.recipient === "demo:finder",
   );
   if (seedNotice) seedNotice.recipient = claim.finderId;
 }
@@ -76,10 +76,10 @@ function resolveHandoff(database: Database, record: StoredItem, claim: StoredCla
   if (!claim.finderConfirmed || !claim.claimantConfirmed || claim.resolvedAt) return;
   claim.resolvedAt = claim.updatedAt = record.item.updatedAt = new Date().toISOString();
   record.item.status = "resolved";
-  const paired = database.items.find(r => r.item.id === claim.review?.lostItemId && r.item.type === "lost" && (r.ownerId === claim.applicantId || (claim.id === "demo-claim-card-review" && r.item.id === "demo-lost-card" && r.item.isDemo)));
+  const paired = database.items.find(r => r.item.id === claim.review?.lostItemId && r.item.type === "lost" && r.ownerId === claim.applicantId);
   if (paired) { paired.item.status = "resolved"; paired.item.updatedAt = claim.updatedAt; }
   if (claim.review) delete claim.review.code;
-  notice(database, record, claim.finderId, "双方已确认交接，拾主积分 +10。");
+  notice(database, record, claim.finderId, "双方已确认交接，上报人荣誉积分 +10。");
 }
 
 export async function readClaim(itemId: string, applicantId: string) {
@@ -127,11 +127,11 @@ export async function applyClaim(input: ClaimInput, applicantId: string, session
 
         (claim.review ??= {}).contact = input.contactInfo;
       } else {
-        if (!(state === "ready" || (state === "rejected" && ["open", "verifying"].includes(item.item.status))) || !brief) throw new ApiError(409, "claim_unavailable", "已有申请，或该物品当前不可认领。");
+        if (!(state === "ready" || (state === "rejected" && ["open", "verifying"].includes(item.item.status))) || !brief) throw new ApiError(409, "claim_unavailable", "已有申请，或该车辆当前不可认领。");
         if (!claim) {
           const now = new Date().toISOString();
           claim = {
-            id: randomUUID(), itemId: item.item.id, claimantName: "失主", passed: false, status: "pending",
+            id: randomUUID(), itemId: item.item.id, claimantName: "车主", passed: false, status: "pending",
             applicantId, finderId: item.ownerId ?? (item.item.isDemo ? session + ":finder" : undefined),
             createdAt: now, updatedAt: now,
           };
@@ -141,9 +141,9 @@ export async function applyClaim(input: ClaimInput, applicantId: string, session
         claim.status = "pending";
         claim.method = "manual";
         claim.evidence = input.evidence;
-        if (input.lostItemId && !database.items.some(r => r.item.id === input.lostItemId && r.ownerId === applicantId && r.item.type === "lost" && r.item.status === "open")) throw new ApiError(409, "lost_post_unavailable", "请选择自己的待找回寻物启事。");
+        if (input.lostItemId && !database.items.some(r => r.item.id === input.lostItemId && r.ownerId === applicantId && r.item.type === "lost" && r.item.status === "open")) throw new ApiError(409, "lost_post_unavailable", "请选择自己的待找回寻车记录。");
         claim.review = { contact: input.contactInfo, brief, rounds: [], lostItemId: input.lostItemId };
-        notice(database, item, claim.finderId, "有新的认领申请，请复核。");
+        notice(database, item, claim.finderId, "有新的认领车申请，请核验。");
       }
     } else if (input.action === "contact") {
       if (!claim || !["pending", "follow_up"].includes(state)) throw new ApiError(409, "claim_closed", "当前无法修改联系方式。");
@@ -155,17 +155,17 @@ export async function applyClaim(input: ClaimInput, applicantId: string, session
       }
       round.reply = input.reply;
       claim.review!.brief = brief;
-      notice(database, item, claim.finderId, "失主回复了追问，请继续复核。");
+      notice(database, item, claim.finderId, "车主回复了追问，请继续核验。");
     } else {
       if (!claim || !["approved", "resolved"].includes(state)) {
-        throw new ApiError(403, "claim_required", "请等待拾主通过认领。");
+        throw new ApiError(403, "claim_required", "请等待上报人通过认领。");
       }
       if (input.action === "note") {
         if (state !== "approved" || claim.note) throw new ApiError(409, "note_exists", "不能再添加交接留言。");
         claim.note = input.note;
-        notice(database, item, claim.finderId, "失主留下了一条交接留言。");
+        notice(database, item, claim.finderId, "车主留下了一条交接留言。");
       } else if (state === "approved") {
-        if (!claim.finderConfirmed) throw new ApiError(409, "handoff_code_required", "请先由拾主核对交接码。");
+        if (!claim.finderConfirmed) throw new ApiError(409, "handoff_code_required", "请先由上报人核对交接码。");
         claim.claimantConfirmed = true;
         resolveHandoff(database, item, claim);
       }
@@ -198,10 +198,10 @@ export async function finderUpdate(
       }
       if (claim.finderConfirmed) return { item: publicItem(record) };
       claim.finderConfirmed = true;
-      notice(database, record, claim.applicantId, "拾主已核对交接码，请确认收到物品。");
+      notice(database, record, claim.applicantId, "上报人已核对交接码，请确认收到车辆。");
     } else {
       if (!claim.evidence || (state !== "pending" && !(state === "follow_up" && input.action === "reject"))) {
-        throw new ApiError(409, "claim_closed", "请等待失主回复，或刷新申请状态。");
+        throw new ApiError(409, "claim_closed", "请等待车主回复，或刷新申请状态。");
       }
       if (input.action === "ask") {
         const rounds = review.rounds ??= [];
@@ -210,14 +210,14 @@ export async function finderUpdate(
           throw new ApiError(400, "claim_question_private", "追问不能包含验证答案或联系方式。");
         }
         rounds.push({ id: randomUUID(), question: input.question });
-        notice(database, record, claim.applicantId, "拾主发来一条追问，请回复。");
+        notice(database, record, claim.applicantId, "上报人发来一条追问，请回复。");
       } else if (input.action === "reject") {
         if (input.reason && containsPrivateClue(input.reason, [...privateClues(record), record.contactInfo ?? "", review.contact ?? ""])) throw new ApiError(400, "private_reason", "理由中请勿包含验证答案或联系方式。");
         review.reason = input.reason;
         claim.status = "rejected";
-        notice(database, record, claim.applicantId, "拾主拒绝了你的认领申请。");
+        notice(database, record, claim.applicantId, "上报人拒绝了你的认领申请。");
       } else {
-        if (!review.contact) throw new ApiError(409, "claim_contact_required", "请等待失主补充私密联系方式。");
+        if (!review.contact) throw new ApiError(409, "claim_contact_required", "请等待车主补充私密联系方式。");
         claim.status = "approved";
         claim.method = "manual";
         claim.passed = true;
@@ -227,9 +227,9 @@ export async function finderUpdate(
         for (const other of database.claims) {
           if (other.id === claim.id || other.itemId !== claim.itemId || other.status !== "pending") continue;
           other.status = "rejected";
-          notice(database, record, other.applicantId, "这件物品已有认领结果，你的申请已结束。");
+          notice(database, record, other.applicantId, "这辆车已有认领结果，你的申请已结束。");
         }
-        notice(database, record, claim.applicantId, "拾主通过了你的认领申请，请查看联系方式和交接码。");
+        notice(database, record, claim.applicantId, "上报人通过了你的认领申请，请查看联系方式和交接码。");
       }
     }
     claim.updatedAt = new Date().toISOString();
@@ -245,7 +245,7 @@ export async function myCampus(id: string, role: string): Promise<MyCampus> {
   if (role === "finder") {
     for (const record of database.items) {
       const item = publicItem(record);
-      if (item.isDemo && item.type === "found" && ["demo-found-umbrella", "demo-found-earbuds", "demo-found-card"].includes(item.id)) {
+      if (item.isDemo && item.type === "found" && ["demo-found-giant-white", "demo-found-merida-black", "demo-found-aima-mint"].includes(item.id)) {
         owned.set(item.id, item);
       }
     }
@@ -287,9 +287,9 @@ export async function myCampus(id: string, role: string): Promise<MyCampus> {
   }
   const awaitingReview = new Set(reviews.filter(entry => entry.phase === "pending").map(entry => entry.item.id));
   const notifications = (database.claimNotices ?? [])
-    .filter(entry => role !== "finder" || !/请.*复核|人工认领复核申请/u.test(entry.text) || awaitingReview.has(entry.itemId))
+    .filter(entry => role !== "finder" || !/请.*(?:复核|核验)|人工认领复核申请/u.test(entry.text) || awaitingReview.has(entry.itemId))
     .filter(entry => entry.recipient === (role === "admin" ? "admin" : id)
-      || (role === "finder" && entry.id === "demo-notice-card-review" && entry.recipient === "demo:finder"))
+      || (role === "finder" && entry.id === "demo-notice-bike-review" && entry.recipient === "demo:finder"))
     .reverse().map(({ id, itemId, title, text, createdAt }) => ({ id, itemId, title, text, createdAt }));
   const ledgerPoints = role === "finder" ? getActorPointsFromLedger(id) : undefined;
   return {

@@ -3,6 +3,7 @@ import type {
   CreateItemInput, ItemResponse, ItemsQuery, ItemListResponse, MatchInput, MatchResult,
 } from "@/types/api";
 import type { AgentDraft, AgentHistoryEntry, AgentTask, AgentTurnResult } from "@/types/agent";
+import type { CreateBikeInput, CreateViolationInput, OwnerBikeProfile, ParkingViolation, ParkingZoneStat, PublicBikeProfile } from "@/types/bike";
 import type { ClaimInput, ClaimProgress, FinderInput, MyCampus } from "@/types/claim";
 
 export class CampusApiError extends Error {
@@ -134,5 +135,35 @@ export const campusApi = {
   },
   diagnostics(signal?: AbortSignal) {
     return personal<AdminDiagnostics>("/admin/diagnostics", "admin", { signal });
+  },
+  bikes(role: DemoRole, signal?: AbortSignal) {
+    return personal<{ bikes: OwnerBikeProfile[] }>("/bikes", role, { signal });
+  },
+  createBike(input: CreateBikeInput, role: DemoRole) {
+    return personal<{ bike: OwnerBikeProfile }>("/bikes", role, { method: "POST", body: JSON.stringify(input) });
+  },
+  deleteBike(id: string, role: DemoRole) {
+    return personal<{ deleted: true; bikeId: string }>(`/bikes/${encodeURIComponent(id)}`, role, { method: "DELETE" });
+  },
+  publicBike(id: string, signal?: AbortSignal) {
+    return request<{ bike: PublicBikeProfile }>(`/bikes/${encodeURIComponent(id)}`, { signal });
+  },
+  sendBikeMessage(id: string, content: string) {
+    return request<{ ok: true }>(`/bikes/${encodeURIComponent(id)}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ content }),
+    });
+  },
+  violations(signal?: AbortSignal) {
+    return request<{ violations: ParkingViolation[] }>("/violations", { signal });
+  },
+  createViolation(input: CreateViolationInput, role: DemoRole) {
+    return personal<{ violation: ParkingViolation }>("/violations", role, { method: "POST", body: JSON.stringify(input) });
+  },
+  resolveViolation(id: string) {
+    return personal<{ violation: ParkingViolation }>(`/violations/${encodeURIComponent(id)}`, "admin", { method: "PATCH" });
+  },
+  parkingZones(signal?: AbortSignal) {
+    return request<{ zones: ParkingZoneStat[] }>("/parking-zones", { signal });
   },
 };

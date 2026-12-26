@@ -3,8 +3,9 @@ import { readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Claim, ResetDemoResult, StoredItem } from "@/types/api";
+import type { BikeProfile, ParkingViolation } from "@/types/bike";
 import { legacyDemoPlace } from "@/types/api";
-import { seedItems } from "./seed";
+import { seedBikes, seedItems, seedViolations } from "./seed";
 import { syncSeedEmbeddings } from "./seed-embeddings";
 import { writeJson } from "./json-file";
 import { privateVerification } from "./verification";
@@ -34,6 +35,8 @@ export interface Database {
   agentTasks?: StoredAgentTask[];
   agentPhotoDrafts?: AgentPhotoDraft[];
   claimNotices?: Array<ClaimNotice & { recipient: string }>;
+  bikes?: BikeProfile[];
+  violations?: ParkingViolation[];
 }
 
 export interface StorageEngineInfo {
@@ -114,32 +117,34 @@ function getOrOpenSqlite(): SqliteEngine | undefined {
 
 async function initialDatabase(previous?: StoredItem[]): Promise<Database> {
   const items = seedItems();
+  const bikes = seedBikes();
+  const violations = seedViolations();
   await syncSeedEmbeddings(config.seedCacheFile, items, previous);
-  const demoCard = items.find(({ item }) => item.id === "demo-found-card");
+  const demoBike = items.find(({ item }) => item.id === "demo-found-giant-white");
   const now = new Date(Date.now() - 45 * 60_000).toISOString();
-  const demoClaims: StoredClaim[] = demoCard ? [{
-    id: "demo-claim-card-review",
-    itemId: demoCard.item.id,
-    claimantName: "失主（演示）",
+  const demoClaims: StoredClaim[] = demoBike ? [{
+    id: "demo-claim-bike-review",
+    itemId: demoBike.item.id,
+    claimantName: "车主",
     passed: false,
     status: "pending",
     method: "manual",
-    evidence: "校园卡套是深蓝色带挂绳的，夹层里面贴了一张橘色小猫咪贴纸，应该是在弘文楼二楼饮水机旁掉的。",
+    evidence: "这辆白色捷安特是我的，车架号后四位是 7429，车座下面贴了一张荧光绿的小贴纸，后轮用的是黑色U型锁。",
     applicantId: "demo:loser",
     finderId: "demo:finder",
     createdAt: now,
     updatedAt: now,
-    review: { contact: "DemoOwner251", lostItemId: "demo-lost-card" },
+    review: { contact: "DemoOwner251" },
   }] : [];
-  const demoNotices = demoCard ? [{
-    id: "demo-notice-card-review",
+  const demoNotices = demoBike ? [{
+    id: "demo-notice-bike-review",
     recipient: "demo:finder",
-    itemId: demoCard.item.id,
-    title: demoCard.item.title,
-    text: "有失主提交了人工认领复核申请，请核对夹层贴纸线索后决定是否解锁联系方式。",
+    itemId: demoBike.item.id,
+    title: demoBike.item.title,
+    text: "有车主提交了防冒领车核验申请，请核对车架号与隐藏特征后决定是否解锁联系方式。",
     createdAt: now,
   }] : [];
-  return { version: 1, items, claims: demoClaims, claimNotices: demoNotices };
+  return { version: 1, items, claims: demoClaims, claimNotices: demoNotices, bikes, violations };
 }
 
 function restoreClaimState(database: Database): Database {

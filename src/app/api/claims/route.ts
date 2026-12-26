@@ -29,7 +29,7 @@ export function POST(request: Request) {
       case "submit": {
         const contactInfo = requiredString(body.contactInfo, "私密联系方式", 25);
         if (!/^(?:1\d{10}|[A-Za-z][A-Za-z0-9_-]{5,19})$/u.test(contactInfo)) invalid("请输入有效手机号或微信号。");
-        input = action === "contact" ? { action, itemId, contactInfo } : { action, itemId, evidence: requiredString(body.evidence, "归属描述", 600), lostItemId: optionalString(body.lostItemId, "寻物启事", 80), contactInfo };
+        input = action === "contact" ? { action, itemId, contactInfo } : { action, itemId, evidence: requiredString(body.evidence, "归属描述", 600), lostItemId: optionalString(body.lostItemId, "寻车启事", 80), contactInfo };
         break;
       }
       case "reply":

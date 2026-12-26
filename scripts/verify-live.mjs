@@ -64,7 +64,11 @@ async function verify(origin) {
         "弘文楼筛选结果与广场不符");
     }],
     ["/api/stats", stats],
-    ...["/", "/agent", "/publish", "/stats", "/me"].map(path => [path]),
+    ["/api/parking-zones", data => {
+      check(isObject(data) && Array.isArray(data.zones) && data.zones.length > 0, "停放区列表异常");
+      return `停放区 ${data.zones.length} 个`;
+    }],
+    ...["/", "/agent", "/publish", "/bikes", "/stats", "/me"].map(path => [path]),
   ];
   let passed = 0;
   for (const [path, validate] of routes) {
@@ -80,7 +84,7 @@ async function verify(origin) {
       check(mime === (validate ? "application/json" : "text/html"), "响应类型异常");
       let detail;
       if (validate) detail = validate(await response.json());
-      else check((await response.text()).includes("智寻校园"), "未识别到智寻校园页面");
+      else check((await response.text()).includes("骑迹"), "未识别到骑迹页面");
       console.log(`[通过] GET ${path}${detail ? "　" + detail : ""}`);
       passed++;
     } catch (error) {

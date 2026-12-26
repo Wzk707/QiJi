@@ -1,6 +1,6 @@
 export const POST_TYPES = ["lost", "found"] as const;
 export const ITEM_STATUSES = ["open", "verifying", "claimed", "resolved"] as const;
-export const ITEM_CATEGORIES = ["电子数码", "证件卡包", "生活用品", "书籍文具", "衣物饰品", "其他"] as const;
+export const ITEM_CATEGORIES = ["自行车", "电动车", "滑板车", "平衡车"] as const;
 export const CAMPUS_LOCATIONS = ["图书馆", "教学楼", "食堂", "操场", "宿舍区", "其他"] as const;
 
 export type PostType = (typeof POST_TYPES)[number];
@@ -141,8 +141,7 @@ export function findCampusLandmark(text: string) {
 }
 
 export function legacyDemoPlace(id: string, existing?: CampusPlaceId): CampusPlaceId | undefined {
-  const mapping: Record<string, CampusPlaceId> = { "demo-found-keys": "qinyuan-6", "demo-lost-keys": "qinyuan-6", "demo-lost-scarf": "qinyuan-12" };
-  return mapping[id] ?? campusPlace(existing)?.id;
+  return campusPlace(existing)?.id;
 }
 
 export interface PublicItem {

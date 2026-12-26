@@ -66,10 +66,10 @@ export function PATCH(request: Request, context: Context): Promise<Response> {
           requestId, actorId: viewer.id, actorRole: viewer.role,
           action: "item.update", resourceType: "item", resourceId: id, outcome: "denied",
         });
-        throw new ApiError(403, "item_update_forbidden", "只有发布者或已授权管理员可以更新这条寻物启事。");
+        throw new ApiError(403, "item_update_forbidden", "只有车主本人或已授权管理员可以更新这条寻车记录。");
       }
       if (nextStatus !== "resolved") {
-        throw new ApiError(400, "invalid_status", "仅支持将寻物启事标记为已找回。");
+        throw new ApiError(400, "invalid_status", "仅支持将寻车记录标记为已找回。");
       }
       if (record.item.status === "resolved") return { item: record.item };
       record.item.status = "resolved";

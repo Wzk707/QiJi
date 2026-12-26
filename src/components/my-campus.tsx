@@ -186,20 +186,20 @@ function MyCampusView({ role }: { role: DemoRole }) {
         <div className="campus-width flex items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold tracking-tight text-white">{roleTitles[role]}</h1>
-            <p className="mt-0.5 text-xs text-white/65">PTU 校园服务</p>
+            <p className="mt-0.5 text-xs text-white/65">PTU AI 校园自行车管理</p>
           </div>
           <div className="flex items-center gap-2">
             <div className="navy-role-pill">
-              <label htmlFor="demo-role" className="sr-only">切换视角</label>
+              <label htmlFor="demo-role" className="text-[11px] font-medium text-white/75 pl-2 pr-1 hidden sm:inline">答辩演示视角</label>
               <select
                 id="demo-role"
-                aria-label="切换视角"
+                aria-label="答辩演示视角"
                 className="navy-role-select"
                 value={role}
                 onChange={(event) => switchRole(event.target.value as DemoRole)}
               >
-                <option value="loser">失主视角</option>
-                <option value="finder">拾主视角</option>
+                <option value="loser">车主视角</option>
+                <option value="finder">上报人视角</option>
                 <option value="admin">管理员视角</option>
               </select>
             </div>
@@ -251,7 +251,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                         <dd><span className={`health-pill ${health.zhipuConfigured ? "health-pill--ok" : "health-pill--warn"}`}>{health.zhipuConfigured ? "正常运行" : "离线降级"}</span></dd>
                       </div>
                       <div className="health-item">
-                        <dt>物品检索服务</dt>
+                        <dt>车辆检索服务</dt>
                         <dd><span className={`health-pill ${health.dashscopeConfigured ? "health-pill--ok" : "health-pill--warn"}`}>{health.dashscopeConfigured ? "正常运行" : "关键词模式"}</span></dd>
                       </div>
                       <div className="health-item">
@@ -262,10 +262,8 @@ function MyCampusView({ role }: { role: DemoRole }) {
                     {diagnostics && (
                       <div className="mt-4 space-y-3 border-t border-slate-100 pt-3.5">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-campus-muted">
-                          <span className="font-semibold text-campus-ink">运行指标与审计</span>
-                          <span>
-                            {diagnostics.storage.engine === "sqlite" ? `SQLite WAL · v${diagnostics.storage.schemaVersion}` : diagnostics.storage.engine}
-                          </span>
+                          <span className="font-semibold text-campus-ink">服务运行指标与审计</span>
+                          <Link href="/bikes" className="font-semibold text-campus-brand hover:underline">处理违规停放 ›</Link>
                         </div>
                         <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                           <div className="rounded-lg bg-slate-50 p-2.5">
@@ -344,7 +342,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                           </div>
                           {entry.evidence && (
                             <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700 wrap-break-word">
-                              <span className="font-semibold text-campus-muted">失主线索：</span>{entry.evidence}
+                              <span className="font-semibold text-campus-muted">车主线索：</span>{entry.evidence}
                             </p>
                           )}
                           {entry.note && (
@@ -377,10 +375,10 @@ function MyCampusView({ role }: { role: DemoRole }) {
                               {entry.rounds?.map(round => (
                                 <div key={round.id}>
                                   <p><strong>追问：</strong>{round.question}</p>
-                                  <p><strong>失主回复：</strong>{round.reply || "待回复"}</p>
+                                  <p><strong>车主回复：</strong>{round.reply || "待回复"}</p>
                                 </div>
                               ))}
-                              {entry.needsContact && <p>等待失主补充私密联系方式。</p>}
+                              {entry.needsContact && <p>等待车主补充私密联系方式。</p>}
                               {reviewDraft?.id === entry.id && (
                                 <form className="space-y-2" onSubmit={event => {
                                   event.preventDefault();
@@ -450,15 +448,15 @@ function MyCampusView({ role }: { role: DemoRole }) {
                               )}
                             </div>
                           )}
-                          {entry.contactInfo && <p className="text-sm wrap-break-word">失主联系方式：{entry.contactInfo}</p>}
+                          {entry.contactInfo && <p className="text-sm wrap-break-word">车主联系方式：{entry.contactInfo}</p>}
                           {entry.phase === "approved" && (
                             <div className="flex flex-wrap items-center justify-between gap-2.5">
                               <div className="flex flex-wrap gap-1.5 text-xs">
                                 <span className={`handoff-pill ${entry.claimantConfirmed ? "handoff-pill--done" : ""}`}>
-                                  {entry.claimantConfirmed ? "失主已确认" : "待失主确认"}
+                                  {entry.claimantConfirmed ? "车主已确认" : "待车主确认"}
                                 </span>
                                 <span className={`handoff-pill ${entry.finderConfirmed ? "handoff-pill--done" : ""}`}>
-                                  {entry.finderConfirmed ? "拾主已确认" : "待拾主确认"}
+                                  {entry.finderConfirmed ? "上报人已确认" : "待上报人确认"}
                                 </span>
                               </div>
                               {!entry.finderConfirmed ? (
@@ -466,7 +464,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                                   event.preventDefault();
                                   if (handoffDraft?.id === entry.id) void handleReview(entry.id, { action: "handed", code: handoffDraft.code });
                                 }}>
-                                  <input className="campus-control w-28" aria-label="失主交接码" placeholder="4 位交接码"
+                                  <input className="campus-control w-28" aria-label="车主交接码" placeholder="4 位交接码"
                                     inputMode="numeric" required pattern="[0-9]{4}" maxLength={4}
                                     value={handoffDraft?.id === entry.id ? handoffDraft.code : ""}
                                     onChange={event => setHandoffDraft({ id: entry.id, code: event.target.value })} />
@@ -475,7 +473,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                               ) : !entry.claimantConfirmed ? (
                                 <button type="button" className="text-xs font-semibold text-campus-brand hover:underline"
                                   onClick={() => { switchRole("loser"); router.push(itemHref(entry.item.id)); }}>
-                                  切换失主确认收到 ›
+                                  切换车主确认收到 ›
                                 </button>
                               ) : null}
                             </div>
@@ -510,7 +508,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                             <p className="text-xs text-campus-muted">
                               {reviewPhaseLabel[entry.phase]}
                               {entry.rejectionReason ? ` · ${entry.rejectionReason}` : ""}
-                              {entry.phase === "approved" && entry.claimantConfirmed && " · 待拾主确认"}
+                              {entry.phase === "approved" && entry.claimantConfirmed && " · 待上报人确认"}
                             </p>
                           </div>
                         </div>
@@ -534,8 +532,8 @@ function MyCampusView({ role }: { role: DemoRole }) {
                           } catch (error) { setActionError(getErrorMessage(error)); } finally { setBusyId(undefined); }
                         }}>
                           <label className="grid gap-1.5 text-xs font-medium text-campus-ink">
-                            <span>拾主追问：{entry.rounds?.at(-1)?.question}</span>
-                            <textarea className="campus-control w-full bg-white text-sm font-normal" rows={2} required maxLength={600} name="reply" placeholder="请补充说明细节…" />
+                            <span>上报人追问：{entry.rounds?.at(-1)?.question}</span>
+                            <textarea className="campus-control w-full bg-white text-sm font-normal" rows={2} required maxLength={600} name="reply" placeholder="请补充说明车辆细节…" />
                           </label>
                           <button disabled={Boolean(busyId)} className="campus-button min-h-9 w-full text-xs sm:w-auto">
                             {busyId === entry.id ? "提交中…" : "提交回复"}
@@ -555,7 +553,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
               <section className="inset-group" aria-labelledby="me-admin-items-heading">
                 <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
                   <h2 id="me-admin-items-heading" className="text-xs font-semibold text-campus-muted">
-                    全站物品巡检{adminItems ? `（${adminItems.length}）` : ""}
+                    全站车辆巡检{adminItems ? `（${adminItems.length}）` : ""}
                   </h2>
                   <Link href="/stats" className="text-xs font-semibold text-campus-brand hover:underline">数据看板 ›</Link>
                 </div>
@@ -579,7 +577,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                     ))}
                   </ul>
                 ) : (
-                  <p className="px-4 py-3 text-sm text-campus-muted">暂无物品记录。</p>
+                  <p className="px-4 py-3 text-sm text-campus-muted">暂无车辆记录。</p>
                 )}
               </section>
             )}
@@ -687,7 +685,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                 <section key={intent} className="inset-group" aria-labelledby={`me-tasks-${intent}`}>
                   <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
                     <h2 id={`me-tasks-${intent}`} className="text-xs font-semibold text-campus-muted">
-                      {intent === "found" ? "招领任务" : "寻物任务"}（{entries.length}）
+                      {intent === "found" ? "无主车辆任务" : "寻车任务"}（{entries.length}）
                     </h2>
                     <Link href={{ pathname: "/agent", query: { intent } }} className="text-xs font-semibold text-campus-brand hover:underline">打开小智 ›</Link>
                   </div>

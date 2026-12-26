@@ -6,7 +6,7 @@ import { readDatabase } from "@/lib/db/store";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "物品详情 · 智寻校园",
+  title: "车辆详情 · 骑迹",
 };
 
 export default async function ItemDetailsPage({ params }: { params: Promise<{ id: string }> }) {

@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
 
 const roleLabel = {
-  loser: "失主",
-  finder: "拾主",
+  loser: "车主",
+  finder: "上报人",
   admin: "管理员",
 } as const;
 
