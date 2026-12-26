@@ -80,3 +80,35 @@ export interface ParkingZoneStat {
   occupancyRate: number;
   crowdLevel: "宽松" | "适中" | "紧张";
 }
+
+export type SharedBikeType = "自行车" | "电动车";
+export type SharedBikeStatus = "available" | "borrowed" | "maintenance";
+
+export interface SharedBike {
+  id: string;
+  code: string;
+  label: string;
+  vehicleType: SharedBikeType;
+  color: string;
+  parkingZoneId: CampusPlaceId;
+  parkingZoneLabel: string;
+  status: SharedBikeStatus;
+  currentBorrowerId?: string;
+  borrowedAt?: string;
+}
+
+export interface BorrowRecord {
+  id: string;
+  bikeId: string;
+  bikeCode: string;
+  bikeLabel: string;
+  vehicleType: SharedBikeType;
+  borrowerId: string;
+  fromZoneId: CampusPlaceId;
+  fromZoneLabel: string;
+  toZoneId?: CampusPlaceId;
+  toZoneLabel?: string;
+  borrowedAt: string;
+  returnedAt?: string;
+  status: "active" | "returned";
+}

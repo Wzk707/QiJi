@@ -1,5 +1,5 @@
 import type { CampusLocation, CampusPlaceId, ItemCategory, ItemStatus, PostType, StoredItem } from "@/types/api";
-import type { BikeProfile, ParkingViolation } from "@/types/bike";
+import type { BikeProfile, ParkingViolation, SharedBike } from "@/types/bike";
 
 interface SeedPost {
   id: string;
@@ -341,5 +341,20 @@ export function seedViolations(now = Date.now()): ParkingViolation[] {
       createdAt: new Date(now - 2630 * minute).toISOString(),
       resolvedAt: new Date(now - 1810 * minute).toISOString(),
     },
+  ];
+}
+
+export function seedSharedBikes(): SharedBike[] {
+  return [
+    { id: "sb-ptu-01", code: "PTU-001", label: "校内通勤单车 #01", vehicleType: "自行车", color: "晴空蓝", parkingZoneId: "weizhuang-dining", parkingZoneLabel: "中11楼（中区食堂/紫霄餐厅）", status: "available" },
+    { id: "sb-ptu-02", code: "PTU-002", label: "校内通勤单车 #02", vehicleType: "自行车", color: "晴空蓝", parkingZoneId: "weizhuang-dining", parkingZoneLabel: "中11楼（中区食堂/紫霄餐厅）", status: "available" },
+    { id: "sb-ptu-03", code: "PTU-003", label: "校内轻便电单车 #03", vehicleType: "电动车", color: "深海蓝", parkingZoneId: "library", parkingZoneLabel: "中1楼（李文正图书馆）", status: "available" },
+    { id: "sb-ptu-04", code: "PTU-004", label: "校内通勤单车 #04", vehicleType: "自行车", color: "晴空蓝", parkingZoneId: "library", parkingZoneLabel: "中1楼（李文正图书馆）", status: "available" },
+    { id: "sb-ptu-05", code: "PTU-005", label: "校内通勤单车 #05", vehicleType: "自行车", color: "银灰色", parkingZoneId: "hongwen", parkingZoneLabel: "中6楼（弘文楼）", status: "available" },
+    { id: "sb-ptu-06", code: "PTU-006", label: "校内轻便电单车 #06", vehicleType: "电动车", color: "深海蓝", parkingZoneId: "hongwen", parkingZoneLabel: "中6楼（弘文楼）", status: "available" },
+    { id: "sb-ptu-07", code: "PTU-007", label: "校内通勤单车 #07", vehicleType: "自行车", color: "晴空蓝", parkingZoneId: "linlu-8", parkingZoneLabel: "林庐8号楼", status: "available" },
+    { id: "sb-ptu-08", code: "PTU-008", label: "校内通勤单车 #08", vehicleType: "自行车", color: "银灰色", parkingZoneId: "service-center", parkingZoneLabel: "校园服务中心", status: "available" },
+    { id: "sb-ptu-09", code: "PTU-009", label: "校内轻便电单车 #09", vehicleType: "电动车", color: "深海蓝", parkingZoneId: "east-dining", parkingZoneLabel: "东区食堂", status: "available" },
+    { id: "sb-ptu-10", code: "PTU-010", label: "校内通勤单车 #10", vehicleType: "自行车", color: "晴空蓝", parkingZoneId: "linlu-dining", parkingZoneLabel: "林庐餐厅（西区食堂）", status: "maintenance" },
   ];
 }

@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { ApiError } from "@/app/api/_http";
 import { findItem } from "@/app/api/_items";
 import { localClaimBrief, summarizeClaim } from "@/lib/ai/claim-brief";
@@ -61,15 +61,10 @@ function progress(record: StoredItem, claim?: StoredClaim): ClaimProgress {
     rounds: claim?.review?.rounds,
     needsContact: Boolean(claim?.evidence && !claim.review?.contact && !claim.resolvedAt && current !== "rejected"),
     contactInfo: approved ? record.contactInfo : undefined,
-    handoffCode: current === "approved" ? claim?.review?.code : undefined,
     note: approved ? claim?.note : undefined,
     claimantConfirmed: approved ? Boolean(claim?.claimantConfirmed) : undefined,
     finderConfirmed: approved ? Boolean(claim?.finderConfirmed) : undefined,
   };
-}
-
-function newCode() {
-  return String(randomInt(1000, 10000));
 }
 
 function resolveHandoff(database: Database, record: StoredItem, claim: StoredClaim) {
@@ -85,15 +80,6 @@ function resolveHandoff(database: Database, record: StoredItem, claim: StoredCla
 export async function readClaim(itemId: string, applicantId: string) {
   const database = await readDatabase();
   const claim = ownedClaim(database, itemId, applicantId);
-  if (claim?.status === "approved" && claim.method === "manual" && !claim.resolvedAt && !claim.review?.code) {
-    return updateDatabase(latest => {
-      const current = ownedClaim(latest, itemId, applicantId);
-      if (current?.status === "approved" && !current.resolvedAt) {
-        (current.review ??= {}).code ??= newCode();
-      }
-      return progress(findItem(latest.items, itemId), current);
-    });
-  }
   return progress(findItem(database.items, itemId), claim);
 }
 
@@ -165,7 +151,6 @@ export async function applyClaim(input: ClaimInput, applicantId: string, session
         claim.note = input.note;
         notice(database, item, claim.finderId, "车主留下了一条交接留言。");
       } else if (state === "approved") {
-        if (!claim.finderConfirmed) throw new ApiError(409, "handoff_code_required", "请先由上报人核对交接码。");
         claim.claimantConfirmed = true;
         resolveHandoff(database, item, claim);
       }
@@ -193,12 +178,12 @@ export async function finderUpdate(
     const review = claim.review ??= {};
     if (input.action === "handed") {
       if (state === "resolved") return { item: publicItem(record) };
-      if (state !== "approved" || !review.code || input.code !== review.code) {
-        throw new ApiError(409, "handoff_code_invalid", "交接码不正确或当前无法确认交接。");
+      if (state !== "approved") {
+        throw new ApiError(409, "claim_closed", "当前无法确认交接。");
       }
       if (claim.finderConfirmed) return { item: publicItem(record) };
       claim.finderConfirmed = true;
-      notice(database, record, claim.applicantId, "上报人已核对交接码，请确认收到车辆。");
+      notice(database, record, claim.applicantId, "上报人已确认交接，请确认收到车辆。");
     } else {
       if (!claim.evidence || (state !== "pending" && !(state === "follow_up" && input.action === "reject"))) {
         throw new ApiError(409, "claim_closed", "请等待车主回复，或刷新申请状态。");
@@ -221,7 +206,6 @@ export async function finderUpdate(
         claim.status = "approved";
         claim.method = "manual";
         claim.passed = true;
-        review.code = newCode();
         record.item.status = "claimed";
         record.item.updatedAt = new Date().toISOString();
         for (const other of database.claims) {
@@ -229,7 +213,7 @@ export async function finderUpdate(
           other.status = "rejected";
           notice(database, record, other.applicantId, "这辆车已有认领结果，你的申请已结束。");
         }
-        notice(database, record, claim.applicantId, "上报人通过了你的认领申请，请查看联系方式和交接码。");
+        notice(database, record, claim.applicantId, "上报人通过了你的认领申请，请查看联系方式并确认交接。");
       }
     }
     claim.updatedAt = new Date().toISOString();

@@ -211,8 +211,6 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
   const [statusFeedback, setStatusFeedback] = useState("");
   const [task, setTask] = useState<AgentTask>();
   const [notesExpanded, setNotesExpanded] = useState(false);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string>();
-  const [confirmClearAll, setConfirmClearAll] = useState(false);
   const feedbackTimer = useRef<number | undefined>(undefined);
   const inFlight = useRef(false);
   const turnRevision = useRef(0);
@@ -332,8 +330,6 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
     if (fileInput.current) fileInput.current.value = "";
     setError("");
     setMonitorStatus(undefined);
-    setConfirmDeleteId(undefined);
-    setConfirmClearAll(false);
     setNotesExpanded(false);
     const latest = readHistory(snapshot());
     saveHistory({ ...latest, activeId: id });
@@ -343,48 +339,6 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
     } else if (conversation) {
       announce("已开启新对话");
     }
-  }
-
-  function deleteConversation(id: string) {
-    if (waiting) return;
-    const latest = readHistory(snapshot());
-    const target = latest.conversations.find(item => item.id === id);
-    const remaining = latest.conversations.filter(item => item.id !== id);
-    const deletingActive = latest.activeId === id;
-    const nextActiveId = deletingActive ? remaining.at(-1)?.id : latest.activeId;
-    saveHistory({ ...latest, activeId: nextActiveId, conversations: remaining });
-    setPhotoPreviews((prev) => {
-      const prefix = `${id}:`;
-      if (!Object.keys(prev).some(key => key.startsWith(prefix))) return prev;
-      return Object.fromEntries(Object.entries(prev).filter(([key]) => !key.startsWith(prefix)));
-    });
-    setConfirmDeleteId(undefined);
-    setConfirmClearAll(false);
-    if (deletingActive) {
-      setText("");
-      setPhoto(undefined);
-      if (fileInput.current) fileInput.current.value = "";
-      setError("");
-      setMonitorStatus(undefined);
-    }
-    if (task?.id === id) setTask(undefined);
-    announce(`已删除对话${target?.draft.details.item ? `「${target.draft.details.item}」` : ""}`);
-  }
-
-  function clearAllConversations() {
-    if (waiting) return;
-    saveHistory({ version: HISTORY_VERSION, conversations: [] });
-    setPhotoPreviews({});
-    setConfirmDeleteId(undefined);
-    setConfirmClearAll(false);
-    setText("");
-    setPhoto(undefined);
-    if (fileInput.current) fileInput.current.value = "";
-    setError("");
-    setMonitorStatus(undefined);
-    setTask(undefined);
-    setNotesExpanded(false);
-    announce("已清空历史对话");
   }
 
   function switchIntent(next: PostType) {
@@ -489,7 +443,6 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
 
   const publishHref = details.item ? buildPublishHref(details, intent) : undefined;
   const hasHistory = history.conversations.length > 0;
-  const recentThreads = [...history.conversations].reverse();
   const quickReplies = !conversation?.started && !waiting && conversation?.draft.pending
     ? quickRepliesByField[conversation.draft.pending]
     : undefined;
@@ -555,103 +508,9 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
                 {isFound ? "带入线索上报无主车" : "带入线索发布寻车"}
               </Link>
             )}
-            {hasHistory && (
-              <div className="agent-history" aria-labelledby="agent-history-heading">
-                <div className="agent-history-head">
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <h3 id="agent-history-heading" className="text-xs font-bold text-campus-ink">历史对话</h3>
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-campus-muted tabular-nums">
-                      {history.conversations.length}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {history.conversations.length >= 2 && (
-                      confirmClearAll ? (
-                        <span className="inline-flex items-center gap-1.5 text-[11px]">
-                          <button type="button" className="font-semibold text-red-700 hover:underline" disabled={Boolean(waiting)}
-                            onClick={clearAllConversations}>确认清空</button>
-                          <button type="button" className="text-campus-muted hover:underline" disabled={Boolean(waiting)}
-                            onClick={() => setConfirmClearAll(false)}>取消</button>
-                        </span>
-                      ) : (
-                        <button type="button" className="text-[11px] font-medium text-campus-muted hover:text-red-700" disabled={Boolean(waiting)}
-                          onClick={() => { setConfirmDeleteId(undefined); setConfirmClearAll(true); }}>
-                          清空
-                        </button>
-                      )
-                    )}
-                    <button
-                      type="button"
-                      className="text-xs font-semibold text-campus-brand hover:underline"
-                      disabled={Boolean(waiting)}
-                      onClick={() => { select(); if (window.matchMedia?.("(pointer: fine)").matches) input.current?.focus(); }}
-                    >
-                      + 新对话
-                    </button>
-                  </div>
-                </div>
-                <ul className="agent-history-list" aria-label="对话记录列表">
-                  {recentThreads.map((item) => {
-                    const active = item.id === conversation?.id;
-                    const itemFound = item.draft.intent === "found";
-                    const title = item.draft.details.item ?? "未完成的对话";
-                    const meta = [item.draft.details.place, item.started ? "持续留意中" : item.turns.length ? `${item.turns.length} 轮对话` : "草稿"].filter(Boolean).join(" · ");
-                    const confirming = confirmDeleteId === item.id;
-                    return (
-                      <li key={item.id} className="agent-thread-item" data-active={active || undefined}>
-                        {confirming ? (
-                          <div className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-xs">
-                            <span className="truncate font-medium text-red-700">删除「{title}」？</span>
-                            <span className="flex shrink-0 items-center gap-2">
-                              <button type="button" className="font-bold text-red-700 hover:underline" disabled={Boolean(waiting)}
-                                onClick={() => deleteConversation(item.id)}>
-                                删除
-                              </button>
-                              <button type="button" className="text-campus-muted hover:underline" disabled={Boolean(waiting)}
-                                onClick={() => setConfirmDeleteId(undefined)}>
-                                取消
-                              </button>
-                            </span>
-                          </div>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              className="agent-thread-select"
-                              aria-current={active ? "true" : undefined}
-                              disabled={Boolean(waiting)}
-                              onClick={() => select(item.id)}
-                            >
-                              <span className="flex items-center gap-1.5 min-w-0">
-                                <span className="agent-thread-badge" data-type={itemFound ? "found" : "lost"}>
-                                  {itemFound ? "无主车" : "寻车"}
-                                </span>
-                                <span className="truncate text-[13px] font-semibold text-campus-ink">{title}</span>
-                              </span>
-                              <span className="block truncate text-[11px] text-campus-muted">{meta}</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="agent-thread-delete"
-                              aria-label={`删除对话「${title}」`}
-                              title="删除这条对话"
-                              disabled={Boolean(waiting)}
-                              onClick={() => { setConfirmClearAll(false); setConfirmDeleteId(item.id); }}
-                            >
-                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                <path d="M3 6h18" />
-                                <path d="M8 6V4h8v2" />
-                                <path d="M19 6l-1 14H6L5 6" />
-                              </svg>
-                            </button>
-                          </>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
+            <Link href="/find" className="mt-2.5 block text-center text-xs font-semibold text-campus-brand hover:underline">
+              返回 AI 找车列表 ›
+            </Link>
           </div>
         </aside>
 

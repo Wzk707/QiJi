@@ -3,7 +3,7 @@ import type {
   CreateItemInput, ItemResponse, ItemsQuery, ItemListResponse, MatchInput, MatchResult,
 } from "@/types/api";
 import type { AgentDraft, AgentHistoryEntry, AgentTask, AgentTurnResult } from "@/types/agent";
-import type { CreateBikeInput, CreateViolationInput, OwnerBikeProfile, ParkingViolation, ParkingZoneStat, PublicBikeProfile } from "@/types/bike";
+import type { BorrowRecord, CreateBikeInput, CreateViolationInput, OwnerBikeProfile, ParkingViolation, ParkingZoneStat, PublicBikeProfile, SharedBike } from "@/types/bike";
 import type { ClaimInput, ClaimProgress, FinderInput, MyCampus } from "@/types/claim";
 
 export class CampusApiError extends Error {
@@ -165,5 +165,17 @@ export const campusApi = {
   },
   parkingZones(signal?: AbortSignal) {
     return request<{ zones: ParkingZoneStat[] }>("/parking-zones", { signal });
+  },
+  borrowList(role: DemoRole, signal?: AbortSignal) {
+    return personal<{ bikes: SharedBike[]; records: BorrowRecord[] }>("/borrow", role, { signal });
+  },
+  borrowBike(bikeId: string, role: DemoRole) {
+    return personal<{ record: BorrowRecord }>("/borrow", role, { method: "POST", body: JSON.stringify({ bikeId }) });
+  },
+  returnBike(recordId: string, toZoneId: string, role: DemoRole) {
+    return personal<{ record: BorrowRecord }>(`/borrow/${encodeURIComponent(recordId)}`, role, {
+      method: "POST",
+      body: JSON.stringify({ toZoneId }),
+    });
   },
 };

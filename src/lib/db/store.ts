@@ -3,9 +3,9 @@ import { readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Claim, ResetDemoResult, StoredItem } from "@/types/api";
-import type { BikeProfile, ParkingViolation } from "@/types/bike";
+import type { BikeProfile, BorrowRecord, ParkingViolation, SharedBike } from "@/types/bike";
 import { legacyDemoPlace } from "@/types/api";
-import { seedBikes, seedItems, seedViolations } from "./seed";
+import { seedBikes, seedItems, seedSharedBikes, seedViolations } from "./seed";
 import { syncSeedEmbeddings } from "./seed-embeddings";
 import { writeJson } from "./json-file";
 import { privateVerification } from "./verification";
@@ -37,6 +37,8 @@ export interface Database {
   claimNotices?: Array<ClaimNotice & { recipient: string }>;
   bikes?: BikeProfile[];
   violations?: ParkingViolation[];
+  sharedBikes?: SharedBike[];
+  borrowRecords?: BorrowRecord[];
 }
 
 export interface StorageEngineInfo {
@@ -119,6 +121,7 @@ async function initialDatabase(previous?: StoredItem[]): Promise<Database> {
   const items = seedItems();
   const bikes = seedBikes();
   const violations = seedViolations();
+  const sharedBikes = seedSharedBikes();
   await syncSeedEmbeddings(config.seedCacheFile, items, previous);
   const demoBike = items.find(({ item }) => item.id === "demo-found-giant-white");
   const now = new Date(Date.now() - 45 * 60_000).toISOString();
@@ -144,7 +147,7 @@ async function initialDatabase(previous?: StoredItem[]): Promise<Database> {
     text: "有车主提交了防冒领车核验申请，请核对车架号与隐藏特征后决定是否解锁联系方式。",
     createdAt: now,
   }] : [];
-  return { version: 1, items, claims: demoClaims, claimNotices: demoNotices, bikes, violations };
+  return { version: 1, items, claims: demoClaims, claimNotices: demoNotices, bikes, violations, sharedBikes, borrowRecords: [] };
 }
 
 function restoreClaimState(database: Database): Database {

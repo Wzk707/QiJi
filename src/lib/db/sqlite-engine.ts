@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { CampusPlaceId, ItemCategory, StoredItem } from "@/types/api";
-import type { BikeMessage, BikeProfile, ParkingViolation, ViolationType } from "@/types/bike";
+import type { BikeMessage, BikeProfile, BorrowRecord, ParkingViolation, SharedBike, SharedBikeStatus, SharedBikeType, ViolationType } from "@/types/bike";
 import type { AgentPhotoDraft, StoredAgentTask } from "@/lib/ai/agent-tasks";
 import type { ClaimNotice } from "@/types/claim";
 import { hasEmbedding } from "@/lib/ai/embedding-vector.mjs";
@@ -308,6 +308,36 @@ export class SqliteEngine {
     }));
 
     const violationRows = this.db.prepare("SELECT * FROM parking_violations ORDER BY created_at DESC").all() as Array<Record<string, unknown>>;
+    const sharedBikeRows = this.db.prepare("SELECT * FROM shared_bikes ORDER BY code ASC").all() as Array<Record<string, unknown>>;
+    const sharedBikes: SharedBike[] = sharedBikeRows.map((row) => ({
+      id: String(row.id),
+      code: String(row.code),
+      label: String(row.label),
+      vehicleType: String(row.vehicle_type) as SharedBikeType,
+      color: String(row.color),
+      parkingZoneId: String(row.parking_zone_id) as CampusPlaceId,
+      parkingZoneLabel: String(row.parking_zone_label),
+      status: String(row.status) as SharedBikeStatus,
+      currentBorrowerId: row.current_borrower_id ? String(row.current_borrower_id) : undefined,
+      borrowedAt: row.borrowed_at ? String(row.borrowed_at) : undefined,
+    }));
+
+    const borrowRows = this.db.prepare("SELECT * FROM borrow_records ORDER BY borrowed_at DESC").all() as Array<Record<string, unknown>>;
+    const borrowRecords: BorrowRecord[] = borrowRows.map((row) => ({
+      id: String(row.id),
+      bikeId: String(row.bike_id),
+      bikeCode: String(row.bike_code),
+      bikeLabel: String(row.bike_label),
+      vehicleType: String(row.vehicle_type) as SharedBikeType,
+      borrowerId: String(row.borrower_id),
+      fromZoneId: String(row.from_zone_id) as CampusPlaceId,
+      fromZoneLabel: String(row.from_zone_label),
+      toZoneId: row.to_zone_id ? (String(row.to_zone_id) as CampusPlaceId) : undefined,
+      toZoneLabel: row.to_zone_label ? String(row.to_zone_label) : undefined,
+      borrowedAt: String(row.borrowed_at),
+      returnedAt: row.returned_at ? String(row.returned_at) : undefined,
+      status: String(row.status) as BorrowRecord["status"],
+    }));
     const violations: ParkingViolation[] = violationRows.map((row) => ({
       id: String(row.id),
       reporterId: String(row.reporter_id),
@@ -321,7 +351,7 @@ export class SqliteEngine {
       resolvedAt: row.resolved_at ? String(row.resolved_at) : undefined,
     }));
 
-    return { version: 1, items, claims, agentTasks, agentPhotoDrafts, claimNotices, bikes, violations };
+    return { version: 1, items, claims, agentTasks, agentPhotoDrafts, claimNotices, bikes, violations, sharedBikes, borrowRecords };
   }
 
   public writeSnapshot(database: Database): void {
@@ -509,6 +539,31 @@ export class SqliteEngine {
       insertViolation.run(
         v.id, v.reporterId, v.campusPlaceId ?? null, v.locationLabel, v.violationType,
         v.description ?? null, v.imageUrl ?? null, v.status, v.createdAt, v.resolvedAt ?? null,
+      );
+    }
+
+    this.db.exec("DELETE FROM shared_bikes;");
+    const insertShared = this.db.prepare(`
+      INSERT INTO shared_bikes (id, code, label, vehicle_type, color, parking_zone_id, parking_zone_label, status, current_borrower_id, borrowed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const b of database.sharedBikes ?? []) {
+      insertShared.run(
+        b.id, b.code, b.label, b.vehicleType, b.color, b.parkingZoneId,
+        b.parkingZoneLabel, b.status, b.currentBorrowerId ?? null, b.borrowedAt ?? null,
+      );
+    }
+
+    this.db.exec("DELETE FROM borrow_records;");
+    const insertBorrow = this.db.prepare(`
+      INSERT INTO borrow_records (id, bike_id, bike_code, bike_label, vehicle_type, borrower_id, from_zone_id, from_zone_label, to_zone_id, to_zone_label, borrowed_at, returned_at, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const r of database.borrowRecords ?? []) {
+      insertBorrow.run(
+        r.id, r.bikeId, r.bikeCode, r.bikeLabel, r.vehicleType, r.borrowerId,
+        r.fromZoneId, r.fromZoneLabel, r.toZoneId ?? null, r.toZoneLabel ?? null,
+        r.borrowedAt, r.returnedAt ?? null, r.status,
       );
     }
   }

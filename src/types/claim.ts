@@ -8,7 +8,6 @@ export interface ClaimProgress {
   rounds?: ClaimRound[];
   rejectionReason?: string;
   needsContact?: boolean;
-  handoffCode?: string;
   contactInfo?: string;
   note?: string;
   claimantConfirmed?: boolean;
@@ -71,4 +70,4 @@ export type FinderInput =
   | { action: "approve" }
   | { action: "reject"; reason?: string }
   | { action: "ask"; question: string }
-  | { action: "handed"; code: string };
+  | { action: "handed" };

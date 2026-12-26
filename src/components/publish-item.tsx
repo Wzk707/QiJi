@@ -171,7 +171,7 @@ export function PublishItem({
     void run("publish", async () => {
       if (role !== effectiveRole) switchRole(effectiveRole);
       const { item } = await campusApi.publish(input, effectiveRole);
-      router.replace(`${itemHref(item.id)}/matches`);
+      router.replace(itemHref(item.id));
     });
   }
 

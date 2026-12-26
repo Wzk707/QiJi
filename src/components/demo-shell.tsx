@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { campusApi } from "@/lib/api-client";
 import type { DemoRole } from "@/types/api";
-import { MatchAlert } from "./match-alert";
 
 const roleNames: Record<DemoRole, string> = { loser: "车主", finder: "上报人", admin: "管理员" };
 
@@ -50,19 +49,17 @@ export function useSwitchDemoRole() {
   return useContext(SwitchRoleContext);
 }
 
-function NavIcon({ kind }: { kind: "board" | "publish" | "bikes" | "stats" | "agent" | "me" }) {
+function NavIcon({ kind }: { kind: "home" | "bikes" | "borrow" | "find" | "me" }) {
   const props = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.75, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
   switch (kind) {
-    case "board":
+    case "home":
       return <svg {...props}><rect x="3.5" y="3.5" width="7" height="7" rx="1.2" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.2" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.2" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.2" /></svg>;
-    case "publish":
-      return <svg {...props}><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" /><path d="M12 8v8M8 12h8" /></svg>;
     case "bikes":
+      return <svg {...props}><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></svg>;
+    case "borrow":
       return <svg {...props}><circle cx="6.5" cy="16.5" r="3" /><circle cx="17.5" cy="16.5" r="3" /><path d="M6.5 16.5 10 9.5h4.5l3 7M10 9.5l-1.5-2.5H6.5M14.5 9.5l1.5-2.5h2" /></svg>;
-    case "stats":
-      return <svg {...props}><path d="M5 19v-7M12 19V6M19 19v-4M3 19h18" /></svg>;
-    case "agent":
-      return <svg {...props}><path d="M4.5 6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 17 16H9.5L5 19.5V16h-.5v-9.5Z" /></svg>;
+    case "find":
+      return <svg {...props}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>;
     case "me":
       return <svg {...props}><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c1.5-3.2 4-4.7 7-4.7s5.5 1.5 7 4.7" /></svg>;
   }
@@ -71,7 +68,7 @@ function NavIcon({ kind }: { kind: "board" | "publish" | "bikes" | "stats" | "ag
 export function DemoShell({ children }: { children: ReactNode }) {
   const role = useSyncExternalStore<DemoRole>(subscribeRole, getRoleSnapshot, () => "loser");
   const pathname = usePathname();
-  const navyHeader = pathname === "/" || pathname === "/bikes" || (pathname === "/stats" && role === "admin") || pathname === "/me";
+  const navyHeader = pathname === "/" || pathname === "/bikes" || pathname === "/borrow" || pathname === "/find" || (pathname === "/stats" && role === "admin") || pathname === "/me";
   const [toast, setToast] = useState("");
   const [badge, setBadge] = useState<{ role: DemoRole; count: number }>();
   const meBadge = badge?.role === role ? badge.count : 0;
@@ -135,29 +132,23 @@ export function DemoShell({ children }: { children: ReactNode }) {
 
   const navLinks = (
     <>
-      <Link href="/" aria-current={pathname === "/" ? "page" : pathname.startsWith("/items/") ? "location" : undefined}>
-        <NavIcon kind="board" />
-        <span>广场</span>
-      </Link>
-      <Link href="/publish" aria-current={pathname === "/publish" ? "page" : undefined}>
-        <NavIcon kind="publish" />
-        <span>发布</span>
-      </Link>
-      <Link href="/agent" aria-current={pathname === "/agent" ? "page" : undefined}>
-        <NavIcon kind="agent" />
-        <span>小智</span>
+      <Link href="/" aria-current={pathname === "/" ? "page" : undefined}>
+        <NavIcon kind="home" />
+        <span>首页</span>
       </Link>
       <Link href="/bikes" aria-current={pathname === "/bikes" ? "page" : pathname.startsWith("/bikes/") ? "location" : undefined}>
         <NavIcon kind="bikes" />
         <span>停放</span>
       </Link>
-      {role === "admin" && (
-        <Link href="/stats" aria-current={pathname === "/stats" ? "page" : undefined}>
-          <NavIcon kind="stats" />
-          <span>看板</span>
-        </Link>
-      )}
-      <Link href="/me" aria-current={pathname === "/me" ? "page" : undefined}
+      <Link href="/borrow" aria-current={pathname === "/borrow" ? "page" : undefined}>
+        <NavIcon kind="borrow" />
+        <span>借用</span>
+      </Link>
+      <Link href="/find" aria-current={pathname === "/find" || pathname === "/agent" || pathname === "/publish" || pathname.startsWith("/items/") ? "page" : undefined}>
+        <NavIcon kind="find" />
+        <span>查找</span>
+      </Link>
+      <Link href="/me" aria-current={pathname === "/me" ? "page" : pathname === "/stats" ? "location" : undefined}
         aria-label={meBadge > 0 ? `${role === "admin" ? "管理台" : "我的"}，${meBadge} 条待处理` : undefined}>
         <span className="relative inline-flex">
           <NavIcon kind="me" />
@@ -187,7 +178,6 @@ export function DemoShell({ children }: { children: ReactNode }) {
             </nav>
           </div>
         </header>
-        <MatchAlert />
         {toast && (
           <div className="role-toast" role="status" aria-live="polite">
             <span>{toast}</span>

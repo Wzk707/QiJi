@@ -221,4 +221,40 @@ export const SQLITE_MIGRATIONS: readonly SqlMigration[] = [
       CREATE INDEX IF NOT EXISTS idx_violations_status_created ON parking_violations(status, created_at DESC);
     `,
   },
+  {
+    version: 6,
+    name: "006_shared_bikes_and_borrows",
+    sql: `
+      CREATE TABLE IF NOT EXISTS shared_bikes (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL,
+        label TEXT NOT NULL,
+        vehicle_type TEXT NOT NULL CHECK (vehicle_type IN ('自行车', '电动车')),
+        color TEXT NOT NULL,
+        parking_zone_id TEXT NOT NULL,
+        parking_zone_label TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('available', 'borrowed', 'maintenance')),
+        current_borrower_id TEXT,
+        borrowed_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_shared_bikes_zone ON shared_bikes(parking_zone_id, status);
+
+      CREATE TABLE IF NOT EXISTS borrow_records (
+        id TEXT PRIMARY KEY,
+        bike_id TEXT NOT NULL,
+        bike_code TEXT NOT NULL,
+        bike_label TEXT NOT NULL,
+        vehicle_type TEXT NOT NULL,
+        borrower_id TEXT NOT NULL,
+        from_zone_id TEXT NOT NULL,
+        from_zone_label TEXT NOT NULL,
+        to_zone_id TEXT,
+        to_zone_label TEXT,
+        borrowed_at TEXT NOT NULL,
+        returned_at TEXT,
+        status TEXT NOT NULL CHECK (status IN ('active', 'returned'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_borrow_records_borrower ON borrow_records(borrower_id, borrowed_at DESC);
+    `,
+  },
 ];

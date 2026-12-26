@@ -186,13 +186,10 @@ export function ClaimFlow({ item, onStatus }: { item: PublicItem; onStatus: (sta
               <button className="campus-button campus-button--secondary" disabled={busy || !text.trim()}>发送</button>
             </form>
           )}
-          {progress?.handoffCode && !progress.finderConfirmed && (
-            <p className="text-sm">当面向上报人出示交接码 <strong className="tracking-wider tabular-nums">{progress.handoffCode}</strong></p>
-          )}
           {phase === "approved" && (
-            <button type="button" className="campus-button" disabled={busy || !progress?.finderConfirmed}
+            <button type="button" className="campus-button" disabled={busy || Boolean(progress?.claimantConfirmed)}
               onClick={() => void send({ action: "received", itemId: item.id })}>
-              {progress?.finderConfirmed ? "确认已交接" : "等待上报人核对交接码"}
+              {progress?.claimantConfirmed ? "已确认收到，等待上报人确认" : "确认已找回车辆"}
             </button>
           )}
         </div>

@@ -6,7 +6,7 @@ import type { ItemResponse } from "@/types/api";
 import { json } from "../../_http";
 import { rateLimited } from "../../_rate-limit";
 import { actor } from "../../_session";
-import { choice, invalid, optionalString, readObject, requiredString } from "../../_validation";
+import { choice, optionalString, readObject, requiredString } from "../../_validation";
 
 export const runtime = "nodejs";
 
@@ -18,11 +18,8 @@ export function PATCH(request: Request, { params }: { params: Promise<{ id: stri
     const action = choice(input.action, ["approve", "reject", "ask", "handed"], "认领操作");
     let command: FinderInput;
     if (action === "ask") command = { action, question: requiredString(input.question, "追问", 240) };
-    else if (action === "handed") {
-      const code = requiredString(input.code, "交接码", 4);
-      if (!/^\d{4}$/u.test(code)) invalid("请输入四位数字交接码。");
-      command = { action, code };
-    } else if (action === "reject") command = { action, reason: optionalString(input.reason, "拒绝理由", 240) };
+    else if (action === "handed") command = { action };
+    else if (action === "reject") command = { action, reason: optionalString(input.reason, "拒绝理由", 240) };
     else command = { action };
 
     const result = await withIdempotency<ItemResponse>(

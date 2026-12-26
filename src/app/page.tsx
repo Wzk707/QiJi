@@ -1,31 +1,18 @@
-import { CampusBoard } from "@/components/campus-board";
-import { listItems } from "@/lib/db/item-query";
+import { HomeWorkbench } from "@/components/home-workbench";
+import { publicItem } from "@/lib/db/public-item";
+import { seedSharedBikes } from "@/lib/db/seed";
 import { readDatabase } from "@/lib/db/store";
-import {
-  CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_STATUSES, POST_TYPES, campusPlace, type ItemsQuery,
-} from "@/types/api";
+import { computeParkingZoneStats } from "@/lib/parking-zones";
 
 export const dynamic = "force-dynamic";
 
-type SearchParams = Record<string, string | string[] | undefined>;
-
-export default async function Home({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const params = await searchParams;
-  const initialQuery: ItemsQuery = {
-    type: POST_TYPES.find((value) => value === params.type),
-    location: CAMPUS_LOCATIONS.find((value) => value === params.location),
-    campusPlaceId: campusPlace(params.campusPlaceId)?.id,
-    category: ITEM_CATEGORIES.find((value) => value === params.category),
-    status: ITEM_STATUSES.find((value) => value === params.status),
-    q: typeof params.q === "string" ? params.q.trim().slice(0, 160) : undefined,
-  };
-  const { items } = await readDatabase();
-  const matched = listItems(items, initialQuery);
-  return (
-    <CampusBoard
-      key={JSON.stringify(initialQuery)}
-      initialQuery={initialQuery}
-      initialData={{ items: matched, total: matched.length }}
-    />
-  );
+export default async function Home() {
+  const { items, bikes = [], violations = [], sharedBikes } = await readDatabase();
+  const zones = computeParkingZoneStats(items, bikes, violations);
+  const recentItems = items
+    .map(publicItem)
+    .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt))
+    .slice(0, 8);
+  const pool = sharedBikes?.length ? sharedBikes : seedSharedBikes();
+  return <HomeWorkbench zones={zones} sharedBikes={pool} recentItems={recentItems} />;
 }

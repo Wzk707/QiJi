@@ -48,14 +48,13 @@ function MyCampusView({ role }: { role: DemoRole }) {
   const [rejectDraft, setRejectDraft] = useState<{ id: string; reason: string }>();
   const [confirmApproveId, setConfirmApproveId] = useState<string>();
   const [contactDraft, setContactDraft] = useState<{ id: string; value: string }>();
-  const [handoffDraft, setHandoffDraft] = useState<{ id: string; code: string }>();
   const [busyId, setBusyId] = useState<string>();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string>();
   const [refresh, setRefresh] = useState(0);
   const pausingPoll = useRef(false);
   useEffect(() => {
-    pausingPoll.current = Boolean(confirmDeleteId || confirmApproveId || rejectDraft || reviewDraft || contactDraft || handoffDraft);
-  }, [confirmDeleteId, confirmApproveId, rejectDraft, reviewDraft, contactDraft, handoffDraft]);
+    pausingPoll.current = Boolean(confirmDeleteId || confirmApproveId || rejectDraft || reviewDraft || contactDraft);
+  }, [confirmDeleteId, confirmApproveId, rejectDraft, reviewDraft, contactDraft]);
 
   const load = useCallback(() => {
     setError("");
@@ -115,7 +114,6 @@ function MyCampusView({ role }: { role: DemoRole }) {
       setReviewDraft(undefined);
       setRejectDraft(undefined);
       setConfirmApproveId(undefined);
-      setHandoffDraft(undefined);
       window.dispatchEvent(new Event("campus:me-updated"));
       setRefresh((value) => value + 1);
     } catch (err) {
@@ -460,16 +458,10 @@ function MyCampusView({ role }: { role: DemoRole }) {
                                 </span>
                               </div>
                               {!entry.finderConfirmed ? (
-                                <form className="flex flex-wrap gap-2" onSubmit={event => {
-                                  event.preventDefault();
-                                  if (handoffDraft?.id === entry.id) void handleReview(entry.id, { action: "handed", code: handoffDraft.code });
-                                }}>
-                                  <input className="campus-control w-28" aria-label="车主交接码" placeholder="4 位交接码"
-                                    inputMode="numeric" required pattern="[0-9]{4}" maxLength={4}
-                                    value={handoffDraft?.id === entry.id ? handoffDraft.code : ""}
-                                    onChange={event => setHandoffDraft({ id: entry.id, code: event.target.value })} />
-                                  <button className="campus-button" disabled={working}>核对并确认交接</button>
-                                </form>
+                                <button type="button" className="campus-button min-h-9 px-3.5 text-xs" disabled={working}
+                                  onClick={() => void handleReview(entry.id, { action: "handed" })}>
+                                  {working ? "处理中…" : "确认已交接"}
+                                </button>
                               ) : !entry.claimantConfirmed ? (
                                 <button type="button" className="text-xs font-semibold text-campus-brand hover:underline"
                                   onClick={() => { switchRole("loser"); router.push(itemHref(entry.item.id)); }}>
