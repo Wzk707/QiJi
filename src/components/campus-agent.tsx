@@ -473,7 +473,7 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
                 </span>
               )}
             </div>
-            <div className="agent-notes-mobile-actions">
+            <div className="agent-notes-mobile-actions"><Link href="/agent" className="agent-mini-btn">服务</Link>
               {hasHistory && (
                 <button type="button" className="agent-mini-btn" disabled={Boolean(waiting)} onClick={() => select()}>
                   + 新对话
@@ -508,8 +508,8 @@ export function CampusAgent({ initialQuery, initialIntent, initialTask }: Campus
                 {isFound ? "带入线索上报无主车" : "带入线索发布寻车"}
               </Link>
             )}
-            <Link href="/find" className="mt-2.5 block text-center text-xs font-semibold text-campus-brand hover:underline">
-              返回 AI 找车列表 ›
+            <Link href="/agent" className="mt-2.5 block text-center text-xs font-semibold text-campus-brand hover:underline">
+              返回小智服务 ›
             </Link>
           </div>
         </aside>

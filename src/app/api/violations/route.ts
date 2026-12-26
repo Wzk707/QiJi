@@ -1,3 +1,4 @@
+import { embed } from "@/lib/ai/embedding";
 import { randomUUID } from "node:crypto";
 import { publicViolation } from "@/lib/db/public-governance";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
@@ -40,6 +41,8 @@ export function POST(request: Request): Promise<Response> {
       violationType,
       description,
       imageUrl,
+      photoVector: imageUrl && process.env.DASHSCOPE_API_KEY?.trim()
+        ? await embed({image: imageUrl}) : undefined,
       status: "pending",
       createdAt: new Date().toISOString(),
     };

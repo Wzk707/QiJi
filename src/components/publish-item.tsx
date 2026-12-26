@@ -14,6 +14,7 @@ import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
 interface PublishItemProps {
   task?: boolean;
   initialType?: PostType;
+  initialPhoto?: string;
   initialTitle?: string;
   initialDescription?: string;
   initialColor?: string;
@@ -26,6 +27,7 @@ interface PublishItemProps {
 export function PublishItem({
   task = false,
   initialType,
+  initialPhoto,
   initialTitle = "",
   initialDescription = "",
   initialColor = "",
@@ -47,7 +49,7 @@ export function PublishItem({
   const [locationDetail, setLocationDetail] = useState("");
   const [contactInfo, setContactInfo] = useState("");
   const [aiTags, setAiTags] = useState<string[]>([]);
-  const [photo, setPhoto] = useState<string>();
+  const [photo, setPhoto] = useState<string | undefined>(initialPhoto);
   const [secretHintValue, setSecretHintValue] = useState("");
   const [privatePlaceValue, setPrivatePlaceValue] = useState("");
   const [privateTimeValue, setPrivateTimeValue] = useState("");

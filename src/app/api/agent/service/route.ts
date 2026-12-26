@@ -1,0 +1,114 @@
+import { readDatabase } from "@/lib/db/store";
+import { computeParkingZoneStats } from "@/lib/parking-zones";
+import { aiObject, requestAiJson } from "@/lib/ai/provider";
+import { campusPlace, findCampusLandmark } from "@/types/api";
+import { VIOLATION_TYPES } from "@/types/bike";
+import type { ServiceReply, ServiceRow } from "@/types/service";
+import { actor } from "../../_session";
+import { json } from "../../_http";
+import { readObject, requiredString } from "../../_validation";
+import { rateLimited } from "../../_rate-limit";
+
+import { student, staff } from "@/types/service";
+const stamp = (date: string) => new Date(date).toLocaleString("zh-CN", {timeZone:"Asia/Shanghai", month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
+
+async function intentOf(text: string, admin: boolean) {
+  const tools = admin ? staff : student;
+  if (tools.includes(text)) return text;
+  const rules: [RegExp,string][] = admin ? [
+    [/公示|到期|僵尸/,"公示到期"], [/逾期|超时|24小时|一天以上/,"逾期工单"],
+    [/本周|这周/,"本周报告"], [/巡查|高发|严重|最多/,"重点巡查"], [/周|七天/,"本周报告"],
+    [/待处理|未处理|没处理|工单/,"待处理工单"], [/今天|今日|简报|日报|概况/,"今日简报"],
+  ] : [
+    [/进度|上报过|处理了吗|处理了没|我.*上报的|工单/,"上报进度"],
+    [/不见|找不到|找车|挂失|丢了|遗失/,"车辆挂失"], [/暂存|领回|挪到|拖走/,"暂存查询"],
+    [/无主|捡到/,"无主车上报"], [/违停|堵|挡|消防|乱停|占位|未入线|举报/,"违停上报"],
+    [/提醒|挪车|叫我/,"挪车提醒"], [/停哪|哪里停|停在|停车|车棚/,"停车推荐"],
+    [/登记|档案|二维码|我的车|几辆/,"我的车辆"],
+  ];
+  const matched = rules.find(([pattern])=>pattern.test(text));
+  if (matched) return matched[1];
+  // Only an allow-listed read tool can be selected. No model-generated query or link is executed.
+  const result = aiObject(await requestAiJson({
+    instruction: "按用户意图从这些服务中选一项，返回 JSON {tool:服务名}，无关返回空对象。"+tools.join("、"),
+    text, maxTokens:60,
+  }));
+  return tools.find(t=>t===result?.tool);
+}
+
+export function POST(request: Request) {
+  return rateLimited(request, async () => {
+    const user = await actor(request);
+    const admin = user.role === "admin";
+    const message = requiredString((await readObject(request)).message,"业务问题",300);
+    const tool = await intentOf(message,admin);
+    const reply = (text:string, rows:ServiceRow[] = [], report=false) => json<ServiceReply>({text,rows,report});
+    if (!tool) return reply("我可以帮你办理这些业务："+(admin ? staff : student).join("、")+"。");
+    const {bikes=[],violations=[],zombies=[],items} = await readDatabase();
+    const place = findCampusLandmark(message)?.place;
+    const zone = message.match(/西区|中区|东区/)?.[0];
+    const now = Date.now();
+    const day = 86400000;
+    const today = Math.floor((now+28800000)/day)*day-28800000;
+    const tickets = violations.filter(v=>place ? v.campusPlaceId===place.id : !zone || campusPlace(v.campusPlaceId)?.zone===zone);
+    const status = {pending:"待处理",notified:"已通知",resolved:"已结案"};
+    if (admin) {
+      if (tool==="公示到期") {
+        const due = zombies.filter(z=>z.stage==="public_notice" && z.noticeUntil && Date.parse(z.noticeUntil)<=now &&
+          (place ? z.campusPlaceId===place.id : !zone || campusPlace(z.campusPlaceId)?.zone===zone));
+        return reply("已过公示期 "+due.length+" 辆",due.map(z=>({title:z.title,detail:z.locationLabel+" · "+stamp(z.noticeUntil!),href:"/bikes?tab=zombies#"+z.id})));
+      }
+      const open = tickets.filter(v=>v.status!=="resolved");
+      if (tool==="逾期工单" || tool==="待处理工单") {
+        const list = open.filter(v=>tool==="待处理工单" || now-Date.parse(v.createdAt)>=day);
+        return reply((tool==="逾期工单"?"超过 24 小时未结案":"待处理")+" "+list.length+" 单",
+          list.map(v=>({title:v.locationLabel,detail:v.violationType+" · "+status[v.status]+" · "+stamp(v.createdAt),href:"/bikes#"+v.id})));
+      }
+      const since = tool==="本周报告" ? today-((new Date(today+28800000).getUTCDay()+6)%7)*day : today;
+      const pool = tool==="重点巡查" ? open : tickets.filter(v=>Date.parse(v.createdAt)>=since);
+      const counts = new Map<string,number>();
+      for(const v of pool){
+        const label = campusPlace(v.campusPlaceId)?.label ?? v.locationLabel;
+        counts.set(label,(counts.get(label)??0)+1);
+      }
+      const top = [...counts].sort((a,b)=>b[1]-a[1]).slice(0,5);
+      const closed = pool.filter(v=>v.status==="resolved").length;
+      const summary = tool==="重点巡查" ? "未结工单 "+open.length+" 单" :
+        tool+" · 新增 "+pool.length+" 单，其中已结 "+closed+" 单。当前未结 "+open.length+" 单";
+      const priority = open.find(v=>(campusPlace(v.campusPlaceId)?.label ?? v.locationLabel)===top[0]?.[0]);
+      return reply((place?.label ?? zone ?? "全校")+" · "+summary+(priority?"。建议优先核查"+top[0][0]+"。":"。"),
+        [...top.map(([title,n])=>({title,detail:n+" 单",href:"/bikes"})),{title:"查看治理看板",href:"/stats"}],true);
+    }
+
+    const owned = bikes.filter(b=>b.ownerId===user.session+":loser" || b.id==="demo-bike-giant-01");
+    const moves = owned.flatMap(b=>b.messages.filter(m=>m.kind==="move_request" && (!m.status || m.status==="pending"))
+      .map(m=>({title:b.brand,detail:m.content+" · "+stamp(m.createdAt),move:{bikeId:b.id,messageId:m.id}})));
+    if(tool==="挪车提醒") return reply("你有 "+moves.length+" 条待响应挪车提醒。",moves);
+    if(tool==="我的车辆") return reply("你的档案中有 "+owned.length+" 辆车。",[
+      ...owned.map(b=>({title:b.brand,detail:b.color+" · "+b.vehicleType,href:"/archive#"+b.id})),
+      {title:"登记车辆",href:"/archive"}]);
+    if(tool==="上报进度"){
+      const reports = violations.flatMap(v=>[v,...(v.reports??[])].filter(r=>r.reporterId===user.session+":loser" || r.reporterId===user.session+":finder")
+        .map(r=>({title:r.locationLabel,detail:stamp(r.createdAt)+" · "+r.violationType+" · "+(r.id!==v.id?"已合并 · ":"")+status[v.status]+(v.resolutionNote?" · "+v.resolutionNote:""),href:"/bikes#"+v.id})));
+      return reply("你提交了 "+reports.length+" 条违停上报。",reports);
+    }
+    if(tool==="违停上报"){
+      const kind = VIOLATION_TYPES.find(t=>message.includes(t)) ?? (/消防/.test(message)?"占消防位":/线外|压线/.test(message)?"未入线":/长期/.test(message)?"长期占位":"堵通道");
+      const params = new URLSearchParams({report:"1",kind});
+      if(place) params.set("place",place.id);
+      return reply("请核对现场信息后提交。",[{title:"打开随手拍",detail:(place?.label??"待选地点")+" · "+kind,href:"/bikes?"+params}]);
+    }
+    if(tool==="停车推荐"){
+      const zones = computeParkingZoneStats(items,bikes,violations).filter(z=>!(zone??place?.zone) || z.zone===(zone??place?.zone))
+        .sort((a,b)=>Number(b.campusPlaceId===place?.id)-Number(a.campusPlaceId===place?.id)||a.pendingViolationsCount-b.pendingViolationsCount);
+      return reply("以下为停放区治理记录，现场空位请以实地为准。",zones.slice(0,3).map(z=>({title:z.name,detail:"登记 "+z.registeredCount+" 辆 · 未结违停 "+z.pendingViolationsCount+" 单",href:"/bikes?tab=zones"})));
+    }
+    if(tool==="无主车上报") return reply("有车辆贴纸可直接扫码通知车主。",[{title:"登记无主车辆",href:"/publish?type=found"},{title:"按照片查找车主",href:"/agent?intent=found"}]);
+    const held = zombies.filter(z=>z.stage==="impounded");
+    return reply("先核对挪车提醒和学校暂存记录。暂存台账有 "+held.length+" 辆待领，需现场核实归属。",[
+      ...moves,...held.map(z=>({title:z.title,detail:"暂存中 · 原上报位置："+z.locationLabel,href:"/bikes?tab=zombies#"+z.id})),
+      {title:"照片或文字找车",href:"/agent?intent=lost"},
+      ...owned.map(b=>({title:"挂失 · "+b.brand,detail:"核对最后出现的时间、地点后发布",href:"/publish?bike="+encodeURIComponent(b.id)})),
+      {title:"其他车辆挂失",href:"/publish?type=lost"}]);
+  },{group:"assistant"});
+}

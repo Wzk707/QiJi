@@ -80,6 +80,14 @@ async function personal<T>(path: string, role: DemoRole, options?: RequestInit, 
 }
 
 export const campusApi = {
+  service(message: string, role: DemoRole) {
+    return personal<import("@/types/service").ServiceReply>("/agent/service", role, {
+      method: "POST", body: JSON.stringify({message}),
+    });
+  },
+  duplicates(signal: AbortSignal) {
+    return personal<{pairs: import("@/types/service").Pair[]}>("/violations/duplicates", "admin", {signal});
+  },
   agentTurn(id: string, draft: AgentDraft, message?: string, imageBase64?: string, history?: AgentHistoryEntry[]) {
     return personal<AgentTurnResult>("/agent", "loser", {
       method: "POST",
@@ -166,7 +174,7 @@ export const campusApi = {
   createViolation(input: CreateViolationInput, role: DemoRole) {
     return personal<{ violation: PublicViolation }>("/violations", role, { method: "POST", body: JSON.stringify(input) });
   },
-  updateViolation(id: string, payload: { action: "notify" | "resolve"; linkedBikeId?: string; resolutionNote?: string }) {
+  updateViolation(id: string, payload: { action: "notify" | "resolve" | "merge"; duplicateId?: string; linkedBikeId?: string; resolutionNote?: string }) {
     return personal<{ violation: PublicViolation }>(`/violations/${encodeURIComponent(id)}`, "admin", {
       method: "PATCH",
       body: JSON.stringify(payload),

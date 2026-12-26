@@ -37,6 +37,9 @@ export function BikeArchiveHub() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (!loading && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView({block:"center"});
+  }, [loading]);
+  useEffect(() => {
     const controller = new AbortController();
     async function load() {
       try {
@@ -258,7 +261,7 @@ export function BikeArchiveHub() {
             {bikes.map((bike) => {
               const qrOpen = qrOpenId === bike.id;
               return (
-                <li key={bike.id} className="campus-panel flex min-w-0 flex-col gap-3 p-4">
+                <li id={bike.id} key={bike.id} className="campus-panel flex min-w-0 flex-col gap-3 p-4">
                   <div className="flex min-w-0 items-start gap-3">
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-1.5">
@@ -289,6 +292,7 @@ export function BikeArchiveHub() {
                     <Link href={`/bikes/${encodeURIComponent(bike.id)}`} className="campus-button campus-button--secondary min-h-8 px-3 text-xs">
                       模拟扫码挪车 ›
                     </Link>
+                    {role !== "admin" && <Link href={"/publish?bike="+encodeURIComponent(bike.id)} className="campus-button campus-button--secondary min-h-8 px-3 text-xs">挂失</Link>}
                     {!bike.id.startsWith("demo-") && (
                       <button
                         type="button"

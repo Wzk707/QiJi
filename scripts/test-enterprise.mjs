@@ -128,7 +128,7 @@ async function main() {
     const diag = await diagRes.json();
     assert.equal(diag.storage.engine, "sqlite");
     assert.equal(diag.storage.journalMode, "wal");
-    assert.equal(diag.storage.schemaVersion, 8);
+    assert.equal(diag.storage.schemaVersion, 9);
     assert.equal(diag.tables.items, 14);
 
     // 3. Idempotency-Key: invalid format + CONCURRENT race (Promise.all) + sequential replay + 409 conflict

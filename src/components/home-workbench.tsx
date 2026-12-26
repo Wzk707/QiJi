@@ -118,13 +118,13 @@ export function HomeWorkbench({
               </span>
             </Link>
 
-            <Link href="/bikes" className="campus-panel flex min-w-0 flex-col items-center gap-2 overflow-hidden p-3 text-center transition-colors hover:border-campus-brand/40 sm:flex-row sm:p-4 sm:text-left">
+            <Link href="/bikes?report=1" className="campus-panel flex min-w-0 flex-col items-center gap-2 overflow-hidden p-3 text-center transition-colors hover:border-campus-brand/40 sm:flex-row sm:p-4 sm:text-left">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-600" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></svg>
               </span>
               <span className="w-full min-w-0">
                 <strong className="block truncate text-xs font-bold text-campus-ink sm:text-sm">拍违停上报</strong>
-                <span className="hidden truncate text-xs text-campus-muted sm:block">AI 自动填单</span>
+                <span className="hidden truncate text-xs text-campus-muted sm:block">上传现场照片</span>
               </span>
             </Link>
 
@@ -220,14 +220,10 @@ export function HomeWorkbench({
           </section>
         </div>
 
-        {/* Secondary Helper Entry: AI Find Bike */}
-        <div className="campus-panel flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
-          <span className="text-campus-muted">找不到自己的车，或发现无主单车？</span>
-          <div className="flex items-center gap-3 font-semibold text-campus-brand">
-            <Link href="/find" className="hover:underline">寻车/无主广场 ›</Link>
-            <Link href="/agent" className="hover:underline">小智 AI 助手 ›</Link>
-          </div>
-        </div>
+        <Link href={isAdmin ? "/agent" : "/agent?service=lost"} className="campus-panel flex items-center justify-between gap-3 p-4 text-sm font-semibold">
+          {isAdmin ? "今日治理简报" : "找不到车？查挪车提醒和暂存记录"}
+          <span className="shrink-0 text-campus-brand">小智 ›</span>
+        </Link>
       </div>
     </main>
   );

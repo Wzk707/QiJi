@@ -49,13 +49,15 @@ export function useSwitchDemoRole() {
   return useContext(SwitchRoleContext);
 }
 
-function NavIcon({ kind }: { kind: "home" | "bikes" | "archive" | "me" }) {
+function NavIcon({ kind }: { kind: "home" | "bikes" | "agent" | "archive" | "me" }) {
   const props = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.75, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
   switch (kind) {
     case "home":
       return <svg {...props}><rect x="3.5" y="3.5" width="7" height="7" rx="1.2" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.2" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.2" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.2" /></svg>;
     case "bikes":
       return <svg {...props}><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></svg>;
+    case "agent":
+      return <svg {...props}><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 3v-3a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z"/><path d="M8 9h8M8 13h5"/></svg>;
     case "archive":
       return <svg {...props}><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8.5 10h7M8.5 14h4.5" /></svg>;
     case "me":
@@ -138,11 +140,14 @@ export function DemoShell({ children }: { children: ReactNode }) {
         <NavIcon kind="bikes" />
         <span>治理</span>
       </Link>
+      <Link href="/agent" aria-current={pathname === "/agent" || pathname === "/find" ? "page" : undefined}>
+        <NavIcon kind="agent" /><span>小智</span>
+      </Link>
       <Link href="/archive" aria-current={pathname === "/archive" || pathname.startsWith("/bikes/") ? "page" : undefined}>
         <NavIcon kind="archive" />
         <span>档案</span>
       </Link>
-      <Link href="/me" aria-current={pathname === "/me" || pathname === "/stats" || pathname === "/find" || pathname === "/agent" ? "page" : undefined}
+      <Link href="/me" aria-current={pathname === "/me" || pathname === "/stats" ? "page" : undefined}
         aria-label={meBadge > 0 ? `${role === "admin" ? "管理台" : "我的"}，${meBadge} 条待处理` : undefined}>
         <span className="relative inline-flex">
           <NavIcon kind="me" />

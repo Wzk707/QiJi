@@ -335,6 +335,7 @@ function MyCampusView({ role, demoMode }: { role: DemoRole; demoMode: boolean })
             )}
 
             {/* Student Reviews & Handoff (unified for both loser & finder student sessions) */}
+            {role !== "admin" && <Link href="/agent?service=progress" className="campus-panel block p-4 text-sm font-semibold text-campus-brand">我的违停上报进度 ›</Link>}
             {role !== "admin" && data.reviews.length > 0 && (
               <section className="campus-panel p-4 sm:p-5" aria-labelledby="me-reviews-heading">
                 <div className="flex items-center justify-between gap-2">

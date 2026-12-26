@@ -53,6 +53,9 @@ export interface CreateBikeInput {
 }
 
 export interface ParkingViolation {
+  photoVector?: number[];
+  reports?: ParkingViolation[];
+
   id: string;
   reporterId: string;
   campusPlaceId?: CampusPlaceId;
@@ -68,7 +71,7 @@ export interface ParkingViolation {
   resolvedAt?: string;
 }
 
-export type PublicViolation = Omit<ParkingViolation, "reporterId">;
+export type PublicViolation = Omit<ParkingViolation, "reporterId" | "photoVector" | "reports"> & { reportCount?: number };
 
 export interface CreateViolationInput {
   campusPlaceId?: CampusPlaceId;

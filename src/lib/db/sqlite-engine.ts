@@ -456,6 +456,7 @@ export class SqliteEngine {
     const violations: ParkingViolation[] = violationRows.map((row) => ({
       id: String(row.id),
       reporterId: String(row.reporter_id),
+      ...(row.evidence_json ? JSON.parse(String(row.evidence_json)) : {}),
       campusPlaceId: row.campus_place_id ? (String(row.campus_place_id) as CampusPlaceId) : undefined,
       locationLabel: String(row.location_label),
       violationType: String(row.violation_type) as ViolationType,
@@ -665,8 +666,8 @@ export class SqliteEngine {
 
     this.db.exec("DELETE FROM parking_violations;");
     const insertViolation = this.db.prepare(`
-      INSERT INTO parking_violations (id, reporter_id, campus_place_id, location_label, violation_type, description, image_url, status, linked_bike_id, notified_at, resolution_note, created_at, resolved_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO parking_violations (id, reporter_id, campus_place_id, location_label, violation_type, description, image_url, status, linked_bike_id, notified_at, resolution_note, created_at, resolved_at, evidence_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const v of database.violations ?? []) {
       insertViolation.run(
@@ -674,6 +675,7 @@ export class SqliteEngine {
         v.description ?? null, v.imageUrl ?? null, v.status,
         v.linkedBikeId ?? null, v.notifiedAt ?? null, v.resolutionNote ?? null,
         v.createdAt, v.resolvedAt ?? null,
+        v.photoVector || v.reports ? JSON.stringify({photoVector: v.photoVector, reports: v.reports}) : null,
       );
     }
 

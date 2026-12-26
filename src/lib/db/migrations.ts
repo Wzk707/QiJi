@@ -306,4 +306,9 @@ export const SQLITE_MIGRATIONS: readonly SqlMigration[] = [
     name: "008_hash_legacy_session_actors",
     sql: "SELECT 1;",
   },
+  {
+    version: 9,
+    name: "009_violation_evidence",
+    sql: "ALTER TABLE parking_violations ADD COLUMN evidence_json TEXT;",
+  },
 ];

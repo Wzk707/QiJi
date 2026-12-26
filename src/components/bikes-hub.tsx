@@ -32,7 +32,7 @@ const ZOMBIE_STAGE_META: Record<ZombieStage, { label: string; next?: ZombieStage
   cleared: { label: "已清理归档", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
 };
 
-export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
+export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Tab; draft?: { place?: CampusPlaceId; type?: ViolationType; description?: string } }) {
   const role = useDemoRole();
   const [tab, setTab] = useState<Tab>(initialTab);
   const [zoneFilter, setZoneFilter] = useState<CampusZone | "全部">("全部");
@@ -48,14 +48,14 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
   const [refresh, setRefresh] = useState(0);
 
   // Violation form
-  const [showVForm, setShowVForm] = useState(false);
-  const [vZone, setVZone] = useState<CampusZone>("中区");
-  const [vPlaceId, setVPlaceId] = useState<CampusPlaceId>("weizhuang-dining");
-  const [vDetail, setVDetail] = useState("");
-  const [vType, setVType] = useState<ViolationType>("堵通道");
-  const [vDesc, setVDesc] = useState("");
+  const [showVForm, setShowVForm] = useState(Boolean(draft));
+  const [vPlaceId, setVPlaceId] = useState<CampusPlaceId | "">(draft?.place ?? "");
+  const [vType, setVType] = useState<ViolationType>(draft?.type ?? "堵通道");
+  const [vDesc, setVDesc] = useState(draft?.description ?? "");
+  const [pairs, setPairs] = useState<import("@/types/service").Pair[]>([]);
+  const [ignored, setIgnored] = useState<string[]>([]);
   const [vPhoto, setVPhoto] = useState<string>();
-  const [aiBusy, setAiBusy] = useState(false);
+
   const vFileRef = useRef<HTMLInputElement>(null);
 
   // Zombie form
@@ -69,16 +69,22 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
   const zFileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (!loading && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView({block:"center"});
+  }, [loading]);
+  useEffect(() => {
     const controller = new AbortController();
     async function load() {
       try {
-        const [zRes, vRes, zbRes, bRes] = await Promise.all([
+        const [zRes, vRes, zbRes, bRes, suggestions] = await Promise.all([
           campusApi.parkingZones(controller.signal),
           campusApi.violations(controller.signal),
           campusApi.zombies(controller.signal),
+
           role === "admin" ? campusApi.bikes("admin", controller.signal).catch(() => ({ bikes: [] })) : Promise.resolve({ bikes: [] }),
+          role === "admin" ? campusApi.duplicates(controller.signal).catch(() => ({pairs: []})) : Promise.resolve({pairs: []}),
         ]);
         if (controller.signal.aborted) return;
+        setPairs(suggestions.pairs);
         setZones(zRes.zones);
         setViolations(vRes.violations);
         setZombies(zbRes.zombies);
@@ -106,26 +112,6 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
     }
   }
 
-  async function runAiViolationFill() {
-    if (aiBusy) return;
-    if (!vPhoto && !vDesc.trim()) {
-      setError("请先上传违停照片或写一句简要描述，再使用 AI 识别。");
-      return;
-    }
-    setAiBusy(true);
-    setError("");
-    try {
-      const res = await campusApi.analyzeViolation({ description: vDesc.trim(), imageBase64: vPhoto });
-      setVType(res.violationType);
-      setVDesc(res.description);
-      setNotice(res.usedMock ? "已根据描述归类违停类型并生成说明。" : "AI 识图完成，已自动填充违停类型与说明。");
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setAiBusy(false);
-    }
-  }
-
   async function submitViolation(event: FormEvent) {
     event.preventDefault();
     if (busyId) return;
@@ -134,13 +120,13 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
     setNotice("");
     try {
       await campusApi.createViolation({
-        campusPlaceId: vPlaceId,
-        locationLabel: vDetail.trim() || undefined,
+        campusPlaceId: vPlaceId || undefined,
+
         violationType: vType,
         description: vDesc.trim() || undefined,
         imageUrl: vPhoto,
       }, role);
-      setVDetail("");
+      setVPlaceId("");
       setVDesc("");
       setVPhoto(undefined);
       if (vFileRef.current) vFileRef.current.value = "";
@@ -154,15 +140,15 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
     }
   }
 
-  async function updateViolation(id: string, action: "notify" | "resolve", linkedBikeId?: string) {
+  async function updateViolation(id: string, action: "notify" | "resolve" | "merge", linkedBikeId?: string, duplicateId?: string) {
     if (busyId) return;
     setBusyId(id);
     setError("");
     setNotice("");
     try {
-      await campusApi.updateViolation(id, { action, linkedBikeId });
+      await campusApi.updateViolation(id, { action, linkedBikeId, duplicateId });
       setNotifyDraft(undefined);
-      setNotice(action === "notify" ? "已向核实车主发送定向挪车提醒。" : "该条违停工单已清理结案。");
+      setNotice(action === "merge" ? "已合并，原上报人可继续查看处理进度。" : action === "notify" ? "已向核实车主发送定向挪车提醒。" : "该条违停工单已清理结案。");
       setRefresh((n) => n + 1);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -219,7 +205,7 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
   const openViolations = violations.filter((v) => v.status !== "resolved").length;
   const activeZombies = zombies.filter((z) => z.stage !== "cleared").length;
   const visibleZones = zoneFilter === "全部" ? zones : zones.filter((z) => z.zone === zoneFilter);
-  const vPlaces = CAMPUS_PLACES.filter((p) => p.zone === vZone);
+
   const zPlaces = CAMPUS_PLACES.filter((p) => p.zone === zZone);
 
   return (
@@ -267,10 +253,31 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-campus-ink">违停工单（{violations.length}）</h2>
               <button type="button" className="campus-button min-h-9 px-3.5 text-xs" onClick={() => setShowVForm((v) => !v)}>
-                {showVForm ? "收起上报" : "+ 拍违停上报"}
+                {showVForm ? "收起上报" : "+ 违停随手拍"}
               </button>
             </div>
 
+            {role === "admin" && pairs.map(pair => {
+              const first = violations.find(v => v.id === pair.primary);
+              const second = violations.find(v => v.id === pair.duplicate);
+              if (!first || !second || ignored.includes(pair.duplicate)) return null;
+              return <section key={pair.duplicate} className="campus-panel space-y-3 p-4">
+                <h3 className="font-bold">疑似重复 · {first.violationType}</h3>
+                <p className="text-xs text-campus-muted">{pair.reason}</p>
+                <div className="grid grid-cols-2 gap-3">
+                  {[first, second].map(v => <div key={v.id} className="min-w-0 text-xs space-y-1">
+                    <BikePhoto src={v.imageUrl} alt="上报现场" width={320} height={200} className="h-32 w-full object-contain" />
+                    <p>{formatCampusDate(v.createdAt)} · {v.locationLabel}</p><p>{v.description}</p>
+                  </div>)}
+                </div>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button className="campus-button campus-button--secondary" onClick={() => setIgnored(old => [...old,pair.duplicate])}>分别处理</button>
+                  <button className="campus-button" disabled={!!busyId} onClick={() => {
+                    if (window.confirm("确认同一事件？两份记录将合并处理。")) void updateViolation(first.id,"merge",undefined,second.id);
+                  }}>合并工单</button>
+                </div>
+              </section>;
+            })}
             {showVForm && (
               <form onSubmit={(e) => { void submitViolation(e); }} className="campus-panel space-y-3.5 p-4 sm:p-5">
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -278,58 +285,29 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
                     拍照 / 上传现场图
                     <input ref={vFileRef} type="file" accept={supportedPhotos.join(",")} className="sr-only" onChange={(e) => void pickPhoto(e.target.files?.[0], "violation")} />
                   </label>
-                  <button
-                    type="button"
-                    className="campus-button campus-button--primary-blue min-h-9 px-3 text-xs"
-                    disabled={aiBusy}
-                    onClick={() => void runAiViolationFill()}
-                  >
-                    {aiBusy ? "AI 识别中…" : "AI 识图自动填单"}
-                  </button>
                   {vPhoto && <Image unoptimized src={vPhoto} alt="现场图" width={48} height={36} className="h-9 w-12 rounded-md border border-campus-line object-cover" />}
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <label className="grid gap-1 text-xs font-semibold text-campus-muted">
-                    违规类型
-                    <select className="campus-control font-normal" value={vType} onChange={(e) => setVType(e.target.value as ViolationType)}>
-                      {VIOLATION_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-                    </select>
-                  </label>
-                  <label className="grid gap-1 text-xs font-semibold text-campus-muted">
-                    校区
-                    <select
-                      className="campus-control font-normal"
-                      value={vZone}
-                      onChange={(e) => {
-                        const next = e.target.value as CampusZone;
-                        setVZone(next);
-                        const first = CAMPUS_PLACES.find((p) => p.zone === next);
-                        if (first) setVPlaceId(first.id);
-                      }}
-                    >
-                      {CAMPUS_ZONES.map((z) => <option key={z} value={z}>{z}</option>)}
-                    </select>
-                  </label>
-                  <label className="grid gap-1 text-xs font-semibold text-campus-muted">
-                    停放点
-                    <select className="campus-control font-normal" value={vPlaceId} onChange={(e) => setVPlaceId(e.target.value as CampusPlaceId)}>
-                      {vPlaces.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-                    </select>
-                  </label>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="grid gap-1 text-xs font-semibold text-campus-muted">
-                    补充位置（选填）
-                    <input className="campus-control font-normal" maxLength={80} value={vDetail} onChange={(e) => setVDetail(e.target.value)} placeholder="如：南门斜坡消防栓旁" />
-                  </label>
-                  <label className="grid gap-1 text-xs font-semibold text-campus-muted">
-                    情况说明（选填，可由 AI 自动填写）
-                    <input className="campus-control font-normal" maxLength={260} value={vDesc} onChange={(e) => setVDesc(e.target.value)} placeholder="简述车辆乱停情况" />
-                  </label>
-                </div>
-
+                <fieldset className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <legend className="mb-2 text-xs font-semibold text-campus-muted">违规情况</legend>
+                  {VIOLATION_TYPES.map(t => (
+                    <button key={t} type="button" aria-pressed={vType === t} onClick={() => setVType(t)}
+                      className="min-h-11 rounded-xl border border-slate-200 text-sm font-semibold aria-pressed:border-blue-600 aria-pressed:bg-blue-50 aria-pressed:text-blue-700">{t}</button>
+                  ))}
+                </fieldset>
+                <label className="grid min-w-0 gap-1 text-xs font-semibold text-campus-muted">
+                  所在位置
+                  <select required className="campus-control min-w-0 w-full font-normal" value={vPlaceId}
+                    onChange={e => setVPlaceId(e.target.value as CampusPlaceId)}>
+                    <option value="">请选择校区与建筑</option>
+                    {CAMPUS_ZONES.map(z => <optgroup key={z} label={z}>
+                      {CAMPUS_PLACES.filter(p => p.zone === z).map(p => <option key={p.id} value={p.id}>{z} · {p.label}</option>)}
+                    </optgroup>)}
+                  </select>
+                </label>
+                <label className="grid gap-1 text-xs font-semibold text-campus-muted">补充说明
+                  <input className="campus-control font-normal" maxLength={260} value={vDesc} onChange={e => setVDesc(e.target.value)} placeholder="例如南门斜坡旁，两辆车挡住了入口" />
+                </label>
                 <div className="flex justify-end">
                   <button type="submit" className="campus-button min-h-9 px-4 text-xs" disabled={busyId === "v-submit"}>
                     {busyId === "v-submit" ? "提交中…" : "提交违停工单"}
@@ -348,11 +326,11 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
                   return bSame - aSame;
                 });
                 return (
-                  <li key={v.id} className="campus-panel min-w-0 overflow-hidden space-y-2.5 p-4">
+                  <li id={v.id} key={v.id} className="campus-panel min-w-0 overflow-hidden space-y-2.5 p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-campus-ink">{v.violationType}</span>
+                          <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-campus-ink">{v.violationType}{(v.reportCount ?? 1) > 1 && " · " + v.reportCount + " 份上报"}</span>
                           <span className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${meta.cls}`}>{meta.label}</span>
                           <time className="text-[11px] text-campus-muted tabular-nums" dateTime={v.createdAt}>{formatCampusDate(v.createdAt)}</time>
                         </div>
@@ -496,7 +474,7 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
               {zombies.map((z) => {
                 const meta = ZOMBIE_STAGE_META[z.stage];
                 return (
-                  <li key={z.id} className="campus-panel min-w-0 overflow-hidden space-y-2.5 p-4">
+                  <li id={z.id} key={z.id} className="campus-panel min-w-0 overflow-hidden space-y-2.5 p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -589,14 +567,14 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
                       </div>
                     </dl>
                     <div className="flex items-center justify-between pt-0.5 text-xs">
-                      <Link href={`/find?campusPlaceId=${encodeURIComponent(zone.campusPlaceId)}`} className="font-semibold text-campus-brand hover:underline">
-                        寻车/无主动态 ›
+                      <Link href={`/agent?intent=lost&q=${encodeURIComponent(zone.name)}`} className="font-semibold text-campus-brand hover:underline">
+                        在此找车 ›
                       </Link>
                       <button
                         type="button"
                         className="font-medium text-campus-muted hover:text-campus-ink"
                         onClick={() => {
-                          setVZone(zone.zone);
+
                           setVPlaceId(zone.campusPlaceId);
                           setShowVForm(true);
                           setTab("violations");

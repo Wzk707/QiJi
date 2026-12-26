@@ -362,7 +362,7 @@ try {
 
   // P2-05 + P2-07 + Clean wording check
   const findHtml = await fetch(`${BASE}/find`).then((r) => r.text());
-  assert(findHtml.includes("找车广场 · 骑迹") && !findHtml.includes("AI 找车"), "P2-05: /find title still contains AI");
+  assert(findHtml.includes("小智 · 骑迹") && !findHtml.includes("AI 找车"), "P2-05: /find title still contains AI");
   const amapRes = await fetch(`${BASE}/_AMapService/v3/config/district`);
   assert(amapRes.status === 404, `P2-07: retired /_AMapService expected 404, got ${amapRes.status}`);
   const banned = ["失物招领", "寻物", "拾主", "智寻校园", "莆田学院", "交接码", "模拟数据"];
@@ -370,6 +370,36 @@ try {
     const html = await fetch(`${BASE}${path}`).then((r) => r.text());
     for (const w of banned) assert(!html.includes(w), `${path} contains banned word "${w}"`);
   }
+  const service = async (cookie, message) => {
+    const res = await fetch(BASE+"/api/agent/service", {method:"POST",
+      headers:{cookie,"content-type":"application/json","x-demo-role":cookie===admin?"admin":"loser"},
+      body:JSON.stringify({message})});
+    assert(res.ok, "service "+res.status);
+    return res.json();
+  };
+  assert((await service(admin,"本周哪里违停最多？")).text.includes("本周报告"),"weekly briefing");
+  assert((await service(studentA,"我的车不见了")).rows.some(r=>r.href==="/agent?intent=lost"),"missing bike lookup");
+  const reports = [];
+  for(const cookie of [studentA,studentB]){
+    const res = await fetch(BASE+"/api/violations",{method:"POST",headers:{cookie,"content-type":"application/json"},
+      body:JSON.stringify({campusPlaceId:"hongwen",violationType:"长期占位",description:"现场记录"})});
+    assert(res.ok,"report failed "+res.status);
+    reports.push((await res.json()).violation.id);
+  }
+  const headers = {cookie:admin,"x-demo-role":"admin","content-type":"application/json"};
+  const {pairs} = await fetch(BASE+"/api/violations/duplicates",{headers}).then(r=>r.json());
+  const pair = pairs.find(p=>reports.includes(p.primary)&&reports.includes(p.duplicate));
+  assert(pair,"duplicate missing");
+  for (const action of ["merge","resolve"]) {
+    const result = await fetch(BASE+"/api/violations/"+pair.primary,{method:"PATCH",headers,
+      body:JSON.stringify({action,duplicateId:pair.duplicate})});
+    assert(result.ok,"ticket "+action+" "+result.status);
+    for (const cookie of [studentA,studentB]) {
+      const progress = await service(cookie,"上报进度");
+      assert(progress.rows.some(r=>r.href==="/bikes#"+pair.primary && r.detail.includes(action==="merge"?"待处理":"已结案")),"shared progress");
+    }
+  }
+  console.log("[PASS] service and duplicate workflow");
   console.log("[PASS ALL] Governance API smoke & P1/P2 regression suite passed!");
 } finally {
   server.kill();

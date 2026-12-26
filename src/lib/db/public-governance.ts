@@ -4,6 +4,7 @@ import type { ParkingViolation, PublicViolation, PublicZombie, ZombieBike } from
 export function publicViolation(v: ParkingViolation): PublicViolation {
   return {
     id: v.id,
+    reportCount: 1 + (v.reports?.length ?? 0),
     campusPlaceId: v.campusPlaceId,
     locationLabel: v.locationLabel,
     violationType: v.violationType,

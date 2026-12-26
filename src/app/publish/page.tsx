@@ -1,9 +1,13 @@
+import { demoSession, sessionActorKey } from "../api/_session";
+import { notFound } from "next/navigation";
+import { readDatabase } from "@/lib/db/store";
 import { PublishItem } from "@/components/publish-item";
 import { CAMPUS_LOCATIONS, findCampusLandmark, ITEM_CATEGORIES, POST_TYPES, campusPlace } from "@/types/api";
 
 export const metadata = { title: "发布车辆 · 骑迹" };
 
 type PublishSearchParams = {
+  bike?: string;
   task?: string;
   type?: string;
   title?: string;
@@ -17,6 +21,15 @@ type PublishSearchParams = {
 
 export default async function PublishPage({ searchParams }: { searchParams: Promise<PublishSearchParams> }) {
   const params = await searchParams;
+  if (params.bike) {
+    const session = await demoSession();
+    if (!session) notFound();
+    const bike = (await readDatabase()).bikes?.find(b => b.id === params.bike &&
+      (b.ownerId === sessionActorKey(session)+":loser" || b.id === "demo-bike-giant-01"));
+    if (!bike) notFound();
+    return <PublishItem key={bike.id} initialType="lost" initialTitle={bike.brand+" "+bike.vehicleType}
+      initialColor={bike.color} initialCategory={ITEM_CATEGORIES.find(c=>c===bike.vehicleType)} initialPhoto={bike.imageUrl} />;
+  }
   const isTask = params.task === "lost";
   const initialType = isTask ? "lost" : POST_TYPES.find((value) => value === params.type);
   const initialTitle = typeof params.title === "string" ? params.title.trim().slice(0, 90) : "";
