@@ -254,18 +254,18 @@ export function BikeArchiveHub() {
             </button>
           </div>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {bikes.map((bike) => {
               const qrOpen = qrOpenId === bike.id;
               return (
-                <li key={bike.id} className="campus-panel flex flex-col gap-3 p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-1">
+                <li key={bike.id} className="campus-panel flex min-w-0 flex-col gap-3 p-4">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-1.5">
                         <span className="type-pill" data-type="found">{bike.vehicleType}</span>
-                        <span className="text-xs font-medium text-campus-muted">{bike.color}</span>
+                        <span className="truncate text-xs font-medium text-campus-muted">{bike.color}</span>
                       </div>
-                      <h2 className="truncate text-base font-bold text-campus-ink">{bike.brand}</h2>
+                      <h2 className="truncate text-base font-bold text-campus-ink" title={bike.brand}>{bike.brand}</h2>
                       <p className="text-xs text-campus-muted">
                         车架号：<code className="font-mono text-campus-ink">{bike.maskedFrameNumber}</code>
                       </p>
