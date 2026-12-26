@@ -133,10 +133,7 @@ export interface ParkingZoneStat {
   lat: number;
   lng: number;
   capacity: number;
-  occupied: number;
-  occupancyRate: number;
-  crowdLevel: "宽松" | "适中" | "紧张";
-  registeredCount: number;
+  totalViolationsCount: number;
   availableSharedCount: number;
   pendingViolationsCount: number;
   openReportsCount: number;

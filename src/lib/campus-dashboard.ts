@@ -129,7 +129,7 @@ export async function campusDashboard(): Promise<CampusDashboard> {
 
   const parkingZones = computeParkingZoneStats(items, bikes, violations);
   const parkingHeatRanking = [...parkingZones]
-    .sort((a,b)=>b.pendingViolationsCount-a.pendingViolationsCount || b.registeredCount-a.registeredCount)
+    .sort((a,b)=>b.pendingViolationsCount-a.pendingViolationsCount || b.totalViolationsCount-a.totalViolationsCount)
     .slice(0, 6);
 
   return {

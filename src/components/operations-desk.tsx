@@ -1,6 +1,7 @@
 "use client";
 
 import { campusApi } from "@/lib/api-client";
+import { BikeHistory } from "./bike-history";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { governanceReport } from "@/lib/governance-report";
@@ -65,7 +66,7 @@ function Desk({view,suggested,previous}:Props) {
   const search = <input type="search" className={field} value={query} onChange={e=>setQuery(e.target.value)}
     aria-label="搜索" placeholder={view==="fleet"?"搜索车型、车主、学号尾号或专业":"搜索地点或违停类型"}/>;
   const matches = (text:string)=>text.toLowerCase().includes(query.trim().toLowerCase());
-  const fleet = data?.fleet.filter(b=>matches([b.name,b.id,b.zone,b.student?.name,b.student?.number,b.student?.department,b.student?undefined:b.ownerCode].join(" "))) ?? [];
+  const fleet = data?.fleet.filter(b=>matches([b.name,b.id,b.student?.name,b.student?.number,b.student?.department,b.student?undefined:b.ownerCode].join(" "))) ?? [];
   const list = data?.tickets.filter(t=>{
     const last=t.history.at(-1);
     if(filter==="建议") return suggested.includes(t.id);
@@ -105,22 +106,14 @@ function Desk({view,suggested,previous}:Props) {
                 <span className="font-semibold text-campus-ink">{b.student.name}</span>
                 <span>{b.student.department}</span><span className="tabular-nums">{b.student.number}</span>
               </span> : <span className="text-xs text-campus-muted">车主编号 {b.ownerCode}</span>}
-              {b.pending>0 && <span className="text-xs font-medium text-campus-terra">待挪车 · {b.pending} 条</span>}
+              <span className={"text-xs font-medium "+(b.pending?"text-campus-terra":"text-campus-brand")}>
+                {b.pending?"待挪车 · "+b.pending+" 条":b.transferred?"有迁移公告":"暂无待办"}
+              </span>
             </span>
             <svg aria-hidden="true" className="shrink-0 text-campus-muted group-open:rotate-90" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m6 3 5 5-5 5"/></svg>
           </summary>
           <div className="pb-4 sm:pl-16">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs leading-5">
-              <dt className="text-campus-muted">常停地点</dt><dd>{b.zone||"未填写"}</dd>
-              <dt className="text-campus-muted">车辆编号</dt><dd className="break-all">{b.id}</dd>
-            </dl>
-            <h3 className="mb-3 mt-4 font-semibold">车辆动态</h3>
-            <ol className="ml-1 border-l border-campus-line">
-              {b.events.map((event,i)=><li key={i} className="relative grid gap-1 pb-4 pl-4 last:pb-0 sm:grid-cols-[10rem_1fr]">
-                <span aria-hidden="true" className="absolute -left-1 top-1.5 size-2 rounded-full bg-campus-brand"/>
-                <time className="text-xs text-campus-muted">{time(event.at)}</time>{event.title}
-              </li>)}
-            </ol>
+            <BikeHistory bike={b}/>
           </div>
         </details>)}
         {!fleet.length && <p className="py-6 text-center text-campus-muted">未找到车辆</p>}

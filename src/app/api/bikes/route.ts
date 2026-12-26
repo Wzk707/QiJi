@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
 import { withIdempotency } from "@/lib/domain/idempotency";
 import { maskFrameNumber } from "@/lib/parking-zones";
-import { campusPlace, ITEM_CATEGORIES } from "@/types/api";
+import { ITEM_CATEGORIES } from "@/types/api";
 import type { BikeProfile, OwnerBikeProfile } from "@/types/bike";
 import { ApiError, json, respond } from "../_http";
 import { rateLimited } from "../_rate-limit";
@@ -23,8 +23,6 @@ function toOwnerView(bike: BikeProfile): OwnerBikeProfile {
     vehicleType: bike.vehicleType,
     color: bike.color,
     imageUrl: bike.imageUrl,
-    parkingZoneId: bike.parkingZoneId,
-    parkingZoneLabel: bike.parkingZoneLabel,
     sceneReady:Boolean(bike.sceneVector),
     maskedFrameNumber: maskFrameNumber(bike.frameNumber),
     messages: bike.messages ?? [],
@@ -55,17 +53,12 @@ export function POST(request: Request): Promise<Response> {
     const normalizedFrame = normalizeFrame(frameNumber);
     if (normalizedFrame.length < 4) invalid("车架号至少包含 4 位有效字母或数字。");
     const imageUrl = publicImage(body.imageUrl);
-    const place = body.parkingZoneId ? campusPlace(body.parkingZoneId) : undefined;
-    if (body.parkingZoneId !== undefined && body.parkingZoneId !== "" && !place) {
-      invalid("常用停放区不存在。");
-    }
-
     const ownerKey = `${viewer.session}:loser`;
 
     const result = await withIdempotency<{ bike: OwnerBikeProfile }>(
       request,
       `bikes:create:${ownerKey}`,
-      { brand, vehicleType, color, imageUrl, matchScenes:body.matchScenes===true, frameNumber: normalizedFrame, parkingZoneId: place?.id ?? null },
+      { brand, vehicleType, color, imageUrl, matchScenes:body.matchScenes===true, frameNumber: normalizedFrame },
       async (idempotency) => {
         const bike: BikeProfile = {
           id: randomUUID(),
@@ -77,8 +70,6 @@ export function POST(request: Request): Promise<Response> {
           sceneVector: body.matchScenes===true && imageUrl?.startsWith("data:") && process.env.DASHSCOPE_API_KEY?.trim()
             ? await embed({image:imageUrl}) : undefined,
           frameNumber,
-          parkingZoneId: place?.id,
-          parkingZoneLabel: place?.label,
           messages: [],
           createdAt: new Date().toISOString(),
         };

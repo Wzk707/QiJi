@@ -9,14 +9,21 @@ export type DispatchTicket = Pick<PublicViolation, "id" | "locationLabel" | "vio
   history: Omit<PatrolEvent,"operator">[];
 };
 
+export type ActivityKind = "登记" | "违停" | "挪车" | "迁移";
+export type ActivityStep = {at:string; title:string; kind:ActivityKind};
+export type Activity = {id:string; at:string; title:string; steps:ActivityStep[]};
+export type HistoryPage = {events:Activity[]; total:number};
+
 export type FleetRecord = {
   id: string;
   name: string;
   ownerCode: string;
   student?: {name:string; department:string; number:string};
   pending: number;
-  zone: string;
-  events: { at: string; title: string }[];
+  counts: Record<ActivityKind,number>;
+  events: Activity[];
+  total: number;
+  transferred: boolean;
 };
 
 export type Operations = {

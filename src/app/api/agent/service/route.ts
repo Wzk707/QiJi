@@ -167,7 +167,7 @@ export function POST(request: Request) {
     if(tool==="停车推荐"){
       const zones = computeParkingZoneStats(items,bikes,violations).filter(z=>!(zone??place?.zone) || z.zone===(zone??place?.zone))
         .sort((a,b)=>Number(b.campusPlaceId===place?.id)-Number(a.campusPlaceId===place?.id)||a.pendingViolationsCount-b.pendingViolationsCount);
-      return reply("以下为停放区治理记录，现场空位请以实地为准。",zones.slice(0,3).map(z=>({title:z.name,detail:"登记 "+z.registeredCount+" 辆 · 未结违停 "+z.pendingViolationsCount+" 单",href:"/bikes?tab=zones"})));
+      return reply("以下为停放区治理记录，现场空位请以实地为准。",zones.slice(0,3).map(z=>({title:z.name,detail:"累计 "+z.totalViolationsCount+" 单 · 未结违停 "+z.pendingViolationsCount+" 单",href:"/bikes?tab=zones"})));
     }
     const held = zombies.filter(z=>z.stage==="impounded" && (place ? z.campusPlaceId===place.id : !zone || campusPlace(z.campusPlaceId)?.zone===zone));
     return json<ServiceReply>({filters,text:(records.length ? "查到 "+batches.length+" 批相关迁移，请核对现场照片。":"未查到对应迁移公告，暂不能确定车辆去向。")+

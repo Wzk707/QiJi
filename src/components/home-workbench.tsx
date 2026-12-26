@@ -56,7 +56,7 @@ export function HomeWorkbench({
   const activeZombies = zombies.filter((z) => z.stage !== "cleared");
   const visibleZombies = isAdmin ? activeZombies : zombies.filter(z => z.stage === "public_notice" || z.stage === "impounded");
   const topZones = [...zones]
-    .sort((a, b) => b.pendingViolationsCount - a.pendingViolationsCount || b.registeredCount - a.registeredCount)
+    .sort((a, b) => b.pendingViolationsCount - a.pendingViolationsCount || b.totalViolationsCount - a.totalViolationsCount)
     .slice(0, 3);
 
   const Layout = isAdmin ? ManagementLayout : StudentLayout;
@@ -255,7 +255,7 @@ export function HomeWorkbench({
           {topZones.map((zone) => (
             <Link key={zone.id} href={"/bikes?tab=zones#"+zone.id} className="flex items-center gap-3 py-3 hover:text-campus-brand">
               <p className="min-w-0 flex-1 text-sm font-semibold">{zone.name.replace(/周边停放区|停放区|非机动车区|集中停放棚|南排棚区/g, "")}</p>
-              <p className="truncate text-xs text-campus-muted tabular-nums">登记 <strong className="text-campus-ink">{zone.registeredCount}</strong> 辆</p>
+              <p className="truncate text-xs text-campus-muted tabular-nums">累计 <strong className="text-campus-ink">{zone.totalViolationsCount}</strong> 单</p>
               <span className={`inline-block max-w-full truncate rounded-full px-2 py-0.5 text-[11px] font-semibold ${zone.pendingViolationsCount > 0 ? "bg-campus-terra-soft text-campus-terra" : "bg-campus-soft text-campus-brand"}`}>
                 {zone.pendingViolationsCount > 0 ? `违停 ${zone.pendingViolationsCount}` : "无未结违停"}
               </span>

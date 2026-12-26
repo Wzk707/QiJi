@@ -6,8 +6,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { campusApi, getErrorMessage } from "@/lib/api-client";
 import { preparePhoto, supportedPhotos } from "@/lib/item-photo";
 import {
-  CAMPUS_PLACES, CAMPUS_ZONES, ITEM_CATEGORIES,
-  type CampusPlaceId, type CampusZone, type ItemCategory,
+  ITEM_CATEGORIES,
+  type ItemCategory,
 } from "@/types/api";
 import type { OwnerBikeProfile } from "@/types/bike";
 import { BikePhoto } from "./bike-photo";
@@ -31,8 +31,6 @@ export function BikeArchiveHub({demoMode}:{demoMode:boolean}) {
   const [vehicleType, setVehicleType] = useState<ItemCategory>("山地车");
   const [color, setColor] = useState("");
   const [frameNumber, setFrameNumber] = useState("");
-  const [bikeZone, setBikeZone] = useState<CampusZone>("中区");
-  const [bikePlaceId, setBikePlaceId] = useState<CampusPlaceId>("weizhuang-dining");
   const [matchScenes,setMatchScenes]=useState(false);
   const [bikePhoto, setBikePhoto] = useState<string>();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -86,7 +84,6 @@ export function BikeArchiveHub({demoMode}:{demoMode:boolean}) {
         vehicleType,
         color: color.trim(),
         frameNumber: frameNumber.trim(),
-        parkingZoneId: bikePlaceId,
         imageUrl: bikePhoto,matchScenes:Boolean(bikePhoto&&matchScenes),
       }, role);
       setBrand("");
@@ -137,7 +134,6 @@ export function BikeArchiveHub({demoMode}:{demoMode:boolean}) {
     }
   }
 
-  const placeOptions = CAMPUS_PLACES.filter((p) => p.zone === bikeZone);
 
   return (
     <main id="campus-content" tabIndex={-1}>
@@ -210,27 +206,6 @@ export function BikeArchiveHub({demoMode}:{demoMode:boolean}) {
                 车架号（不公开）*
                 <input className="campus-control font-normal" required minLength={4} maxLength={40} value={frameNumber} onChange={(e) => setFrameNumber(e.target.value)} placeholder="至少 4 位编号" />
               </label>
-              <label className="grid gap-1 text-xs font-semibold text-campus-muted">
-                常停校区
-                <select
-                  className="campus-control font-normal"
-                  value={bikeZone}
-                  onChange={(e) => {
-                    const next = e.target.value as CampusZone;
-                    setBikeZone(next);
-                    const first = CAMPUS_PLACES.find((p) => p.zone === next);
-                    if (first) setBikePlaceId(first.id);
-                  }}
-                >
-                  {CAMPUS_ZONES.map((z) => <option key={z} value={z}>{z}</option>)}
-                </select>
-              </label>
-              <label className="grid gap-1 text-xs font-semibold text-campus-muted">
-                常停区域
-                <select className="campus-control font-normal" value={bikePlaceId} onChange={(e) => setBikePlaceId(e.target.value as CampusPlaceId)}>
-                  {placeOptions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-                </select>
-              </label>
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <label className="campus-button campus-button--secondary min-h-9 cursor-pointer px-3 text-xs">
@@ -238,7 +213,7 @@ export function BikeArchiveHub({demoMode}:{demoMode:boolean}) {
                 <input ref={fileRef} type="file" accept={supportedPhotos.join(",")} className="sr-only" onChange={(e) => void pickPhoto(e.target.files?.[0])} />
               </label>
               {bikePhoto && <Image unoptimized src={bikePhoto} alt="预览" width={48} height={36} className="h-9 w-12 rounded-md object-cover border border-campus-line" />}
-              {bikePhoto&&<label className="flex w-full items-center gap-2 text-sm"><input type="checkbox" checked={matchScenes} onChange={e=>setMatchScenes(e.target.checked)}/>允许百炼分析车辆照片，用于常停点相似车辆提醒</label>}
+              {bikePhoto&&<label className="flex w-full items-center gap-2 text-sm"><input type="checkbox" checked={matchScenes} onChange={e=>setMatchScenes(e.target.checked)}/>允许百炼分析车辆照片，用于全校迁移公告中的相似车辆提醒</label>}
               <button type="submit" className="campus-button ml-auto min-h-9 px-4 text-xs" disabled={busyId === "create"}>
                 {busyId === "create" ? "登记中…" : "确认登记"}
               </button>
@@ -275,9 +250,6 @@ export function BikeArchiveHub({demoMode}:{demoMode:boolean}) {
                       <p className="text-xs text-campus-muted">
                         车架号：<code className="font-mono text-campus-ink">{bike.maskedFrameNumber}</code>
                       </p>
-                      {bike.parkingZoneLabel && (
-                        <p className="truncate text-xs text-campus-muted">常停：{bike.parkingZoneLabel}</p>
-                      )}
                     </div>
                     {bike.imageUrl && (
                       <BikePhoto src={bike.imageUrl} alt={bike.brand} width={80} height={60} compact className="h-16 w-20 shrink-0 rounded-lg border border-campus-line object-cover" />

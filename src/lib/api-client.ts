@@ -1,4 +1,4 @@
-import type { Operations } from "@/types/operations";
+import type { Operations, HistoryPage } from "@/types/operations";
 import type {
   AdminDiagnostics, AnalyzeImageInput, AnalyzeImageResult, ApiErrorResponse, DemoRole, HealthStatus,
   CreateItemInput, ItemResponse, ItemsQuery, ItemListResponse, MatchInput, MatchResult,
@@ -81,6 +81,8 @@ async function personal<T>(path: string, role: DemoRole, options?: RequestInit, 
 }
 
 export const campusApi = {
+  bikeHistory: (params:URLSearchParams,signal:AbortSignal) =>
+    personal<HistoryPage>("/admin/operations?"+params.toString(),"admin",{signal}),
   operations: (signal: AbortSignal) => personal<Operations>("/admin/operations","admin",{signal}),
   dispatchPatrol: (payload: {action: "claim" | "release" | "finish";ids:string[];batch?:string;note?:string}) =>
     personal<{batch:string; count:number}>("/admin/operations","admin",{method:"POST",body:JSON.stringify(payload)}),

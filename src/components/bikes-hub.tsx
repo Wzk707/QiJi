@@ -344,11 +344,6 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
               {violations.map((v) => {
                 const meta = VIOLATION_STATUS_META[v.status];
                 const selectingNotify = notifyDraft?.violationId === v.id;
-                const sortedBikes = [...allBikes].sort((a, b) => {
-                  const aSame = a.parkingZoneId === v.campusPlaceId ? 1 : 0;
-                  const bSame = b.parkingZoneId === v.campusPlaceId ? 1 : 0;
-                  return bSame - aSame;
-                });
                 return (
                   <li id={v.id} key={v.id} className="campus-panel min-w-0 overflow-hidden space-y-2.5 p-4">
                     <div className="flex items-start justify-between gap-3">
@@ -379,9 +374,9 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                               onChange={(e) => setNotifyDraft({ violationId: v.id, bikeId: e.target.value })}
                             >
                               <option value="">选择登记车辆</option>
-                              {sortedBikes.map((b) => (
+                              {allBikes.map((b) => (
                                 <option key={b.id} value={b.id}>
-                                  {b.color} · {b.brand}（{b.maskedFrameNumber}）{b.parkingZoneId === v.campusPlaceId ? " · 同停放区" : ""}
+                                  {b.color} · {b.brand}（{b.maskedFrameNumber}）
                                 </option>
                               ))}
                             </select>
@@ -409,7 +404,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                               <button
                                 type="button"
                                 className="campus-button campus-button--secondary min-h-8 px-3 text-xs"
-                                disabled={busyId === v.id || sortedBikes.length === 0}
+                                disabled={busyId === v.id || allBikes.length === 0}
                                 onClick={() => setNotifyDraft({ violationId: v.id, bikeId: "" })}
                               >
                                 通知挪车
@@ -577,13 +572,13 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                         <h2 className="mt-0.5 text-sm font-bold text-campus-ink">{zone.name}</h2>
                       </div>
                       <span className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${badgeClass}`}>
-                        {zone.pendingViolationsCount > 0 ? `违停 ${zone.pendingViolationsCount}` : "秩序正常"}
+                        {zone.pendingViolationsCount > 0 ? `违停 ${zone.pendingViolationsCount}` : "无未结违停"}
                       </span>
                     </div>
                     <dl className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 px-3 py-2 text-center text-xs tabular-nums">
                       <div>
-                        <dt className="text-[11px] text-campus-muted">登记常停</dt>
-                        <dd className="font-bold text-campus-navy">{zone.registeredCount} 辆</dd>
+                        <dt className="text-[11px] text-campus-muted">累计违停</dt>
+                        <dd className="font-bold text-campus-navy">{zone.totalViolationsCount} 单</dd>
                       </div>
                       <div>
                         <dt className="text-[11px] text-campus-muted">待处理违停</dt>

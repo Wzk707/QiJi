@@ -58,7 +58,7 @@ function ParkingOrderRanking({ entries }: { entries: CampusDashboard["parkingHea
                   {entry.zone} · {entry.name}
                 </span>
                 <strong className="shrink-0 font-bold text-campus-navy tabular-nums">
-                  登记 {entry.registeredCount} · 违停 {entry.pendingViolationsCount}
+                  累计 {entry.totalViolationsCount} · 未结 {entry.pendingViolationsCount}
                 </strong>
               </div>
               <span aria-hidden="true" className={`rank-track ${i === 0 ? "rank-track--top" : ""}`}>
