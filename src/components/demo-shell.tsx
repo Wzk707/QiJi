@@ -80,11 +80,10 @@ export function DemoShell({ children }: { children: ReactNode }) {
     const controller = new AbortController();
     let pending = false;
     function applyBadge(targetRole: DemoRole, data: { reviews: Array<{ phase: string; finderConfirmed?: boolean }>; notifications: unknown[]; myClaims: Array<{ phase: string; claimantConfirmed?: boolean }> }) {
-      const count = targetRole === "finder"
-        ? data.reviews.filter(entry => entry.phase === "pending" || (entry.phase === "approved" && !entry.finderConfirmed)).length
-        : targetRole === "admin"
-          ? data.notifications.length
-          : data.myClaims.filter(entry => entry.phase === "follow_up" || (entry.phase === "approved" && !entry.claimantConfirmed)).length;
+      const count = targetRole === "admin"
+        ? data.notifications.length
+        : data.reviews.filter(entry => entry.phase === "pending" || (entry.phase === "approved" && !entry.finderConfirmed)).length
+          + data.myClaims.filter(entry => entry.phase === "follow_up" || (entry.phase === "approved" && !entry.claimantConfirmed)).length;
       setBadge({ role: targetRole, count });
     }
     function handleMeData(event: Event) {

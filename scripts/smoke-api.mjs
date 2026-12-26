@@ -379,6 +379,7 @@ try {
   };
   assert((await service(admin,"本周哪里违停最多？")).text.includes("本周报告"),"weekly briefing");
   assert((await service(studentA,"我的车不见了")).rows.some(r=>r.href==="/agent?intent=lost"),"missing bike lookup");
+  assert((await service(studentA,"找不到停车位")).rows.some(r=>r.href==="/bikes?tab=zones"),"parking lookup");
   const reports = [];
   for(const cookie of [studentA,studentB]){
     const res = await fetch(BASE+"/api/violations",{method:"POST",headers:{cookie,"content-type":"application/json"},
