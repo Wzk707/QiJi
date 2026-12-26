@@ -21,7 +21,7 @@ const campusPlaceData = [
   { id: "west-4", zone: "西区", name: "西4楼（工程实训中心）", aliases: ["西4楼","西四楼","工程实训中心"], location: "教学楼" },
   { id: "west-5", zone: "西区", name: "西5楼（结构实验室）", aliases: ["西5楼","西五楼","结构实验室"], location: "教学楼" },
   { id: "linlu-dining", zone: "西区", name: "西区食堂", aliases: ["林庐食堂","西区的食堂"], location: "食堂" },
-  { id: "service-center", zone: "西区", name: "莆阳学府校园服务中心", aliases: ["莆田学院校园服务中心","校园服务中心","服务中心"], location: "其他" },
+  { id: "service-center", zone: "西区", name: "莆阳学府校园服务中心", aliases: ["PTU校园服务中心","校园服务中心","服务中心"], location: "其他" },
   { id: "west-express", zone: "西区", name: "西区菜鸟驿站", aliases: [], location: "其他" },
   { id: "west-lake", zone: "西区", name: "澄湖", aliases: [], location: "其他" },
   { id: "linlu-1", zone: "西区", name: "林庐1", aliases: ["林庐1号楼","林庐1栋","林庐1号"], location: "宿舍区" },

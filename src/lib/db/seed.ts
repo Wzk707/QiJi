@@ -71,7 +71,7 @@ export function seedItems(now = Date.now()): StoredItem[] {
       secretHint: post.secretHint,
       privatePlace: post.privatePlace,
       privateTime: post.privateTime,
-      contactInfo: post.secretHint ? "微信 ptuxun_demo（演示专用）· 莆田学院校园服务中心" : undefined,
+      contactInfo: post.secretHint ? "微信 ptuxun_demo（演示专用）· PTU 校园服务中心" : undefined,
       firstMatchedAt: post.matchedAfterHours
         ? new Date(Math.min(now, Date.parse(createdAt) + post.matchedAfterHours * hour)).toISOString()
         : undefined,

@@ -174,7 +174,7 @@ export function DemoShell({ children }: { children: ReactNode }) {
           <div className="campus-width flex min-h-13 items-center justify-between gap-3">
             <Link href="/" className="flex min-h-10 shrink-0 items-baseline gap-2.5">
               <span className="brand-title text-[17px] font-bold tracking-tight text-campus-ink">智寻校园</span>
-              <span className="brand-sub text-xs font-medium text-campus-muted">莆田学院服务平台</span>
+              <span className="brand-sub text-xs font-medium text-campus-muted">PTU 校园服务平台</span>
             </Link>
             <nav className="app-nav app-nav--desktop" aria-label="主要导航">
               {navLinks}
