@@ -14,7 +14,6 @@ import {
   type OwnerBikeProfile, type ParkingViolation, type ParkingZoneStat, type ViolationType,
 } from "@/types/bike";
 import { BikeQrCode } from "./bike-qr-code";
-import { CampusParkingMap } from "./campus-parking-map";
 import { useDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
 
@@ -190,17 +189,12 @@ export function BikesHub({ initialTab = "zones" }: { initialTab?: Tab }) {
 
   return (
     <main id="campus-content" tabIndex={-1}>
-      <section className="navy-band pt-2 pb-5 sm:pt-3 sm:pb-6" aria-label="车辆档案与停放管理">
-        <div className="campus-width flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-white">停放与车辆档案</h1>
-            <p className="mt-0.5 text-xs text-white/70">
-              停车区容量监控 · 车辆专属二维码档案 · 违规停放上报
-            </p>
-          </div>
-          <div className="flex items-center gap-2 text-xs text-white/80 tabular-nums">
+      <section className="navy-band pt-1 pb-4 sm:pt-2 sm:pb-5" aria-label="车辆档案与停放管理">
+        <div className="campus-width flex items-center justify-between gap-3">
+          <h1 className="text-lg font-bold tracking-tight text-white sm:text-xl">停放与档案</h1>
+          <div className="flex items-center gap-2 text-xs text-white/85 tabular-nums">
             <span className="rounded-md bg-white/12 px-2.5 py-1">档案 {bikes.length}</span>
-            <span className="rounded-md bg-white/12 px-2.5 py-1">待处理违停 {pendingViolations}</span>
+            <span className="rounded-md bg-white/12 px-2.5 py-1">违停 {pendingViolations}</span>
           </div>
         </div>
       </section>
@@ -236,38 +230,26 @@ export function BikesHub({ initialTab = "zones" }: { initialTab?: Tab }) {
         {/* Tab 1: Parking Zones */}
         {!loading && tab === "zones" && (
           <section className="space-y-3.5" aria-label="校园停放区列表">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                {(["全部", ...CAMPUS_ZONES] as const).map((z) => (
-                  <button
-                    key={z}
-                    type="button"
-                    className="clean-pill"
-                    aria-pressed={zoneFilter === z}
-                    onClick={() => setZoneFilter(z)}
-                  >
-                    {z}
-                  </button>
-                ))}
-              </div>
-              <span className="text-xs text-campus-muted">仅统计平台内真实登记、借还与上报记录</span>
+            <div className="flex items-center gap-1.5">
+              {(["全部", ...CAMPUS_ZONES] as const).map((z) => (
+                <button
+                  key={z}
+                  type="button"
+                  className="clean-pill"
+                  aria-pressed={zoneFilter === z}
+                  onClick={() => setZoneFilter(z)}
+                >
+                  {z}
+                </button>
+              ))}
             </div>
-
-            <CampusParkingMap
-              zones={visibleZones}
-              onReportViolation={(zone) => {
-                setVZone(zone.zone);
-                setVPlaceId(zone.campusPlaceId);
-                setTab("violations");
-              }}
-            />
 
             <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {visibleZones.map((zone) => {
                 const badgeClass =
                   zone.pendingViolationsCount > 0
                     ? "bg-amber-50 text-amber-800 border-amber-200"
-                    : "bg-slate-50 text-slate-600 border-slate-200";
+                    : "bg-emerald-50 text-emerald-700 border-emerald-200";
                 return (
                   <li key={zone.id} className="campus-panel flex flex-col justify-between gap-2.5 p-4">
                     <div className="flex items-start justify-between gap-2">
@@ -279,27 +261,23 @@ export function BikesHub({ initialTab = "zones" }: { initialTab?: Tab }) {
                         {zone.pendingViolationsCount > 0 ? `违停 ${zone.pendingViolationsCount}` : "秩序正常"}
                       </span>
                     </div>
-                    <dl className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 px-2.5 py-2 text-center text-xs tabular-nums">
+                    <dl className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 px-3 py-2 text-center text-xs tabular-nums">
                       <div>
-                        <dt className="text-[11px] text-campus-muted">常停登记</dt>
-                        <dd className="font-bold text-campus-navy">{zone.registeredCount}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-[11px] text-campus-muted">可借黄车</dt>
-                        <dd className="font-bold text-amber-700">{zone.availableSharedCount}</dd>
+                        <dt className="text-[11px] text-campus-muted">登记常停</dt>
+                        <dd className="font-bold text-campus-navy">{zone.registeredCount} 辆</dd>
                       </div>
                       <div>
                         <dt className="text-[11px] text-campus-muted">寻车动态</dt>
-                        <dd className="font-bold text-campus-navy">{zone.openReportsCount}</dd>
+                        <dd className="font-bold text-campus-navy">{zone.openReportsCount} 条</dd>
                       </div>
                     </dl>
                     <div className="flex items-center justify-between pt-0.5 text-xs">
                       <Link href={`/find?campusPlaceId=${encodeURIComponent(zone.campusPlaceId)}`} className="font-semibold text-campus-brand hover:underline">
-                        查看该区动态 ›
+                        查看动态 ›
                       </Link>
                       <button
                         type="button"
-                        className="text-campus-muted hover:text-campus-ink"
+                        className="font-medium text-campus-muted hover:text-campus-ink"
                         onClick={() => {
                           setVZone(zone.zone);
                           setVPlaceId(zone.campusPlaceId);

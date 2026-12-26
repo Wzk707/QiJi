@@ -49,15 +49,13 @@ export function useSwitchDemoRole() {
   return useContext(SwitchRoleContext);
 }
 
-function NavIcon({ kind }: { kind: "home" | "bikes" | "borrow" | "find" | "me" }) {
+function NavIcon({ kind }: { kind: "home" | "bikes" | "find" | "me" }) {
   const props = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.75, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
   switch (kind) {
     case "home":
       return <svg {...props}><rect x="3.5" y="3.5" width="7" height="7" rx="1.2" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.2" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.2" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.2" /></svg>;
     case "bikes":
       return <svg {...props}><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></svg>;
-    case "borrow":
-      return <svg {...props}><circle cx="6.5" cy="16.5" r="3" /><circle cx="17.5" cy="16.5" r="3" /><path d="M6.5 16.5 10 9.5h4.5l3 7M10 9.5l-1.5-2.5H6.5M14.5 9.5l1.5-2.5h2" /></svg>;
     case "find":
       return <svg {...props}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>;
     case "me":
@@ -68,7 +66,7 @@ function NavIcon({ kind }: { kind: "home" | "bikes" | "borrow" | "find" | "me" }
 export function DemoShell({ children }: { children: ReactNode }) {
   const role = useSyncExternalStore<DemoRole>(subscribeRole, getRoleSnapshot, () => "loser");
   const pathname = usePathname();
-  const navyHeader = pathname === "/" || pathname === "/bikes" || pathname === "/borrow" || pathname === "/find" || (pathname === "/stats" && role === "admin") || pathname === "/me";
+  const navyHeader = pathname === "/" || pathname === "/bikes" || pathname === "/find" || (pathname === "/stats" && role === "admin") || pathname === "/me";
   const [toast, setToast] = useState("");
   const [badge, setBadge] = useState<{ role: DemoRole; count: number }>();
   const meBadge = badge?.role === role ? badge.count : 0;
@@ -140,13 +138,9 @@ export function DemoShell({ children }: { children: ReactNode }) {
         <NavIcon kind="bikes" />
         <span>停放</span>
       </Link>
-      <Link href="/borrow" aria-current={pathname === "/borrow" ? "page" : undefined}>
-        <NavIcon kind="borrow" />
-        <span>借用</span>
-      </Link>
       <Link href="/find" aria-current={pathname === "/find" || pathname === "/agent" || pathname === "/publish" || pathname.startsWith("/items/") ? "page" : undefined}>
         <NavIcon kind="find" />
-        <span>查找</span>
+        <span>找车</span>
       </Link>
       <Link href="/me" aria-current={pathname === "/me" ? "page" : pathname === "/stats" ? "location" : undefined}
         aria-label={meBadge > 0 ? `${role === "admin" ? "管理台" : "我的"}，${meBadge} 条待处理` : undefined}>
@@ -169,9 +163,9 @@ export function DemoShell({ children }: { children: ReactNode }) {
         <a href="#campus-content" className="skip-link">跳到正文</a>
         <header className={`app-header${navyHeader ? " app-header--navy" : ""}`}>
           <div className="campus-width flex min-h-13 items-center justify-between gap-3">
-            <Link href="/" className="flex min-h-10 shrink-0 items-baseline gap-2.5">
+            <Link href="/" className="flex min-h-10 shrink-0 items-baseline gap-2">
               <span className="brand-title text-[17px] font-bold tracking-tight text-campus-ink">骑迹</span>
-              <span className="brand-sub text-xs font-medium text-campus-muted">PTU AI 校园自行车管理平台</span>
+              <span className="brand-sub text-xs font-medium text-campus-muted">PTU 校园自行车</span>
             </Link>
             <nav className="app-nav app-nav--desktop" aria-label="主要导航">
               {navLinks}

@@ -34,11 +34,11 @@ export default async function FindPage({
   return (
     <div className="space-y-0">
       <div className="border-b border-white/10 bg-[#0e223d]">
-        <div className="campus-width flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs text-white/85">
-          <span>支持文字 / 拍照跨模态找车</span>
+        <div className="campus-width flex items-center justify-between gap-2 py-2 text-xs text-white/90">
+          <span className="font-semibold">找车广场</span>
           <div className="flex items-center gap-2">
             <Link href="/agent" className="rounded-md bg-white/12 px-2.5 py-1 font-semibold hover:bg-white/20">小智助手</Link>
-            <Link href="/publish" className="rounded-md bg-blue-600 px-2.5 py-1 font-semibold text-white hover:bg-blue-500">+ 发布寻车/无主车</Link>
+            <Link href="/publish" className="rounded-md bg-blue-600 px-2.5 py-1 font-semibold text-white hover:bg-blue-500">+ 发布</Link>
           </div>
         </div>
       </div>
