@@ -160,19 +160,25 @@ export async function applyClaim(input: ClaimInput, applicantId: string, session
   }, txOptions);
 }
 
+function sessionBase(actorId: string): string {
+  return actorId.replace(/:(?:loser|finder|admin)$/u, "");
+}
+
 export async function finderUpdate(
   claimId: string, input: FinderInput, finderId: string,
   txOptions?: UpdateDatabaseOptions<{ item: StoredItem["item"] }>,
 ) {
+  const base = sessionBase(finderId);
+  const studentAliases = new Set([finderId, `${base}:finder`, `${base}:loser`]);
   return updateDatabase(database => {
     const claim = database.claims.find(candidate => candidate.id === claimId
-      && (candidate.finderId === finderId || isUnclaimedDemoReview(candidate)));
+      && ((candidate.finderId && studentAliases.has(candidate.finderId)) || isUnclaimedDemoReview(candidate)));
     if (!claim) throw new ApiError(404, "claim_not_found", "找不到这条认领申请。");
-    if (isUnclaimedDemoReview(claim) && finderId.endsWith(":finder")) {
-      bindDemoReview(database, claim, finderId.slice(0, -":finder".length));
+    if (isUnclaimedDemoReview(claim) && (finderId.endsWith(":finder") || finderId.endsWith(":loser"))) {
+      bindDemoReview(database, claim, base);
     }
     const record = findItem(database.items, claim.itemId);
-    if (record.ownerId && record.ownerId !== finderId) throw new ApiError(404, "claim_not_found", "找不到这条认领申请。");
+    if (record.ownerId && !studentAliases.has(record.ownerId)) throw new ApiError(404, "claim_not_found", "找不到这条认领申请。");
 
     const state = phase(record, claim);
     const review = claim.review ??= {};
@@ -224,12 +230,15 @@ export async function finderUpdate(
 
 export async function myCampus(id: string, role: string): Promise<MyCampus> {
   const database = await readDatabase();
+  const base = sessionBase(id);
+  const isStudent = role === "loser" || role === "finder";
+  const studentOwnedIds = new Set(isStudent ? [id, `${base}:loser`, `${base}:finder`] : [id]);
   const items = new Map(database.items.map(record => [record.item.id, publicItem(record)]));
-  const owned = new Map(database.items.filter(({ ownerId }) => ownerId === id).map(record => [record.item.id, publicItem(record)]));
+  const owned = new Map(database.items.filter(({ ownerId }) => ownerId && studentOwnedIds.has(ownerId)).map(record => [record.item.id, publicItem(record)]));
   if (role === "finder") {
     for (const record of database.items) {
       const item = publicItem(record);
-      if (item.isDemo && item.type === "found" && ["demo-found-giant-white", "demo-found-merida-black", "demo-found-aima-mint"].includes(item.id)) {
+      if (item.isDemo && item.type === "found" && ["demo-found-giant-white", "demo-found-merida-black"].includes(item.id)) {
         owned.set(item.id, item);
       }
     }
@@ -242,16 +251,16 @@ export async function myCampus(id: string, role: string): Promise<MyCampus> {
     if (!item) continue;
     const activeManualOrDecided = !(claim.status === "pending" && (claim.method !== "manual" || !claim.evidence));
     const unclaimedDemo = isUnclaimedDemoReview(claim);
-    const belongsToApplicant = claim.applicantId === id || (role === "loser" && unclaimedDemo);
+    const belongsToApplicant = (claim.applicantId && studentOwnedIds.has(claim.applicantId)) || (role === "loser" && unclaimedDemo);
     if (belongsToApplicant && activeManualOrDecided) {
       myClaims.push({
         id: claim.id, item, rejectionReason: claim.review?.reason, phase: reviewPhase(claim), evidence: claim.evidence, note: claim.note, rounds: claim.review?.rounds,
         claimantConfirmed: claim.claimantConfirmed, finderConfirmed: claim.finderConfirmed,
       });
     }
-    const belongsToFinder = claim.finderId === id || (role === "finder" && unclaimedDemo);
+    const belongsToFinder = (claim.finderId && studentOwnedIds.has(claim.finderId)) || (isStudent && unclaimedDemo);
     if (belongsToFinder && activeManualOrDecided) {
-      if (claim.resolvedAt && claim.finderId === id) points += 10;
+      if (claim.resolvedAt && claim.finderId && studentOwnedIds.has(claim.finderId)) points += 10;
       if (item.isDemo) owned.set(item.id, item);
       const fallbackBrief = claim.evidence ? localClaimBrief(claim.evidence, item) : undefined;
       const storedBrief = claim.review?.brief;
@@ -271,11 +280,11 @@ export async function myCampus(id: string, role: string): Promise<MyCampus> {
   }
   const awaitingReview = new Set(reviews.filter(entry => entry.phase === "pending").map(entry => entry.item.id));
   const notifications = (database.claimNotices ?? [])
-    .filter(entry => role !== "finder" || !/请.*(?:复核|核验)|人工认领复核申请/u.test(entry.text) || awaitingReview.has(entry.itemId))
-    .filter(entry => entry.recipient === (role === "admin" ? "admin" : id)
-      || (role === "finder" && entry.id === "demo-notice-bike-review" && entry.recipient === "demo:finder"))
+    .filter(entry => !isStudent || !/请.*(?:复核|核验)|人工认领复核申请/u.test(entry.text) || awaitingReview.has(entry.itemId))
+    .filter(entry => (role === "admin" ? entry.recipient === "admin" : studentOwnedIds.has(entry.recipient))
+      || (isStudent && entry.id === "demo-notice-bike-review" && entry.recipient === "demo:finder"))
     .reverse().map(({ id, itemId, title, text, createdAt }) => ({ id, itemId, title, text, createdAt }));
-  const ledgerPoints = role === "finder" ? getActorPointsFromLedger(id) : undefined;
+  const ledgerPoints = isStudent ? getActorPointsFromLedger(`${base}:finder`) : undefined;
   return {
     posts: [...owned.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     myClaims: myClaims.reverse(),

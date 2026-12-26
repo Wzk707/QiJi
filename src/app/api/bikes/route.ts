@@ -1,14 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
+import { withIdempotency } from "@/lib/domain/idempotency";
 import { maskFrameNumber } from "@/lib/parking-zones";
 import { campusPlace, ITEM_CATEGORIES } from "@/types/api";
 import type { BikeProfile, OwnerBikeProfile } from "@/types/bike";
-import { json, respond } from "../_http";
+import { ApiError, json, respond } from "../_http";
 import { rateLimited } from "../_rate-limit";
 import { actor } from "../_session";
 import { IMAGE_JSON_LIMIT, choice, invalid, publicImage, readObject, requiredString } from "../_validation";
 
 export const runtime = "nodejs";
+
+function normalizeFrame(value: string): string {
+  return value.replace(/[\s-]+/g, "").toUpperCase();
+}
 
 function toOwnerView(bike: BikeProfile): OwnerBikeProfile {
   return {
@@ -52,25 +57,54 @@ export function POST(request: Request): Promise<Response> {
       invalid("常用停放区不存在。");
     }
 
-    const bike: BikeProfile = {
-      id: randomUUID(),
-      ownerId: `${viewer.session}:loser`,
-      brand,
-      vehicleType,
-      color,
-      imageUrl,
-      frameNumber,
-      parkingZoneId: place?.id,
-      parkingZoneLabel: place?.label,
-      messages: [],
-      createdAt: new Date().toISOString(),
-    };
+    const ownerKey = `${viewer.session}:loser`;
+    const normalizedFrame = normalizeFrame(frameNumber);
 
-    await updateDatabase((db) => {
-      (db.bikes ??= []).unshift(bike);
-      if (db.bikes.length > 200) db.bikes = db.bikes.slice(0, 200);
-    });
+    const result = await withIdempotency<{ bike: OwnerBikeProfile }>(
+      request,
+      `bikes:create:${ownerKey}`,
+      { brand, vehicleType, color, frameNumber: normalizedFrame, parkingZoneId: place?.id ?? null },
+      async (idempotency) => {
+        const bike: BikeProfile = {
+          id: randomUUID(),
+          ownerId: ownerKey,
+          brand,
+          vehicleType,
+          color,
+          imageUrl,
+          frameNumber,
+          parkingZoneId: place?.id,
+          parkingZoneLabel: place?.label,
+          messages: [],
+          createdAt: new Date().toISOString(),
+        };
 
-    return json({ bike: toOwnerView(bike) }, 201);
+        await updateDatabase((db) => {
+          const list = (db.bikes ??= []);
+          const duplicate = list.find((existing) => {
+            const existingFrame = normalizeFrame(existing.frameNumber);
+            if (existingFrame !== normalizedFrame) return false;
+            // Full frame numbers (>=8 chars) are globally unique; shorter suffixes (>=4 chars) are unique per owner.
+            return normalizedFrame.length >= 8 || existing.ownerId === ownerKey;
+          });
+          if (duplicate) {
+            throw new ApiError(409, "bike_duplicate_frame", "该车架号已登记，请勿重复提交。");
+          }
+          list.unshift(bike);
+        }, {
+          afterWriteLocked: (engine) => {
+            idempotency.commitInTx(engine, 201, { bike: toOwnerView(bike) });
+          },
+        });
+
+        return { status: 201, body: { bike: toOwnerView(bike) } };
+      },
+    );
+
+    return json(
+      result.body,
+      result.status,
+      result.replayed ? { "X-Idempotent-Replay": "true" } : undefined,
+    );
   }, { group: "bike_write", sessionLimit: 20, ipLimit: 80 });
 }

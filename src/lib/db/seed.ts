@@ -276,6 +276,7 @@ export function seedBikes(now = Date.now()): BikeProfile[] {
           id: "demo-bike-msg-move-01",
           kind: "move_request",
           status: "pending",
+          violationId: "demo-violation-01",
           content: "停在中11楼食堂南门斜坡边，请尽快挪入停车线内。",
           createdAt: new Date(now - 38 * 60_000).toISOString(),
         },

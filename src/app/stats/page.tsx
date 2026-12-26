@@ -103,14 +103,20 @@ export default async function StatsPage() {
               <div>
                 <dt className="text-xs text-white/65">违停结案率</dt>
                 <dd className="mt-1 text-2xl font-bold tracking-tight text-white tabular-nums sm:text-3xl">
-                  {data.violationResolveRate}%
+                  {data.violationResolveRate === null ? "—" : `${data.violationResolveRate}%`}
                 </dd>
+                <p className="mt-0.5 text-[11px] text-white/55 tabular-nums">
+                  {data.totalViolationsCount > 0 ? `已结案 ${data.resolvedViolationsCount}/${data.totalViolationsCount}` : "暂无记录"}
+                </p>
               </div>
               <div>
                 <dt className="text-xs text-white/65">挪车响应率</dt>
                 <dd className="mt-1 text-2xl font-bold tracking-tight text-white tabular-nums sm:text-3xl">
-                  {data.moveResponseRate}%
+                  {data.moveResponseRate === null ? "—" : `${data.moveResponseRate}%`}
                 </dd>
+                <p className="mt-0.5 text-[11px] text-white/55 tabular-nums">
+                  {data.moveRequestTotal > 0 ? `已响应 ${data.moveRequestHandled}/${data.moveRequestTotal}` : "暂无记录"}
+                </p>
               </div>
               <div>
                 <dt className="text-xs text-white/65">待清理僵尸车</dt>

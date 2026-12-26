@@ -1,25 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import type { ParkingViolation, ParkingZoneStat, ZombieBike } from "@/types/bike";
+import type { ParkingZoneStat, PublicViolation, PublicZombie } from "@/types/bike";
 import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
 
 interface HomeWorkbenchProps {
   registeredCount: number;
-  pendingMoveRequests: number;
+  myPendingMoveRequests: number;
+  campusPendingMoveRequests: number;
   zones: ParkingZoneStat[];
-  violations: ParkingViolation[];
-  zombies: ZombieBike[];
+  violations: PublicViolation[];
+  zombies: PublicZombie[];
 }
 
-const VIOLATION_BADGE: Record<ParkingViolation["status"], { label: string; cls: string }> = {
+const VIOLATION_BADGE: Record<PublicViolation["status"], { label: string; cls: string }> = {
   pending: { label: "待处理", cls: "bg-red-50 text-red-700" },
   notified: { label: "已通知挪车", cls: "bg-amber-100 text-amber-800" },
   resolved: { label: "已结案", cls: "bg-emerald-50 text-emerald-700" },
 };
 
-const ZOMBIE_BADGE: Record<ZombieBike["stage"], { label: string; cls: string }> = {
+const ZOMBIE_BADGE: Record<PublicZombie["stage"], { label: string; cls: string }> = {
   reported: { label: "待核查", cls: "bg-slate-100 text-slate-700" },
   public_notice: { label: "公示中", cls: "bg-amber-100 text-amber-800" },
   impounded: { label: "已暂存", cls: "bg-sky-50 text-sky-700" },
@@ -28,7 +29,8 @@ const ZOMBIE_BADGE: Record<ZombieBike["stage"], { label: string; cls: string }> 
 
 export function HomeWorkbench({
   registeredCount,
-  pendingMoveRequests,
+  myPendingMoveRequests,
+  campusPendingMoveRequests,
   zones,
   violations,
   zombies,
@@ -79,12 +81,12 @@ export function HomeWorkbench({
 
       <div className="campus-width space-y-5 py-4 pb-12 sm:py-6">
         {/* Context-Aware Action Banner */}
-        {!isAdmin && pendingMoveRequests > 0 && (
+        {!isAdmin && myPendingMoveRequests > 0 && (
           <Link
             href="/archive"
             className="flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-950 hover:bg-amber-100/70"
           >
-            <span>你有 {pendingMoveRequests} 条待响应挪车提醒，请及时处理</span>
+            <span>{`你的名下有 ${myPendingMoveRequests} 条待响应挪车提醒，请及时处理`}</span>
             <span className="shrink-0 text-amber-800">去确认 ›</span>
           </Link>
         )}
@@ -94,7 +96,7 @@ export function HomeWorkbench({
             href="/stats"
             className="flex items-center justify-between gap-3 rounded-xl border border-sky-200 bg-campus-soft px-4 py-3 text-xs font-semibold text-campus-navy hover:bg-sky-100/60"
           >
-            <span>查看全校违停高发点位、挪车响应率与治理看板</span>
+            <span>全校待响应挪车 {campusPendingMoveRequests} 条 · 查看违停高发点位与决策看板</span>
             <span className="shrink-0 text-campus-brand">决策看板 ›</span>
           </Link>
         )}

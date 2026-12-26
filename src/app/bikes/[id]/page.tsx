@@ -19,7 +19,6 @@ export default async function BikePublicPage({ params }: { params: Promise<{ id:
     vehicleType: bike.vehicleType,
     color: bike.color,
     imageUrl: bike.imageUrl,
-    parkingZoneLabel: bike.parkingZoneLabel,
     createdAt: bike.createdAt,
   };
   return <BikePublicView bike={pub} />;

@@ -26,10 +26,10 @@ export interface CampusDashboard {
   notifiedViolationsCount: number;
   resolvedViolationsCount: number;
   totalViolationsCount: number;
-  violationResolveRate: number;
+  violationResolveRate: number | null;
   moveRequestTotal: number;
   moveRequestHandled: number;
-  moveResponseRate: number;
+  moveResponseRate: number | null;
   activeZombiesCount: number;
   clearedZombiesCount: number;
   totalZombiesCount: number;
@@ -105,7 +105,9 @@ export async function campusDashboard(): Promise<CampusDashboard> {
   const notifiedViolationsCount = violations.filter((v) => v.status === "notified").length;
   const resolvedViolationsCount = violations.filter((v) => v.status === "resolved").length;
   const totalViolationsCount = violations.length;
-  const violationResolveRate = totalViolationsCount ? Math.round((100 * resolvedViolationsCount) / totalViolationsCount) : 100;
+  const violationResolveRate = totalViolationsCount > 0
+    ? Math.round((100 * resolvedViolationsCount) / totalViolationsCount)
+    : null;
 
   let moveRequestTotal = 0;
   let moveRequestHandled = 0;
@@ -117,7 +119,9 @@ export async function campusDashboard(): Promise<CampusDashboard> {
       }
     }
   }
-  const moveResponseRate = moveRequestTotal ? Math.round((100 * moveRequestHandled) / moveRequestTotal) : 100;
+  const moveResponseRate = moveRequestTotal > 0
+    ? Math.round((100 * moveRequestHandled) / moveRequestTotal)
+    : null;
 
   const clearedZombiesCount = zombies.filter((z) => z.stage === "cleared").length;
   const activeZombiesCount = zombies.length - clearedZombiesCount;

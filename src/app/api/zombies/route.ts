@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { publicZombie } from "@/lib/db/public-governance";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
 import { seedZombies } from "@/lib/db/seed";
 import { campusPlace } from "@/types/api";
@@ -14,7 +15,7 @@ export function GET(request: Request): Promise<Response> {
   return respond(async () => {
     const database = await readDatabase();
     const zombies = database.zombies?.length ? database.zombies : seedZombies();
-    return json({ zombies });
+    return json({ zombies: zombies.map(publicZombie) });
   }, request);
 }
 
@@ -50,9 +51,8 @@ export function POST(request: Request): Promise<Response> {
     await updateDatabase((db) => {
       const list = (db.zombies ??= seedZombies());
       list.unshift(zombie);
-      if (list.length > 200) db.zombies = list.slice(0, 200);
     });
 
-    return json({ zombie }, 201);
+    return json({ zombie: publicZombie(zombie) }, 201);
   }, { group: "zombie_write", sessionLimit: 20, ipLimit: 80 });
 }

@@ -113,7 +113,6 @@ export function PublishItem({
   function switchPostType(next: PostType) {
     setType(next);
     setError("");
-    switchRole(next === "found" ? "finder" : "loser");
     try {
       const url = new URL(window.location.href);
       url.searchParams.set("type", next);
@@ -167,9 +166,9 @@ export function PublishItem({
       secretHint: secretHintValue.trim() || undefined, contactInfo: type === "found" ? trimmedContact : undefined,
       privatePlace: privatePlaceValue.trim() || undefined, privateTime: privateTimeValue.trim() || undefined,
     };
-    const effectiveRole = type === "found" ? "finder" : "loser";
+    const effectiveRole = role === "admin" ? "loser" : role;
     void run("publish", async () => {
-      if (role !== effectiveRole) switchRole(effectiveRole);
+      if (role === "admin") switchRole("loser");
       const { item } = await campusApi.publish(input, effectiveRole);
       router.replace(itemHref(item.id));
     });

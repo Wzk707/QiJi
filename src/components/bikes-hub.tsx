@@ -11,14 +11,14 @@ import {
 } from "@/types/api";
 import {
   VIOLATION_TYPES,
-  type OwnerBikeProfile, type ParkingViolation, type ParkingZoneStat, type ViolationType, type ZombieBike, type ZombieStage,
+  type OwnerBikeProfile, type ParkingZoneStat, type PublicViolation, type PublicZombie, type ViolationType, type ZombieStage,
 } from "@/types/bike";
 import { useDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
 
 type Tab = "violations" | "zombies" | "zones";
 
-const VIOLATION_STATUS_META: Record<ParkingViolation["status"], { label: string; cls: string }> = {
+const VIOLATION_STATUS_META: Record<PublicViolation["status"], { label: string; cls: string }> = {
   pending: { label: "待处理", cls: "bg-red-50 text-red-700 border-red-200" },
   notified: { label: "已通知挪车", cls: "bg-amber-50 text-amber-800 border-amber-200" },
   resolved: { label: "已结案", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
@@ -36,9 +36,10 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const [zoneFilter, setZoneFilter] = useState<CampusZone | "全部">("全部");
   const [zones, setZones] = useState<ParkingZoneStat[]>([]);
-  const [violations, setViolations] = useState<ParkingViolation[]>([]);
-  const [zombies, setZombies] = useState<ZombieBike[]>([]);
+  const [violations, setViolations] = useState<PublicViolation[]>([]);
+  const [zombies, setZombies] = useState<PublicZombie[]>([]);
   const [allBikes, setAllBikes] = useState<OwnerBikeProfile[]>([]);
+  const [notifyDraft, setNotifyDraft] = useState<{ violationId: string; bikeId: string }>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -159,7 +160,8 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
     setNotice("");
     try {
       await campusApi.updateViolation(id, { action, linkedBikeId });
-      setNotice(action === "notify" ? "已向车主发送挪车提醒，状态更新为「已通知挪车」。" : "该条违停工单已清理结案。");
+      setNotifyDraft(undefined);
+      setNotice(action === "notify" ? "已向核实车主发送定向挪车提醒。" : "该条违停工单已清理结案。");
       setRefresh((n) => n + 1);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -338,7 +340,12 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
             <ul className="space-y-2.5">
               {violations.map((v) => {
                 const meta = VIOLATION_STATUS_META[v.status];
-                const matchingBike = allBikes.find((b) => b.parkingZoneId === v.campusPlaceId) ?? allBikes[0];
+                const selectingNotify = notifyDraft?.violationId === v.id;
+                const sortedBikes = [...allBikes].sort((a, b) => {
+                  const aSame = a.parkingZoneId === v.campusPlaceId ? 1 : 0;
+                  const bSame = b.parkingZoneId === v.campusPlaceId ? 1 : 0;
+                  return bSame - aSame;
+                });
                 return (
                   <li key={v.id} className="campus-panel space-y-2.5 p-4">
                     <div className="flex items-start justify-between gap-3">
@@ -358,25 +365,63 @@ export function BikesHub({ initialTab = "violations" }: { initialTab?: Tab }) {
                     </div>
 
                     {role === "admin" && v.status !== "resolved" && (
-                      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-2.5">
-                        {v.status === "pending" && (
-                          <button
-                            type="button"
-                            className="campus-button campus-button--secondary min-h-8 px-3 text-xs"
-                            disabled={busyId === v.id}
-                            onClick={() => void updateViolation(v.id, "notify", matchingBike?.id)}
-                          >
-                            通知车主挪车
-                          </button>
+                      <div className="space-y-2 border-t border-slate-100 pt-2.5">
+                        {selectingNotify ? (
+                          <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs">
+                            <p className="font-semibold text-amber-950">请核对现场车辆外观或二维码后，选择对应的已登记车辆：</p>
+                            <select
+                              aria-label="选择核实车辆"
+                              className="campus-control bg-white text-xs"
+                              value={notifyDraft.bikeId}
+                              onChange={(e) => setNotifyDraft({ violationId: v.id, bikeId: e.target.value })}
+                            >
+                              <option value="">请选择已核实的登记车辆…</option>
+                              {sortedBikes.map((b) => (
+                                <option key={b.id} value={b.id}>
+                                  {b.color} · {b.brand}（{b.maskedFrameNumber}）{b.parkingZoneId === v.campusPlaceId ? " · 同停放区" : ""}
+                                </option>
+                              ))}
+                            </select>
+                            <div className="flex flex-wrap items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                className="campus-button campus-button--secondary min-h-8 px-3 text-xs"
+                                onClick={() => setNotifyDraft(undefined)}
+                              >
+                                取消
+                              </button>
+                              <button
+                                type="button"
+                                className="campus-button campus-button--primary-blue min-h-8 px-3 text-xs"
+                                disabled={!notifyDraft.bikeId || busyId === v.id}
+                                onClick={() => void updateViolation(v.id, "notify", notifyDraft.bikeId)}
+                              >
+                                {busyId === v.id ? "发送中…" : "确认发送挪车提醒"}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            {v.status === "pending" && (
+                              <button
+                                type="button"
+                                className="campus-button campus-button--secondary min-h-8 px-3 text-xs"
+                                disabled={busyId === v.id || sortedBikes.length === 0}
+                                onClick={() => setNotifyDraft({ violationId: v.id, bikeId: "" })}
+                              >
+                                核实车辆并通知挪车
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="campus-button campus-button--primary-blue min-h-8 px-3 text-xs"
+                              disabled={busyId === v.id}
+                              onClick={() => void updateViolation(v.id, "resolve")}
+                            >
+                              {busyId === v.id ? "处理中…" : "确认已清理"}
+                            </button>
+                          </div>
                         )}
-                        <button
-                          type="button"
-                          className="campus-button campus-button--primary-blue min-h-8 px-3 text-xs"
-                          disabled={busyId === v.id}
-                          onClick={() => void updateViolation(v.id, "resolve")}
-                        >
-                          {busyId === v.id ? "处理中…" : "确认已清理"}
-                        </button>
                       </div>
                     )}
                   </li>

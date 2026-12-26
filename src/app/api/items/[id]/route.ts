@@ -30,7 +30,9 @@ export function PATCH(request: Request, context: Context): Promise<Response> {
       }
       const result = await updateDatabase(database => {
         const record = findItem(database.items, id);
-        if (viewer.role !== "finder" || record.ownerId !== viewer.id || record.item.type !== "found") {
+        const ownsAsStudent = viewer.role !== "admin"
+          && (record.ownerId === viewer.id || record.ownerId === `${viewer.session}:finder` || record.ownerId === `${viewer.session}:loser`);
+        if (!ownsAsStudent || record.item.type !== "found") {
           recordAudit({
             requestId, actorId: viewer.id, actorRole: viewer.role,
             action: "item.update_contact", resourceType: "item", resourceId: id, outcome: "denied",
@@ -92,7 +94,9 @@ export function DELETE(request: Request, context: Context): Promise<Response> {
     const admin = viewer.role === "admin" && hasAdminCredential(request);
     const response = await updateDatabase(database => {
       const record = findItem(database.items, id);
-      if (record.ownerId !== viewer.id && !admin) {
+      const ownsAsStudent = viewer.role !== "admin"
+        && (record.ownerId === viewer.id || record.ownerId === `${viewer.session}:finder` || record.ownerId === `${viewer.session}:loser`);
+      if (!ownsAsStudent && !admin) {
         recordAudit({
           requestId, actorId: viewer.id, actorRole: viewer.role,
           action: "item.delete", resourceType: "item", resourceId: id, outcome: "denied",

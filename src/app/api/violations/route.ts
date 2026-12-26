@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { publicViolation } from "@/lib/db/public-governance";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
 import { campusPlace } from "@/types/api";
 import { VIOLATION_TYPES, type ParkingViolation } from "@/types/bike";
@@ -12,7 +13,7 @@ export const runtime = "nodejs";
 export function GET(request: Request): Promise<Response> {
   return respond(async () => {
     const { violations = [] } = await readDatabase();
-    return json({ violations });
+    return json({ violations: violations.map(publicViolation) });
   }, request);
 }
 
@@ -45,9 +46,8 @@ export function POST(request: Request): Promise<Response> {
 
     await updateDatabase((db) => {
       (db.violations ??= []).unshift(violation);
-      if (db.violations.length > 200) db.violations = db.violations.slice(0, 200);
     });
 
-    return json({ violation }, 201);
+    return json({ violation: publicViolation(violation) }, 201);
   }, { group: "violation_write", sessionLimit: 20, ipLimit: 80 });
 }

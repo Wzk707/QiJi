@@ -49,9 +49,6 @@ export function BikePublicView({ bike }: { bike: PublicBikeProfile }) {
             <h1 id="bike-public-title" className="mt-2 text-xl font-bold text-campus-ink">
               {bike.color} · {bike.brand}
             </h1>
-            {bike.parkingZoneLabel && (
-              <p className="mt-1 text-xs text-campus-muted">常停区域：{bike.parkingZoneLabel}</p>
-            )}
           </div>
 
           {bike.imageUrl && (

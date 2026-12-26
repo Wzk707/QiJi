@@ -1,5 +1,5 @@
 import type { CampusLocation, CampusPlaceId, CampusZone, StoredItem } from "@/types/api";
-import type { BikeProfile, ParkingViolation, ParkingZoneStat, SharedBike } from "@/types/bike";
+import type { BikeProfile, ParkingViolation, ParkingZoneStat } from "@/types/bike";
 
 interface ParkingZoneDef {
   id: string;
@@ -11,17 +11,6 @@ interface ParkingZoneDef {
   lat: number;
   lng: number;
 }
-
-// Reference center of PTU Zixiao campus: 25.50911 N, 119.05391 E (West -> Central -> East).
-// All counts below are computed STRICTLY from actual database records (no hardcoded occupancy baselines).
-export const CAMPUS_MAP_CENTER: [number, number] = [25.50911, 119.05391];
-
-export const CAMPUS_OPERATIONAL_BOUNDS: [number, number][] = [
-  [25.5126, 119.0484],
-  [25.5129, 119.0598],
-  [25.5062, 119.0604],
-  [25.5056, 119.0492],
-];
 
 export const PARKING_ZONES: readonly ParkingZoneDef[] = [
   { id: "pz-library", zone: "中区", name: "李文正图书馆东侧停放区", campusPlaceId: "library", location: "图书馆", capacity: 160, lat: 25.5098, lng: 119.0543 },
@@ -38,17 +27,14 @@ export const PARKING_ZONES: readonly ParkingZoneDef[] = [
   { id: "pz-east-medicine", zone: "东区", name: "基础医学院教学楼南侧停放区", campusPlaceId: "east-medicine", location: "教学楼", capacity: 90, lat: 25.5114, lng: 119.0563 },
 ];
 
+// Unified real governance statistics shared by Homepage, /bikes, /api/parking-zones, and /stats.
 export function computeParkingZoneStats(
   items: StoredItem[],
   bikes: BikeProfile[] = [],
   violations: ParkingViolation[] = [],
-  sharedBikes: SharedBike[] = [],
 ): ParkingZoneStat[] {
   return PARKING_ZONES.map((def) => {
     const registeredCount = bikes.filter((b) => b.parkingZoneId === def.campusPlaceId).length;
-    const availableSharedCount = sharedBikes.filter(
-      (b) => b.parkingZoneId === def.campusPlaceId && b.status === "available",
-    ).length;
     const pendingViolationsCount = violations.filter(
       (v) => v.status !== "resolved" && v.campusPlaceId === def.campusPlaceId,
     ).length;
@@ -56,12 +42,11 @@ export function computeParkingZoneStats(
       ({ item }) => item.campusPlaceId === def.campusPlaceId && item.status !== "resolved",
     ).length;
 
-    // Strictly real count of platform records at this zone (no fabricated baseline).
-    const occupied = registeredCount + availableSharedCount + openReportsCount;
+    const occupied = registeredCount + pendingViolationsCount;
     const occupancyRate = def.capacity > 0 ? Math.min(100, Math.round((occupied / def.capacity) * 100)) : 0;
     const crowdLevel: ParkingZoneStat["crowdLevel"] =
-      pendingViolationsCount > 0 || occupancyRate >= 75 ? "紧张"
-        : occupancyRate >= 35 || openReportsCount >= 2 ? "适中"
+      pendingViolationsCount >= 2 ? "紧张"
+        : pendingViolationsCount === 1 || openReportsCount >= 2 ? "适中"
           : "宽松";
 
     return {
@@ -77,7 +62,7 @@ export function computeParkingZoneStats(
       occupancyRate,
       crowdLevel,
       registeredCount,
-      availableSharedCount,
+      availableSharedCount: 0,
       pendingViolationsCount,
       openReportsCount,
     };

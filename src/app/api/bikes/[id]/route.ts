@@ -19,7 +19,6 @@ export function GET(request: Request, context: Context): Promise<Response> {
       vehicleType: bike.vehicleType,
       color: bike.color,
       imageUrl: bike.imageUrl,
-      parkingZoneLabel: bike.parkingZoneLabel,
       createdAt: bike.createdAt,
     };
     return json({ bike: pub });

@@ -11,6 +11,7 @@ export interface BikeMessage {
   content: string;
   kind?: "move_request" | "reminder";
   status?: "pending" | "handled";
+  violationId?: string;
   handledAt?: string;
   createdAt: string;
 }
@@ -35,7 +36,6 @@ export interface PublicBikeProfile {
   vehicleType: ItemCategory;
   color: string;
   imageUrl?: string;
-  parkingZoneLabel?: string;
   createdAt: string;
 }
 
@@ -68,6 +68,8 @@ export interface ParkingViolation {
   resolvedAt?: string;
 }
 
+export type PublicViolation = Omit<ParkingViolation, "reporterId">;
+
 export interface CreateViolationInput {
   campusPlaceId?: CampusPlaceId;
   locationLabel?: string;
@@ -89,6 +91,8 @@ export interface ZombieBike {
   createdAt: string;
   updatedAt: string;
 }
+
+export type PublicZombie = Omit<ZombieBike, "reporterId">;
 
 export interface CreateZombieInput {
   title: string;

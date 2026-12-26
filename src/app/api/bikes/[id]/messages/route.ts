@@ -29,7 +29,7 @@ export function POST(request: Request, context: Context): Promise<Response> {
     await updateDatabase((db) => {
       const bike = (db.bikes ?? []).find((entry) => entry.id === id);
       if (!bike) throw new ApiError(404, "bike_not_found", "找不到这辆车的档案信息。");
-      bike.messages = [message, ...(bike.messages ?? [])].slice(0, 50);
+      bike.messages = [message, ...(bike.messages ?? [])];
       (db.claimNotices ??= []).push({
         id: randomUUID(),
         recipient: bike.ownerId,
@@ -57,21 +57,31 @@ export function PATCH(request: Request, context: Context): Promise<Response> {
     await updateDatabase((db) => {
       const bike = (db.bikes ?? []).find((entry) => entry.id === id);
       if (!bike) throw new ApiError(404, "bike_not_found", "找不到这辆车的档案信息。");
-      const ownsBike = bike.ownerId === viewer.id
-        || (viewer.role === "loser" && bike.ownerId === "demo:loser")
-        || viewer.role === "admin";
-      if (!ownsBike) throw new ApiError(403, "bike_forbidden", "仅车主本人可确认挪车。");
+      const ownerKey = `${viewer.session}:loser`;
+      const isStudentOwner = viewer.role !== "admin"
+        && (bike.ownerId === ownerKey || bike.ownerId === "demo:loser");
+      if (!isStudentOwner) {
+        throw new ApiError(403, "bike_forbidden", "仅车主本人可确认挪车。");
+      }
       const msg = (bike.messages ?? []).find((m) => m.id === messageId);
       if (!msg) throw new ApiError(404, "message_not_found", "找不到这条提醒。");
+      if (msg.kind !== "move_request") {
+        throw new ApiError(400, "not_move_request", "该消息不是挪车提醒，无需确认挪车。");
+      }
+      // Idempotent repeat: confirming an already handled reminder NEVER touches other violations.
+      if (msg.status === "handled") return;
       msg.status = "handled";
       msg.handledAt = now;
 
-      // Also resolve any active notified violation linked to this bike.
-      for (const v of db.violations ?? []) {
-        if (v.linkedBikeId === bike.id && v.status === "notified") {
-          v.status = "resolved";
-          v.resolvedAt = now;
-          v.resolutionNote = "车主已响应挪车提醒并确认移走";
+      // Strict 1-to-1 closure: ONLY close the exact violation linked to this specific reminder.
+      if (msg.violationId) {
+        const linked = (db.violations ?? []).find(
+          (v) => v.id === msg.violationId && v.status === "notified",
+        );
+        if (linked) {
+          linked.status = "resolved";
+          linked.resolvedAt = now;
+          linked.resolutionNote = "车主已响应对应挪车提醒并确认移走";
         }
       }
     });

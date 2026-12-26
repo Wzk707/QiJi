@@ -3,7 +3,7 @@ import type {
   CreateItemInput, ItemResponse, ItemsQuery, ItemListResponse, MatchInput, MatchResult,
 } from "@/types/api";
 import type { AgentDraft, AgentHistoryEntry, AgentTask, AgentTurnResult } from "@/types/agent";
-import type { BorrowRecord, CreateBikeInput, CreateViolationInput, CreateZombieInput, OwnerBikeProfile, ParkingViolation, ParkingZoneStat, PublicBikeProfile, SharedBike, ViolationAnalysisResult, ZombieBike, ZombieStage } from "@/types/bike";
+import type { CreateBikeInput, CreateViolationInput, CreateZombieInput, OwnerBikeProfile, ParkingZoneStat, PublicBikeProfile, PublicViolation, PublicZombie, ViolationAnalysisResult, ZombieStage } from "@/types/bike";
 import type { ClaimInput, ClaimProgress, FinderInput, MyCampus } from "@/types/claim";
 
 export class CampusApiError extends Error {
@@ -122,8 +122,8 @@ export const campusApi = {
   claimStatus(itemId: string, signal?: AbortSignal) {
     return personal<ClaimProgress>(`/claims?${new URLSearchParams({ itemId })}`, "loser", { signal });
   },
-  reviewClaim(id: string, input: FinderInput) {
-    return personal<ItemResponse>(`/claims/${encodeURIComponent(id)}`, "finder", {
+  reviewClaim(id: string, input: FinderInput, role: DemoRole = "loser") {
+    return personal<ItemResponse>(`/claims/${encodeURIComponent(id)}`, role, {
       method: "PATCH", body: JSON.stringify(input),
     });
   },
@@ -161,19 +161,19 @@ export const campusApi = {
     });
   },
   violations(signal?: AbortSignal) {
-    return request<{ violations: ParkingViolation[] }>("/violations", { signal });
+    return request<{ violations: PublicViolation[] }>("/violations", { signal });
   },
   createViolation(input: CreateViolationInput, role: DemoRole) {
-    return personal<{ violation: ParkingViolation }>("/violations", role, { method: "POST", body: JSON.stringify(input) });
+    return personal<{ violation: PublicViolation }>("/violations", role, { method: "POST", body: JSON.stringify(input) });
   },
   updateViolation(id: string, payload: { action: "notify" | "resolve"; linkedBikeId?: string; resolutionNote?: string }) {
-    return personal<{ violation: ParkingViolation }>(`/violations/${encodeURIComponent(id)}`, "admin", {
+    return personal<{ violation: PublicViolation }>(`/violations/${encodeURIComponent(id)}`, "admin", {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
   },
   resolveViolation(id: string) {
-    return personal<{ violation: ParkingViolation }>(`/violations/${encodeURIComponent(id)}`, "admin", {
+    return personal<{ violation: PublicViolation }>(`/violations/${encodeURIComponent(id)}`, "admin", {
       method: "PATCH",
       body: JSON.stringify({ action: "resolve" }),
     });
@@ -185,30 +185,18 @@ export const campusApi = {
     });
   },
   zombies(signal?: AbortSignal) {
-    return request<{ zombies: ZombieBike[] }>("/zombies", { signal });
+    return request<{ zombies: PublicZombie[] }>("/zombies", { signal });
   },
   createZombie(input: CreateZombieInput, role: DemoRole) {
-    return personal<{ zombie: ZombieBike }>("/zombies", role, { method: "POST", body: JSON.stringify(input) });
+    return personal<{ zombie: PublicZombie }>("/zombies", role, { method: "POST", body: JSON.stringify(input) });
   },
   updateZombie(id: string, stage: ZombieStage) {
-    return personal<{ zombie: ZombieBike }>(`/zombies/${encodeURIComponent(id)}`, "admin", {
+    return personal<{ zombie: PublicZombie }>(`/zombies/${encodeURIComponent(id)}`, "admin", {
       method: "PATCH",
       body: JSON.stringify({ stage }),
     });
   },
   parkingZones(signal?: AbortSignal) {
     return request<{ zones: ParkingZoneStat[] }>("/parking-zones", { signal });
-  },
-  borrowList(role: DemoRole, signal?: AbortSignal) {
-    return personal<{ bikes: SharedBike[]; records: BorrowRecord[] }>("/borrow", role, { signal });
-  },
-  borrowBike(bikeId: string, role: DemoRole) {
-    return personal<{ record: BorrowRecord }>("/borrow", role, { method: "POST", body: JSON.stringify({ bikeId }) });
-  },
-  returnBike(recordId: string, toZoneId: string, role: DemoRole) {
-    return personal<{ record: BorrowRecord }>(`/borrow/${encodeURIComponent(recordId)}`, role, {
-      method: "POST",
-      body: JSON.stringify({ toZoneId }),
-    });
   },
 };

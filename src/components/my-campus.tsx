@@ -18,6 +18,27 @@ const roleTitles: Record<DemoRole, string> = {
   admin: "管理台",
 };
 
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  "item.create": "发布车辆动态",
+  "item.delete": "下架车辆记录",
+  "item.resolve": "标记车辆已找回",
+  "claim.submit": "提交车辆认领",
+  "claim.reply": "回复认领追问",
+  "claim.contact": "更新私密联系方式",
+  "claim.note": "发送交接留言",
+  "claim.received": "车主确认找回",
+  "claim.finder_approve": "通过认领申请",
+  "claim.finder_reject": "拒绝认领申请",
+  "claim.finder_ask": "发起特征追问",
+  "claim.finder_handed": "上报人确认交接",
+};
+
+const AUDIT_ROLE_LABELS: Record<string, string> = {
+  loser: "学生",
+  finder: "学生",
+  admin: "管理员",
+};
+
 const reviewPhaseLabel: Record<ClaimReviewEntry["phase"], string> = {
   follow_up: "待回复",
   pending: "待复核",
@@ -106,11 +127,11 @@ function MyCampusView({ role }: { role: DemoRole }) {
   }, [role, refresh]);
 
   async function handleReview(claimId: string, action: FinderInput) {
-    if (busyId || role !== "finder") return;
+    if (busyId || role === "admin") return;
     setBusyId(claimId);
     setActionError("");
     try {
-      await campusApi.reviewClaim(claimId, action);
+      await campusApi.reviewClaim(claimId, action, role);
       setReviewDraft(undefined);
       setRejectDraft(undefined);
       setConfirmApproveId(undefined);
@@ -293,8 +314,8 @@ function MyCampusView({ role }: { role: DemoRole }) {
                               {diagnostics.recentAudits.slice(0, 6).map((entry) => (
                                 <li key={entry.id} className="audit-table-row">
                                   <div className="flex min-w-0 items-center gap-2">
-                                    <strong className="truncate font-semibold text-campus-ink">{entry.action}</strong>
-                                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">{entry.actorRole}</span>
+                                    <strong className="truncate font-semibold text-campus-ink">{AUDIT_ACTION_LABELS[entry.action] ?? entry.action}</strong>
+                                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">{AUDIT_ROLE_LABELS[entry.actorRole] ?? entry.actorRole}</span>
                                   </div>
                                   <span className="arch-mono hidden text-[11px] text-slate-400 sm:inline">{entry.requestId.slice(0, 12)}</span>
                                   <span className="text-right text-[11px] text-slate-400 tabular-nums">{formatCampusDate(entry.createdAt)}</span>
@@ -310,8 +331,8 @@ function MyCampusView({ role }: { role: DemoRole }) {
               </section>
             )}
 
-            {/* Finder Reviews & Handoff */}
-            {role === "finder" && (
+            {/* Student Reviews & Handoff (unified for both loser & finder student sessions) */}
+            {role !== "admin" && data.reviews.length > 0 && (
               <section className="campus-panel p-4 sm:p-5" aria-labelledby="me-reviews-heading">
                 <div className="flex items-center justify-between gap-2">
                   <h2 id="me-reviews-heading" className="text-xs font-semibold text-campus-brand">
@@ -591,7 +612,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
                   {data.posts.map((item) => {
                     const canDelete = !item.isDemo && item.status !== "resolved";
                     const canResolveLost = !item.isDemo && item.type === "lost" && item.status !== "resolved";
-                    const canEditContact = role === "finder" && !item.isDemo && item.type === "found" && ["open", "verifying"].includes(item.status);
+                    const canEditContact = role !== "admin" && !item.isDemo && item.type === "found" && ["open", "verifying"].includes(item.status);
                     const working = busyId === item.id;
                     const confirming = confirmDeleteId === item.id;
                     const editingContact = contactDraft?.id === item.id;
