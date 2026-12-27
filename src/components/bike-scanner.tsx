@@ -3,6 +3,34 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+type Detector = { detect(source: HTMLVideoElement): Promise<{rawValue:string}[]> };
+
+function nativeScanner():Detector | undefined {
+  const DetectorClass = (window as Window & {
+    BarcodeDetector?: new (options:{formats:string[]}) => Detector
+  }).BarcodeDetector;
+  try {
+    if (DetectorClass) return new DetectorClass({formats:["qr_code"]});
+  } catch { /* Fall back to local decoding. */ }
+}
+
+function scannerWorker(signal:AbortSignal) {
+  try {
+    const worker=new Worker(new URL("./qr-decoder.worker.ts",import.meta.url));
+    let failed=false;
+    let finish:((value:string|null)=>void)|undefined;
+    const stop=()=>{failed=true;worker.terminate();finish?.(null);};
+    signal.addEventListener("abort",stop,{once:true});
+    worker.onerror=stop;
+    worker.onmessage=event=>{finish?.(event.data);finish=undefined;};
+    return (pixels:ImageData)=>new Promise<string|null>(resolve=>{
+      if(failed) return resolve(null);
+      finish=resolve;
+      worker.postMessage(pixels,[pixels.data.buffer]);
+    });
+  } catch { return undefined; }
+}
+
 function bikePath(raw:string) {
   try {
     const url = new URL(raw, window.location.origin);
@@ -46,6 +74,8 @@ export function BikeScanner() {
     const preview=video.current!;
     setMessage(photo?"正在识别图片…":"正在打开相机…");
     try {
+      let native=photo?undefined:nativeScanner();
+      let background=native?undefined:scannerWorker(signal);
       let source:HTMLImageElement|HTMLVideoElement;
       if(photo) {
         const image=new Image();
@@ -68,25 +98,54 @@ export function BikeScanner() {
         source=preview;
       }
       if(signal.aborted) return;
-      const {default:decode}=await import("jsqr");
-      if(signal.aborted) return;
       if(!photo){setLive(true);setMessage("将车身二维码对准镜头");}
       const canvas=document.createElement("canvas");
       const ctx=canvas.getContext("2d",{willReadFrequently:true});
       if(!ctx) throw Error();
       const end=Date.now()+45000;
+      let frame=0;
+      let lastTime=-1;
       while(!signal.aborted){
-        const w=source instanceof HTMLVideoElement?source.videoWidth:source.naturalWidth;
-        const h=source instanceof HTMLVideoElement?source.videoHeight:source.naturalHeight;
-        if(!w||!h) throw Error();
-        const scale=Math.min(1,(photo?1800:800)/Math.max(w,h));
-        canvas.width=Math.max(1,Math.round(w*scale));
-        canvas.height=Math.max(1,Math.round(h*scale));
-        ctx.drawImage(source,0,0,canvas.width,canvas.height);
-        const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
-        const code=decode(pixels.data,pixels.width,pixels.height,{inversionAttempts:"dontInvert"});
-        if(code){
-          const path=bikePath(code.data);
+        const started=performance.now();
+        const camera=source instanceof HTMLVideoElement ? source : undefined;
+        let raw="";
+        if(!camera || camera.currentTime!==lastTime){
+          lastTime=camera?.currentTime??-1;
+          frame++;
+          if(native && camera){
+            try {
+              const codes=await native.detect(camera);
+              raw=codes.find(c=>bikePath(c.rawValue))?.rawValue ?? codes[0]?.rawValue ?? "";
+            } catch { native=undefined; }
+          }
+          // Alternate a smaller central crop with full-frame passes for off-centre stickers.
+          if(!signal.aborted && !raw && (!native || frame%8===0)){
+            background??=scannerWorker(signal);
+            const w=source instanceof HTMLVideoElement?source.videoWidth:source.naturalWidth;
+            const h=source instanceof HTMLVideoElement?source.videoHeight:source.naturalHeight;
+            if(!w||!h) throw Error();
+            const crop=!!camera && frame%3!==0;
+            const sw=crop?Math.min(w,h):w;
+            const sh=crop?sw:h;
+            const scale=Math.min(1,(photo?1800:crop?512:960)/Math.max(sw,sh));
+            const width=Math.max(1,Math.round(sw*scale)),height=Math.max(1,Math.round(sh*scale));
+            if(canvas.width!==width) canvas.width=width;
+            if(canvas.height!==height) canvas.height=height;
+            function draw() {
+              ctx!.drawImage(source,(w-sw)/2,(h-sh)/2,sw,sh,0,0,width,height);
+              return ctx!.getImageData(0,0,width,height);
+            }
+            const result=background ? await background(draw()) : null;
+            if(result===null && !signal.aborted){
+              const {default:decode}=await import("jsqr");
+              if(signal.aborted) return;
+              raw=decode(draw().data,width,height,{inversionAttempts:"dontInvert"})?.data??"";
+            } else raw=result??"";
+          }
+        }
+        if(signal.aborted) return;
+        if(raw){
+          const path=bikePath(raw);
           if(path){
             current.current?.abort();
             dialog.current?.close();
@@ -94,13 +153,13 @@ export function BikeScanner() {
             return;
           }
           setMessage("请使用本站的车辆二维码");
-          break;
+          if(photo) break;
         }
         if(photo || Date.now()>end){
           setMessage("未识别到二维码，请重试或选择清晰的照片");
           break;
         }
-        await new Promise(resolve=>window.setTimeout(resolve,230));
+        await new Promise(resolve=>window.setTimeout(resolve,Math.max(12,65-(performance.now()-started))));
       }
     } catch {
       if(!signal.aborted) setMessage(photo?"图片无法识别，请换一张照片":"相机不可用，请检查相机权限或从相册选择");
