@@ -88,6 +88,36 @@ test.describe("骑迹核心 UI", () => {
     await expect(page.getByRole("link", { name: "发布公告" })).toBeVisible();
   });
 
+  test("管理员可上报僵尸车已清理并持久化为已清理", async ({ page }) => {
+    await page.goto("/");
+    await switchRole(page, "管理员视角");
+    await page.goto("/bikes?tab=zombies");
+
+    const reportCleared = page.getByRole("button", { name: "上报已清理" });
+    await expect(reportCleared).toBeVisible();
+    await reportCleared.click();
+
+    const dialog = page.getByRole("dialog", { name: "上报已清理" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("已清理归档");
+    await dialog.getByRole("button", { name: "上报已清理" }).click();
+
+    await expect(page.getByRole("status")).toContainText("已上报清理");
+    await expect(reportCleared).toHaveCount(0);
+
+    const zombieItems = page.locator('section[aria-label="僵尸车专项清理"] ul > li');
+    await expect(zombieItems).toHaveCount(3);
+    await expect(zombieItems.last()).toContainText("已清理归档");
+    await expect(zombieItems.last()).toContainText("酒红色折叠单车");
+
+    const stage = await page.evaluate(async () => {
+      const response = await fetch("/api/zombies?scope=admin", { headers: { "x-demo-role": "admin" } });
+      const data = await response.json() as { zombies: Array<{ id: string; stage: string }> };
+      return data.zombies.find((zombie) => zombie.id === "demo-zombie-03")?.stage;
+    });
+    expect(stage).toBe("cleared");
+  });
+
   test("移动端顶部切换器与底部导航正常工作", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");

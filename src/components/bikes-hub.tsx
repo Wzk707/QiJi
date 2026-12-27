@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { campusApi, getErrorMessage } from "@/lib/api-client";
 import { BikePhoto } from "./bike-photo";
+import { ConfirmDialog } from "./confirm-dialog";
 import { preparePhoto, supportedPhotos } from "@/lib/item-photo";
 import {
   CAMPUS_PLACES, CAMPUS_ZONES,
@@ -28,7 +29,7 @@ const VIOLATION_STATUS_META: Record<PublicViolation["status"], { label: string; 
 const ZOMBIE_STAGE_META: Record<ZombieStage, { label: string; next?: ZombieStage; nextLabel?: string; cls: string }> = {
   reported: { label: "待核查", next: "public_notice", nextLabel: "开始 7 天公示", cls: "bg-campus-terra-soft/60 text-campus-muted border-campus-line" },
   public_notice: { label: "公示中", next: "impounded", nextLabel: "移至暂存区", cls: "bg-campus-terra-soft text-campus-terra border-campus-terra-line" },
-  impounded: { label: "已暂存待领", next: "cleared", nextLabel: "完成清理归档", cls: "bg-campus-soft text-campus-brand border-campus-line" },
+  impounded: { label: "已暂存待领", next: "cleared", nextLabel: "上报已清理", cls: "bg-campus-soft text-campus-brand border-campus-line" },
   cleared: { label: "已清理归档", cls: "bg-campus-soft text-campus-brand border-campus-line" },
 };
 
@@ -50,6 +51,11 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busyId, setBusyId] = useState<string>();
+  const [confirmState, setConfirmState] = useState<
+    | { kind: "zombie"; id: string; stage: ZombieStage; title: string; description: string; confirmLabel: string; needsReason: boolean }
+    | { kind: "merge"; id: string; duplicateId: string; title: string; description: string; confirmLabel: string }
+  >();
+  const [confirmReason, setConfirmReason] = useState("");
   const [refresh, setRefresh] = useState(0);
 
   // Violation form
@@ -193,22 +199,16 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
     }
   }
 
-  async function advanceZombie(id: string, stage: ZombieStage) {
+  async function advanceZombie(id: string, stage: ZombieStage, reason?: string) {
     if (busyId) return;
     setBusyId(id);
     setError("");
     setNotice("");
     try {
-      const record=zombies.find(z=>z.id===id);
-      let reason:string|undefined;
-      if(stage==="impounded" && !(Date.parse(record?.noticeUntil??"")<=clock)){
-        const answer=window.prompt("公示未到期或缺少截止日期。确需提前暂存，请填写原因（将留档）");
-        if(answer===null) return;
-        reason=answer.trim();
-        if(!reason){setError("提前暂存必须填写原因");return;}
-      } else if(!window.confirm("确认"+ZOMBIE_STAGE_META[record!.stage].nextLabel+"？")) return;
-      await campusApi.updateZombie(id, stage,reason);
-      setNotice(`已更新状态为「${ZOMBIE_STAGE_META[stage].label}」。`);
+      await campusApi.updateZombie(id, stage, reason);
+      setNotice(stage === "cleared"
+        ? "已上报清理，该僵尸车已标记为已清理归档。"
+        : `已更新状态为「${ZOMBIE_STAGE_META[stage].label}」。`);
       setRefresh((n) => n + 1);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -217,8 +217,45 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
     }
   }
 
+  function requestAdvanceZombie(id: string, stage: ZombieStage) {
+    if (busyId) return;
+    const record = zombies.find((z) => z.id === id);
+    const nextLabel = record ? ZOMBIE_STAGE_META[record.stage].nextLabel ?? "确认推进" : "确认推进";
+    if (!record) return;
+    const needsReason = stage === "impounded" && !(Date.parse(record.noticeUntil ?? "") <= clock);
+    setConfirmReason("");
+    setConfirmState({
+      kind: "zombie",
+      id,
+      stage,
+      title: needsReason ? "提前暂存确认" : stage === "cleared" ? "上报已清理" : nextLabel,
+      description: needsReason
+        ? "公示期尚未到期或缺少截止日期。确需提前暂存，请填写原因，记录将留档保存。"
+        : stage === "cleared"
+          ? "确认已完成僵尸车清理？上报后数据库会将该车辆标记为已清理归档，状态不可回退。"
+          : `确认将僵尸车推进至「${ZOMBIE_STAGE_META[stage].label}」阶段吗？`,
+      confirmLabel: needsReason ? "确认提前暂存" : nextLabel,
+      needsReason,
+    });
+  }
+
+  function handleConfirm() {
+    const current = confirmState;
+    if (!current || busyId) return;
+    if (current.kind === "merge") {
+      setConfirmState(undefined);
+      void updateViolation(current.id, "merge", undefined, current.duplicateId);
+      return;
+    }
+    if (current.needsReason && !confirmReason.trim()) return;
+    setConfirmState(undefined);
+    void advanceZombie(current.id, current.stage, current.needsReason ? confirmReason.trim() : undefined);
+  }
+
   const openViolations = violations.filter((v) => v.status !== "resolved").length;
   const activeZombies = zombies.filter((z) => z.stage !== "cleared").length;
+  const orderedZombies = [...zombies].sort((a, b) =>
+    Number(a.stage === "cleared") - Number(b.stage === "cleared"));
   const visibleZones = zoneFilter === "全部" ? zones : zones.filter((z) => z.zone === zoneFilter);
 
   const zPlaces = CAMPUS_PLACES.filter((p) => p.zone === zZone);
@@ -314,7 +351,12 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                 <div className="flex flex-wrap justify-end gap-2">
                   <button className="campus-button campus-button--secondary" disabled={!!busyId} onClick={() => void updateViolation(first.id,"separate",undefined,second.id)}>分别处理</button>
                   <button className="campus-button" disabled={!!busyId} onClick={() => {
-                    if (window.confirm("确认同一事件？两份记录将合并处理。")) void updateViolation(first.id,"merge",undefined,second.id);
+                    if (busyId) return;
+                    setConfirmState({
+                      kind: "merge", id: first.id, duplicateId: second.id,
+                      title: "合并工单", confirmLabel: "确认合并",
+                      description: "确认两条上报属于同一事件？合并后两份记录将统一处理，并保留上报次数。",
+                    });
                   }}>合并工单</button>
                 </div>
               </section>;
@@ -510,8 +552,8 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
             )}
 
             <ul className="space-y-2.5">
-              {!zombies.length && <li className="py-6 text-center text-sm text-campus-muted">暂无记录</li>}
-              {zombies.map((z) => {
+              {!orderedZombies.length && <li className="py-6 text-center text-sm text-campus-muted">暂无记录</li>}
+              {orderedZombies.map((z) => {
                 const meta = ZOMBIE_STAGE_META[z.stage];
                 const remaining=Math.ceil((Date.parse(z.noticeUntil??"")-clock)/86400000);
                 const early=z.stage==="public_notice" && !(remaining<=0);
@@ -552,7 +594,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                           type="button"
                           className="campus-button campus-button--primary-blue min-h-8 px-3 text-xs"
                           disabled={busyId === z.id}
-                          onClick={() => void advanceZombie(z.id, meta.next!)}
+                          onClick={() => requestAdvanceZombie(z.id, meta.next!)}
                         >
                           {busyId === z.id ? "更新中…" : early ? "提前暂存" : meta.nextLabel}
                         </button>
@@ -633,6 +675,29 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
           </section>
         )}
       </div>
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title ?? ""}
+        description={confirmState?.description}
+        confirmLabel={confirmState?.confirmLabel}
+        busy={Boolean(confirmState && confirmState.kind === "zombie" && busyId === confirmState.id)}
+        confirmDisabled={Boolean(confirmState?.kind === "zombie" && confirmState.needsReason && !confirmReason.trim())}
+        onCancel={() => setConfirmState(undefined)}
+        onConfirm={handleConfirm}
+      >
+        {confirmState?.kind === "zombie" && confirmState.needsReason && (
+          <label className="confirm-dialog__field">
+            提前暂存原因
+            <textarea
+              className="campus-control font-normal"
+              maxLength={180}
+              value={confirmReason}
+              onChange={(event) => setConfirmReason(event.target.value)}
+              placeholder="请填写提前暂存原因（必填，将留档保存）"
+            />
+          </label>
+        )}
+      </ConfirmDialog>
     </main>
   );
 }

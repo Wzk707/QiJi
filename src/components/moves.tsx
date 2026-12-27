@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDemoRole } from "./demo-shell";
 import { BikePhoto } from "./bike-photo";
+import { ConfirmDialog } from "./confirm-dialog";
 import { campusApi, getErrorMessage } from "@/lib/api-client";
 import { preparePhoto, supportedPhotos } from "@/lib/item-photo";
 import { CAMPUS_PLACES, CAMPUS_ZONES, campusPlace } from "@/types/api";
@@ -197,8 +198,14 @@ export function ManageBatch({batch}:{batch:Relocation}){
   const [editing,setEditing]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
+  const [pendingChange,setPendingChange]=useState<{action:"correct"|"end"|"withdraw";form?:FormData}>();
+  const changeCopy={
+    correct:{title:"更正公告",description:"确认保存更正内容？公告将保留「已更正」记录，并向学生展示最新信息。",confirmLabel:"确认更正"},
+    end:{title:"结束批次",description:"确认结束本批次？结束后将停止取车提示，学生不能再按该公告前往取车。",confirmLabel:"确认结束"},
+    withdraw:{title:"撤回公告",description:"确认撤回公告？已处理工单不会自动重开，撤回后学生将不再看到该公告。",confirmLabel:"确认撤回"},
+  } as const;
   async function change(action:"correct"|"end"|"withdraw",form?:FormData){
-    if(busy||!window.confirm(action==="withdraw"?"确认撤回公告？已处理工单不会自动重开。":action==="end"?"确认结束本批次？将停止取车提示。":"确认更新公告并保留更正记录？"))return;
+    if(busy) return;
     setBusy(true);
     try{
       await campusApi.changeBatch({id:batch.id,action,revision:batch.updatedAt??batch.publishedAt,
@@ -210,18 +217,36 @@ export function ManageBatch({batch}:{batch:Relocation}){
     }catch(e){setError(getErrorMessage(e));}finally{setBusy(false);}
   }
   if(!admin)return null;
-  return <div className="space-y-3 border-y border-campus-line py-3 text-sm">
-    <div className="flex flex-wrap gap-4 font-semibold text-campus-brand">
-      {!batch.ended&&<><button disabled={busy} onClick={()=>setEditing(!editing)}>{editing?"取消":"更正公告"}</button>
-      <button disabled={busy} onClick={()=>void change("end")}>结束批次</button></>}
-      <button className="text-[#ff9aa2]" disabled={busy} onClick={()=>void change("withdraw")}>撤回公告</button>
+  const copy=pendingChange?changeCopy[pendingChange.action]:changeCopy.correct;
+  return <>
+    <div className="space-y-3 border-y border-campus-line py-3 text-sm">
+      <div className="flex flex-wrap gap-4 font-semibold text-campus-brand">
+        {!batch.ended&&<><button disabled={busy} onClick={()=>setEditing(!editing)}>{editing?"取消":"更正公告"}</button>
+        <button disabled={busy} onClick={()=>setPendingChange({action:"end"})}>结束批次</button></>}
+        <button className="text-[#ff9aa2]" disabled={busy} onClick={()=>setPendingChange({action:"withdraw"})}>撤回公告</button>
+      </div>
+      {editing&&<form className="grid gap-3" onSubmit={e=>{e.preventDefault();setPendingChange({action:"correct",form:new FormData(e.currentTarget)});}}>
+        <label>暂存地点<input name="destination" className="campus-control" required maxLength={80} defaultValue={batch.destination}/></label>
+        <label>迁移数量<input type="number" name="count" className="campus-control" required min={1} max={9999} defaultValue={batch.count}/></label>
+        <label>原因<input name="reason" className="campus-control" required maxLength={100} defaultValue={batch.reason}/></label>
+        <button className="campus-button" disabled={busy}>确认更正</button>
+      </form>}
+      {error&&<p role="alert">{error}</p>}
     </div>
-    {editing&&<form className="grid gap-3" onSubmit={e=>{e.preventDefault();void change("correct",new FormData(e.currentTarget));}}>
-      <label>暂存地点<input name="destination" className="campus-control" required maxLength={80} defaultValue={batch.destination}/></label>
-      <label>迁移数量<input type="number" name="count" className="campus-control" required min={1} max={9999} defaultValue={batch.count}/></label>
-      <label>原因<input name="reason" className="campus-control" required maxLength={100} defaultValue={batch.reason}/></label>
-      <button className="campus-button" disabled={busy}>确认更正</button>
-    </form>}
-    {error&&<p role="alert">{error}</p>}
-  </div>;
+    <ConfirmDialog
+      open={Boolean(pendingChange)}
+      title={copy.title}
+      description={copy.description}
+      confirmLabel={copy.confirmLabel}
+      tone={pendingChange?.action==="withdraw"?"danger":"primary"}
+      busy={busy}
+      onCancel={()=>{if(!busy)setPendingChange(undefined);}}
+      onConfirm={()=>{
+        const pending=pendingChange;
+        if(!pending||busy)return;
+        setPendingChange(undefined);
+        void change(pending.action,pending.form);
+      }}
+    />
+  </>;
 }

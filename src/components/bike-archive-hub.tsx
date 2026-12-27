@@ -12,6 +12,7 @@ import {
 import type { OwnerBikeProfile } from "@/types/bike";
 import { BikePhoto } from "./bike-photo";
 import { BikeQrCode } from "./bike-qr-code";
+import { ConfirmDialog } from "./confirm-dialog";
 import { useDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
 
@@ -24,6 +25,7 @@ export function BikeArchiveHub() {
   const [showAdd, setShowAdd] = useState(false);
   const [qrOpenId, setQrOpenId] = useState<string>();
   const [busyId, setBusyId] = useState<string>();
+  const [moveTarget, setMoveTarget] = useState<{ bikeId: string; messageId: string }>();
   const [refresh, setRefresh] = useState(0);
 
   // Registration form
@@ -104,7 +106,6 @@ export function BikeArchiveHub() {
 
   async function confirmMoved(bikeId: string, messageId: string) {
     if (busyId) return;
-    if(!window.confirm("确认已挪车？对应提醒和关联工单将关闭。"))return;
     setBusyId(messageId);
     setError("");
     setNotice("");
@@ -176,7 +177,7 @@ export function BikeArchiveHub() {
                     type="button"
                     className="campus-button campus-button--primary-blue min-h-8 shrink-0 px-3 text-xs"
                     disabled={busyId === msg.id}
-                    onClick={() => void confirmMoved(bike.id, msg.id)}
+                    onClick={() => { if (!busyId) setMoveTarget({ bikeId: bike.id, messageId: msg.id }); }}
                   >
                     {busyId === msg.id ? "确认中…" : "我已挪走"}
                   </button>
@@ -295,7 +296,7 @@ export function BikeArchiveHub() {
                                   type="button"
                                   className="font-semibold text-campus-brand hover:underline"
                                   disabled={busyId === m.id}
-                                  onClick={() => void confirmMoved(bike.id, m.id)}
+                                  onClick={() => { if (!busyId) setMoveTarget({ bikeId: bike.id, messageId: m.id }); }}
                                 >
                                   确认已挪车
                                 </button>
@@ -314,6 +315,18 @@ export function BikeArchiveHub() {
           </ul>
         )}
       </div>
+      <ConfirmDialog
+        open={Boolean(moveTarget)}
+        title="确认已挪车"
+        description="确认后将关闭对应挪车提醒，并同步关闭关联的违停工单。"
+        confirmLabel="确认已挪走"
+        onCancel={() => setMoveTarget(undefined)}
+        onConfirm={() => {
+          const target = moveTarget;
+          setMoveTarget(undefined);
+          if (target) void confirmMoved(target.bikeId, target.messageId);
+        }}
+      />
     </main>
   );
 }

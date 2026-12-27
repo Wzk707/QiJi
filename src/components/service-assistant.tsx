@@ -6,6 +6,7 @@ import { campusApi, getErrorMessage } from "@/lib/api-client";
 import { student, staff, type ServiceReply, type ServiceRow } from "@/types/service";
 import type { DemoRole } from "@/types/api";
 import { useDemoRole } from "./demo-shell";
+import { ConfirmDialog } from "./confirm-dialog";
 
 export function ServiceAssistant({ start }: { start?: string }) {
   const role = useDemoRole();
@@ -25,6 +26,7 @@ function Conversation({role, start}: {role: DemoRole; start?: string}) {
   const [input,setInput] = useState("");
   const [done,setDone] = useState<string[]>([]);
   const [feedback,setFeedback] = useState("");
+  const [pendingMove,setPendingMove] = useState<{question:string;move:NonNullable<ServiceRow["move"]>}>();
   const latest = useRef<HTMLLIElement>(null);
 
   useEffect(()=>{
@@ -43,7 +45,6 @@ function Conversation({role, start}: {role: DemoRole; start?: string}) {
 
   async function ask(question:string, move?:ServiceRow["move"]) {
     if(busy || !question.trim()) return;
-    if(move && !window.confirm("确认已将这辆自行车挪至合规区域？关联的违停工单将一并结案。")) return;
     setBusy(true);
     setFeedback("");
     try {
@@ -93,7 +94,7 @@ function Conversation({role, start}: {role: DemoRole; start?: string}) {
               return row.href ? <Link key={n} href={row.href} className={line}>{content}<span className="text-xl text-campus-brand">›</span></Link> :
                 <div key={n} className={line}>{content}
                   {row.move && <button className="shrink-0 py-3 font-semibold text-campus-brand" disabled={busy||done.includes(row.move.messageId)}
-                    onClick={()=>void ask("我已挪走 · "+row.title,row.move)}>{done.includes(row.move.messageId)?"已响应":"我已挪走"}</button>}
+                    onClick={()=>{if(!busy)setPendingMove({question:"我已挪走 · "+row.title,move:row.move!});}}>{done.includes(row.move.messageId)?"已响应":"我已挪走"}</button>}
                 </div>;
             })}
             {turn.report && <button className="w-full py-3 text-left font-semibold text-campus-brand" onClick={()=>void copy(turn)}>复制报告</button>}
@@ -108,5 +109,17 @@ function Conversation({role, start}: {role: DemoRole; start?: string}) {
         </form>
       </div>
     </div>
+    <ConfirmDialog
+      open={Boolean(pendingMove)}
+      title="确认已挪车"
+      description="确认已将这辆自行车挪至合规区域？关联的违停工单将一并结案。"
+      confirmLabel="我已挪走"
+      onCancel={()=>setPendingMove(undefined)}
+      onConfirm={()=>{
+        const pending=pendingMove;
+        setPendingMove(undefined);
+        if(pending) void ask(pending.question,pending.move);
+      }}
+    />
   </main>;
 }
