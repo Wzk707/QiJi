@@ -348,7 +348,7 @@ npm run verify:live -- https://zx.xcxcl.top
 ```
 
 - `npm test` 使用 Vitest：`tests/unit` 覆盖治理报表、停放区统计、AI 特征与向量校准、公开字段白名单、重复工单判定、请求校验与会话哈希；`tests/ui` 使用 Testing Library + jsdom 覆盖顶部视角切换组件的点击、键盘与外部点击交互。
-- `npm run test:ui` 使用 Playwright（`tests/e2e`）在真实浏览器中验证首页、视角切换、上报/迁移/小智页面、管理员工作台与移动端导航；会自动清理并启动独立的 `data/test-e2e.sqlite` 测试库，不影响本地数据。
+- `npm run test:ui` 使用 Playwright（`tests/e2e`）在真实浏览器中验证首页、视角切换、上报/迁移/小智页面、管理员工作台、僵尸车清理持久化与移动端导航；会自动清理并启动独立的 `data/test-e2e.sqlite` 测试库，不影响本地数据。运行前请先停止本机 `npm run dev`（Next 16 dev 锁会阻止第二个 dev server 启动），Windows 默认使用 Edge。
 - `test:api`、`test:enterprise` 与 `demo:rehearse` 会启动构建产物，因此需先执行 `npm run build`。
 - 测试脚本使用系统临时目录与独立数据库，并主动清空 AI Key，不会污染 `data/` 目录。
 - `eval:ai` 默认完全离线、零外部调用；只有显式追加 `--live` 才会请求真实百炼接口。
@@ -358,7 +358,7 @@ npm run verify:live -- https://zx.xcxcl.top
 
 ## 部署
 
-仓库提供基于 Linux + Node.js 24.x + 进程守护 + 反向代理的部署说明，完整步骤见 [docs/阿里云部署与更新指南.md](docs/阿里云部署与更新指南.md)。核心流程如下：
+仓库提供基于 Linux + Node.js 24.x + 进程守护 + 反向代理的部署说明，完整步骤见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。核心流程如下：
 
 ```bash
 # 以服务账号在项目根目录执行
@@ -418,9 +418,9 @@ npm run db:backup -- restore --offline-confirmed --from backups/campus-backup-<�
 | 车辆广场兼容接口 | `GET/POST /api/items`、`GET/PATCH/DELETE /api/items/[id]` | 公开列表与详情、发布与下架（支持幂等与异步向量补算） |
 | AI 与助手 | `POST /api/ai/analyze-image`、`POST /api/ai/match`、`GET/POST /api/agent`、`POST /api/agent/service` | 识图与匹配、对话助手、业务办理指引；旧核验入口 `/api/ai/verify` 已关闭 |
 | 管理运维 | `GET /api/admin/diagnostics`、`GET/POST /api/admin/operations`、`POST /api/admin/reset` | 运行诊断、巡查任务与车辆历程、数据重置 |
-| 已停用接口 | `/api/claims`、`/api/claims/[id]` | 统一返回 `410`，提示前往迁移公告查询，保留历史存档 |
+| 已停用接口 | `GET/POST /api/claims`、`PATCH /api/claims/[id]` | 返回 `410`，提示前往迁移公告查询，保留历史存档（`GET /api/claims/[id]` 当前为 `405`） |
 
-更完整的请求/响应契约见 [docs/api-contract.md](docs/api-contract.md)。
+更完整的接口说明、鉴权与错误约定见 [docs/API.md](docs/API.md)；架构说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
 ---
 
@@ -444,8 +444,11 @@ npm run db:backup -- restore --offline-confirmed --from backups/campus-backup-<�
 ├── tsconfig.json                # 严格模式与 @/* 路径别名
 ├── AGENTS.md                    # 协作规范、业务红线与工程门禁
 ├── .env.example                 # 环境变量样例（敏感项均为空）
-├── docs/                        # 需求、架构、接口契约与部署文档
-├── public/images/demo/          # 内置演示图片资源
+├── vitest.config.mts            # Vitest 功能 / 组件测试配置
+├── playwright.config.ts         # Playwright 浏览器 UI 测试配置
+├── docs/                        # 交接、架构、API、测试、UI、部署文档（含 legacy 旧文档）
+├── tests/                       # unit / ui / e2e 自动化测试
+├── public/images/demo/          # 静态图片资源（部分属于旧项目遗留）
 ├── scripts/                     # 冒烟、企业级自测、迁移、备份、评估与验收脚本
 └── src/
     ├── app/
@@ -550,14 +553,15 @@ git commit -m "feat: 简明描述改动内容与原因"
 
 **项目文档**：
 
+- [docs/HANDOFF.md](docs/HANDOFF.md)：下一会话交接手册（当前状态、已知问题、下一步清单）
 - [AGENTS.md](AGENTS.md)：项目定位、业务安全红线与工程门禁
-- [docs/需求文档.md](docs/需求文档.md)：需求背景与功能范围
-- [docs/开发与接口文档.md](docs/开发与接口文档.md)：开发说明与接口文档
-- [docs/企业级架构设计与改造方案.md](docs/企业级架构设计与改造方案.md)：数据一致性、迁移与灾备设计
-- [docs/改造报告与答辩技术亮点.md](docs/改造报告与答辩技术亮点.md)：技术亮点与改造记录
-- [docs/演示动线与团队分工.md](docs/演示动线与团队分工.md)：演示路径与团队分工
-- [docs/阿里云部署与更新指南.md](docs/阿里云部署与更新指南.md)：部署、备份与日常更新手册
-- [docs/api-contract.md](docs/api-contract.md)：完整 API 契约
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)：系统架构、数据层、业务规则与 AI 接入说明
+- [docs/API.md](docs/API.md)：当前 API 分组、鉴权、白名单与兼容接口
+- [docs/TESTING.md](docs/TESTING.md)：测试体系、命令与新增测试约定
+- [docs/UI_GUIDELINES.md](docs/UI_GUIDELINES.md)：深色主题 Token、组件与移动端 UI 规范
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)：部署、备份恢复与上线验收手册
+- [BACKEND_HANDOFF.md](BACKEND_HANDOFF.md)：后端接口与存储速查
+- [docs/README.md](docs/README.md)：文档索引与 legacy 旧文档说明
 
 **致谢**：感谢 Next.js、React、Tailwind CSS、SQLite、sharp、qrcode、jsqr 等开源项目，以及智谱开放平台与阿里云百炼提供的模型能力。
 
