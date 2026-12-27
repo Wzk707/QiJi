@@ -280,6 +280,9 @@ try {
     headers: { "content-type": "application/json", cookie: studentA },
     body: JSON.stringify({ title: "测试僵尸车", campusPlaceId: "linlu-8" }),
   }).then((r) => r.json())).zombie;
+  const studentScope=async cookie=>(await (await fetch(BASE+"/api/zombies?scope=student",{headers:{cookie}})).json()).zombies;
+  assert((await studentScope(studentA)).some(z=>z.id===zCreated.id) &&
+    !(await studentScope(studentB)).some(z=>z.id===zCreated.id),"student pending reports");
   const zSkip = await fetch(`${BASE}/api/zombies/${zCreated.id}`, {
     method: "PATCH",
     headers: { "content-type": "application/json", cookie: admin, "x-demo-role": "admin" },
@@ -287,13 +290,20 @@ try {
   });
   assert(zSkip.status === 409, `M1: skip reported->cleared expected 409, got ${zSkip.status}`);
   for (const stage of ["public_notice", "impounded", "cleared"]) {
+    if(stage==="impounded"){
+      const early=await fetch(BASE+"/api/zombies/"+zCreated.id,{method:"PATCH",headers:{"content-type":"application/json",cookie:admin,"x-demo-role":"admin"},body:JSON.stringify({stage})});
+      assert(early.status===409,"notice window requires reason");
+    }
     const res = await fetch(`${BASE}/api/zombies/${zCreated.id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json", cookie: admin, "x-demo-role": "admin" },
-      body: JSON.stringify({ stage }),
+      body: JSON.stringify({ stage,reason:stage==="impounded"?"演练提前处置原因":undefined }),
     });
     assert(res.ok, `M1: valid transition to ${stage} failed`);
   }
+  const internal=await fetch(BASE+"/api/zombies?scope=admin",{headers:{cookie:admin,"x-demo-role":"admin"}}).then(r=>r.json());
+  assert(internal.zombies.find(z=>z.id===zCreated.id)?.early?.reason==="演练提前处置原因","reason persisted");
+  assert(!(await fetch(BASE+"/api/zombies").then(r=>r.text())).includes("演练提前处置原因"),"internal reason excluded");
   const zRollback = await fetch(`${BASE}/api/zombies/${zCreated.id}`, {
     method: "PATCH",
     headers: { "content-type": "application/json", cookie: admin, "x-demo-role": "admin" },
@@ -387,6 +397,8 @@ try {
       body:JSON.stringify({action,duplicateId:pair.duplicate})});
     assert(result.ok,"ticket "+action+" "+result.status);
     for (const cookie of [studentA,studentB]) {
+      const personal=await fetch(BASE+"/api/violations?scope=mine",{headers:{cookie}}).then(r=>r.json());
+      assert(personal.violations.some(v=>v.id===pair.primary && v.status===(action==="merge"?"pending":"resolved")),"personal merged status");
       const progress = await service(cookie,"上报进度");
       assert(progress.rows.some(r=>r.href==="/bikes#"+pair.primary && r.detail.includes(action==="merge"?"待处理":"已结案")),"shared progress");
     }
@@ -395,8 +407,10 @@ try {
   const ticket = async()=> (await (await fetch(BASE+"/api/violations",{method:"POST",
     headers:{cookie:studentB,"content-type":"application/json"},
     body:JSON.stringify({campusPlaceId:"hongwen",violationType:"堵通道"})})).json()).violation.id;
+  const mine=async cookie=>(await (await fetch(BASE+"/api/violations?scope=mine",{headers:{cookie}})).json()).violations;
   const migrationBike=(await (await fetch(BASE+"/api/bikes",{method:"POST",headers:{cookie:studentA,"content-type":"application/json"},body:bikePayload})).json()).bike;
   const linked = await ticket(), untouched = await ticket();
+  assert((await mine(studentB)).some(v=>v.id===linked) && !(await mine(studentA)).some(v=>v.id===linked),"personal violation progress");
   assert((await fetch(BASE+"/api/violations/"+linked,{method:"PATCH",headers,
     body:JSON.stringify({action:"notify",linkedBikeId:migrationBike.id})})).ok,"notify linked");
   const batch2={...batch,detail:"东侧",ticketIds:[linked]};

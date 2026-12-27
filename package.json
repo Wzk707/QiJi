@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "demo:rehearse": "node --conditions=react-server --import tsx scripts/rehearse.ts",
     "test:api": "node scripts/smoke-api.mjs",
     "test:enterprise": "node scripts/test-enterprise.mjs",
     "eval:ai": "node --conditions=react-server --import tsx scripts/eval-ai-matching.ts",

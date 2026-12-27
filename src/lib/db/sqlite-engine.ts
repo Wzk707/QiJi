@@ -473,6 +473,7 @@ export class SqliteEngine {
 
     const zombieRows = this.db.prepare("SELECT * FROM zombie_bikes ORDER BY updated_at DESC").all() as Array<Record<string, unknown>>;
     const zombies: ZombieBike[] = zombieRows.map((row) => ({
+      earlyTransfer: row.early_transfer_json ? JSON.parse(String(row.early_transfer_json)) : undefined,
       id: String(row.id),
       title: String(row.title),
       campusPlaceId: row.campus_place_id ? (String(row.campus_place_id) as CampusPlaceId) : undefined,
@@ -696,14 +697,14 @@ export class SqliteEngine {
 
     this.db.exec("DELETE FROM zombie_bikes;");
     const insertZombie = this.db.prepare(`
-      INSERT INTO zombie_bikes (id, title, campus_place_id, location_label, description, image_url, stage, notice_until, reporter_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO zombie_bikes (id, title, campus_place_id, location_label, description, image_url, stage, notice_until, reporter_id, created_at, updated_at, early_transfer_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const z of database.zombies ?? []) {
       insertZombie.run(
         z.id, z.title, z.campusPlaceId ?? null, z.locationLabel,
         z.description ?? null, z.imageUrl ?? null, z.stage,
-        z.noticeUntil ?? null, z.reporterId, z.createdAt, z.updatedAt,
+        z.noticeUntil ?? null, z.reporterId, z.createdAt, z.updatedAt, z.earlyTransfer ? JSON.stringify(z.earlyTransfer) : null,
       );
     }
 

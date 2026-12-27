@@ -30,7 +30,7 @@ export const PARKING_ZONES: readonly ParkingZoneDef[] = [
 // Unified real governance statistics shared by Homepage, /bikes, /api/parking-zones, and /stats.
 export function computeParkingZoneStats(
   _items: StoredItem[],
-  _bikes: BikeProfile[] = [],
+  _bikes: BikeProfile[] | undefined,
   violations: ParkingViolation[] = [],
 ): ParkingZoneStat[] {
   return PARKING_ZONES.map((def) => {

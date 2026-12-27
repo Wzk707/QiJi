@@ -78,7 +78,7 @@ export function BikeHistory({bike}:{bike:FleetRecord}) {
         <p className="mb-3 break-all text-xs text-campus-muted">车辆编号 {bike.id}</p>
         <div className="grid grid-cols-2 gap-2">
           <select aria-label="时间范围" className="campus-control" value={days} onChange={e=>setDays(e.target.value)}>
-            <option value="0">全部时间</option><option value="7">近7天</option><option value="30">近30天</option><option value="180">近半年</option>
+            <option value="0">全部时间</option><option value="7">近7天</option><option value="30">近30天</option><option value="180">近180天</option>
           </select>
           <select aria-label="动态类型" className="campus-control" value={kind} onChange={e=>setKind(e.target.value)}>
             {["全部","违停","挪车","迁移","登记"].map(k=><option value={k} key={k}>{k==="全部"?"全部类型":k}</option>)}

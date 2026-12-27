@@ -1,3 +1,4 @@
+import { staffLabel } from "@/lib/domain/staff-label";
 import { createHash, randomUUID } from "node:crypto";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
 import { expiredClaim, type Activity, type ActivityKind, type Operations } from "@/types/operations";
@@ -49,7 +50,7 @@ export function GET(request: Request) {
         id:v.id, status:v.status, createdAt:v.createdAt, campusPlaceId:v.campusPlaceId,
         locationLabel:v.locationLabel, violationType:v.violationType, linkedBikeId:v.linkedBikeId,
         mine:last?.operator === viewer.id,
-        history:(v.patrol ?? []).map(({action, at, batch, note}) => ({ action, at, batch, note })),
+        history:(v.patrol ?? []).map(({action, at, batch, note, operator}) => ({ action, at, batch, note, staff:staffLabel(operator) })),
       };
     });
     const moves = relocations.filter(r => !r.withdrawn).map(r => {
@@ -70,6 +71,7 @@ export function GET(request: Request) {
       }
       const events = history(b.id);
       return {
+        hasPhoto:!!b.imageUrl, photoPath:b.imageUrl?.startsWith("data:")?undefined:b.imageUrl,
         ownerCode:createHash("sha256").update("fleet-display:"+b.ownerId).digest("hex").slice(0,10).toUpperCase(),
         student:demo && b.ownerId.startsWith("demo:") ? examples.get(b.id) : undefined,
         pending:(b.messages ?? []).filter(m=>m.kind==="move_request" && (!m.status || m.status==="pending")).length,

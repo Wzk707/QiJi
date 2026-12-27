@@ -95,6 +95,7 @@ export interface CreateViolationInput {
 }
 
 export interface ZombieBike {
+  earlyTransfer?: { reason:string; at:string; operator:string };
   id: string;
   title: string;
   campusPlaceId?: CampusPlaceId;
@@ -108,7 +109,7 @@ export interface ZombieBike {
   updatedAt: string;
 }
 
-export type PublicZombie = Omit<ZombieBike, "reporterId">;
+export type PublicZombie = Omit<ZombieBike, "reporterId" | "earlyTransfer">;
 
 export interface CreateZombieInput {
   title: string;

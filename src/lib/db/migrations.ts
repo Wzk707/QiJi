@@ -321,4 +321,9 @@ export const SQLITE_MIGRATIONS: readonly SqlMigration[] = [
     name: "011_relocation_revisions",
     sql: "ALTER TABLE relocations ADD COLUMN revision TEXT NOT NULL DEFAULT ''; ALTER TABLE bikes ADD COLUMN scene_vector TEXT;",
   },
+  {
+    version: 12,
+    name: "012_early_transfer_record",
+    sql: "ALTER TABLE zombie_bikes ADD COLUMN early_transfer_json TEXT;",
+  },
 ];

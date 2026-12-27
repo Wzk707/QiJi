@@ -6,7 +6,7 @@ export function expiredClaim(event: Pick<PatrolEvent,"action"|"at"> | undefined,
 
 export type DispatchTicket = Pick<PublicViolation, "id" | "locationLabel" | "violationType" | "status" | "createdAt" | "linkedBikeId" | "campusPlaceId"> & {
   mine: boolean;
-  history: Omit<PatrolEvent,"operator">[];
+  history: (Omit<PatrolEvent,"operator"> & { staff:string })[];
 };
 
 export type ActivityKind = "登记" | "违停" | "挪车" | "迁移";
@@ -17,6 +17,8 @@ export type HistoryPage = {events:Activity[]; total:number};
 export type FleetRecord = {
   id: string;
   name: string;
+  hasPhoto:boolean;
+  photoPath?:string;
   ownerCode: string;
   student?: {name:string; department:string; number:string};
   pending: number;

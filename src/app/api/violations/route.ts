@@ -14,6 +14,13 @@ export const runtime = "nodejs";
 export function GET(request: Request): Promise<Response> {
   return respond(async () => {
     const { violations = [] } = await readDatabase();
+    if (new URL(request.url).searchParams.get("scope")==="mine") {
+      const user=await actor(request);
+      const mine=violations.flatMap(v=>[v,...(v.reports??[])]
+        .filter(r=>r.reporterId===user.session+":loser" || r.reporterId===user.session+":finder")
+        .slice(0,1).map(r=>publicViolation({...r,id:v.id,status:v.status,resolvedAt:v.resolvedAt,notifiedAt:v.notifiedAt})));
+      return json({violations:mine});
+    }
     return json({ violations: violations.map(publicViolation) });
   }, request);
 }

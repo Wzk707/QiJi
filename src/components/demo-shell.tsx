@@ -88,7 +88,7 @@ export function DemoShell({ children }: { children: ReactNode }) {
       </Link>
       <Link href="/bikes" aria-current={pathname === "/bikes" || pathname.startsWith("/moves") ? "page" : undefined}>
         <NavIcon kind="bikes" />
-        <span>治理</span>
+        <span>{role==="admin"?"治理":"上报"}</span>
       </Link>
       <Link href="/agent" aria-current={pathname === "/agent" || pathname === "/find" ? "page" : undefined}>
         <NavIcon kind="agent" /><span>小智</span>

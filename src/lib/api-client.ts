@@ -207,16 +207,23 @@ export const campusApi = {
       body: JSON.stringify({ mode: "violation", ...input }),
     });
   },
+  myReports(signal:AbortSignal) {
+    return personal<{ violations:PublicViolation[] }>("/violations?scope=mine","loser",{signal});
+  },
+  reviewedZombies(role:DemoRole,signal:AbortSignal) {
+    return personal<{ zombies:(PublicZombie & {early?:{reason:string;at:string;staff:string}})[] }>(
+      "/zombies?scope="+(role==="admin"?"admin":"student"),role,{signal});
+  },
   zombies(signal?: AbortSignal) {
     return request<{ zombies: PublicZombie[] }>("/zombies", { signal });
   },
   createZombie(input: CreateZombieInput, role: DemoRole) {
     return personal<{ zombie: PublicZombie }>("/zombies", role, { method: "POST", body: JSON.stringify(input) });
   },
-  updateZombie(id: string, stage: ZombieStage) {
+  updateZombie(id: string, stage: ZombieStage,reason?:string) {
     return personal<{ zombie: PublicZombie }>(`/zombies/${encodeURIComponent(id)}`, "admin", {
       method: "PATCH",
-      body: JSON.stringify({ stage }),
+      body: JSON.stringify({ stage,reason }),
     });
   },
   parkingZones(signal?: AbortSignal) {

@@ -4,7 +4,7 @@ import { seedZombies } from "@/lib/db/seed";
 import { ZOMBIE_STAGES, type ZombieStage } from "@/types/bike";
 import { ApiError, json, respond } from "../../_http";
 import { actor } from "../../_session";
-import { choice, readObject } from "../../_validation";
+import { choice, optionalString, readObject } from "../../_validation";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ id: string }> };
@@ -17,9 +17,10 @@ const NEXT_STAGE: Partial<Record<ZombieStage, ZombieStage>> = {
 
 export function PATCH(request: Request, context: Context): Promise<Response> {
   return respond(async () => {
-    await actor(request, "admin");
+    const viewer = await actor(request, "admin");
     const { id } = await context.params;
     const body = await readObject(request);
+    const reason = optionalString(body.reason,"提前处置原因",180);
     const requestedStage: ZombieStage = choice(body.stage, ZOMBIE_STAGES, "清理阶段");
 
     const updated = await updateDatabase((db) => {
@@ -37,6 +38,13 @@ export function PATCH(request: Request, context: Context): Promise<Response> {
         );
       }
       const now = new Date();
+      if (requestedStage === "impounded") {
+        const deadline = Date.parse(target.noticeUntil ?? "");
+        if (!Number.isFinite(deadline) || now.getTime() < deadline) {
+          if (!reason) throw new ApiError(409,"notice_active","公示尚未到期或截止时间缺失，提前处置须填写原因。");
+          target.earlyTransfer = { reason, at:now.toISOString(), operator:viewer.id };
+        }
+      }
       target.stage = requestedStage;
       target.updatedAt = now.toISOString();
       if (requestedStage === "public_notice" && !target.noticeUntil) {

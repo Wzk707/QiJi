@@ -1,3 +1,4 @@
+import { staffLabel } from "@/lib/domain/staff-label";
 import { randomUUID } from "node:crypto";
 import { publicZombie } from "@/lib/db/public-governance";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
@@ -14,6 +15,18 @@ export function GET(request: Request): Promise<Response> {
   return respond(async () => {
     const database = await readDatabase();
     const zombies = database.zombies ?? [];
+    const scope=new URL(request.url).searchParams.get("scope");
+    if(scope==="admin"){
+      await actor(request,"admin");
+      return json({zombies:zombies.map(z=>({...publicZombie(z),early:z.earlyTransfer ? {
+        reason:z.earlyTransfer.reason,at:z.earlyTransfer.at,staff:staffLabel(z.earlyTransfer.operator),
+      }:undefined}))});
+    }
+    if(scope==="student"){
+      const user=await actor(request);
+      return json({zombies:zombies.filter(z=>z.stage==="public_notice" || z.stage==="impounded" ||
+        z.reporterId===user.session+":loser" || z.reporterId===user.session+":finder").map(publicZombie)});
+    }
     return json({ zombies: zombies.map(publicZombie) });
   }, request);
 }

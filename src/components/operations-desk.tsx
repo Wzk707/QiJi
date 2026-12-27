@@ -1,6 +1,7 @@
 "use client";
 
 import { campusApi } from "@/lib/api-client";
+import { BikePhoto } from "./bike-photo";
 import { BikeHistory } from "./bike-history";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -94,12 +95,13 @@ function Desk({view,suggested,previous}:Props) {
         </div>
         {fleet.map(b=><details key={b.id} className="group">
           <summary className="flex cursor-pointer list-none items-center gap-2 py-4 sm:gap-4 [&::-webkit-details-marker]:hidden">
+            {b.hasPhoto ? <BikePhoto compact src={b.photoPath ?? "/api/bikes/"+encodeURIComponent(b.id)+"?thumbnail=1"} alt={b.name} width={96} height={96} className="size-12 shrink-0 rounded-xl object-cover"/> :
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-campus-soft text-campus-brand sm:size-12">
               <svg aria-hidden="true" viewBox="0 0 32 24" width="29" height="24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="6" cy="16" r="5"/><circle cx="26" cy="16" r="5"/>
                 <path d="M6 16l6-9h10l-6 9H6m10 0L10 4H8m1 0h4m13 12L21 3h4"/>
               </svg>
-            </span>
+            </span>}
             <span className="grid min-w-0 flex-1 items-center gap-1 sm:grid-cols-[1.4fr_1fr_auto] sm:gap-4">
               <strong className="break-words">{b.name}</strong>
               {b.student ? <span className="flex flex-wrap items-center gap-x-2 text-xs text-campus-muted sm:text-sm">
@@ -151,7 +153,11 @@ function Desk({view,suggested,previous}:Props) {
             </div>
             <p className="text-campus-muted">{t.violationType} · {time(t.createdAt)}
               {active && data.now-Date.parse(t.createdAt)>=86400000 && <strong className="text-campus-terra"> · 超时</strong>}</p>
-            {t.history.map((h,i)=><p key={i} className="break-words text-xs text-campus-muted">{time(h.at)} · {verbs[h.action]} · {h.batch.slice(0,8)} {h.note}</p>)}
+            {active && claimed && <p className="text-sm">负责人 · {last.staff} · 已领 {Math.max(0,Math.floor((data.now-Date.parse(last.at))/60000))} 分钟</p>}
+            {!!t.history.length && <details open={filter==="已反馈"}>
+              <summary className="cursor-pointer text-xs text-campus-brand">处理记录（{t.history.length}）</summary>
+              {t.history.map((h,i)=><p key={i} className="break-words py-1 text-xs text-campus-muted">{time(h.at)} · {h.staff} · {verbs[h.action]} {h.note}</p>)}
+            </details>}
             {active && claimed && t.mine && <form onSubmit={e=>{
               e.preventDefault();
               void save("finish",[t.id],last.batch,String(new FormData(e.currentTarget).get("note")));

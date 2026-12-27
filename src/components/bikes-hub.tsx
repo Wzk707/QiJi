@@ -38,7 +38,12 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
   const [zoneFilter, setZoneFilter] = useState<CampusZone | "全部">("全部");
   const [zones, setZones] = useState<ParkingZoneStat[]>([]);
   const [violations, setViolations] = useState<PublicViolation[]>([]);
-  const [zombies, setZombies] = useState<PublicZombie[]>([]);
+  const [zombies, setZombies] = useState<(PublicZombie & {early?:{reason:string;at:string;staff:string}})[]>([]);
+  const [clock,setClock]=useState(0);
+  useEffect(()=>{
+    const timer=setInterval(()=>setClock(Date.now()),60000);
+    return ()=>clearInterval(timer);
+  },[]);
   const [allBikes, setAllBikes] = useState<OwnerBikeProfile[]>([]);
   const [notifyDraft, setNotifyDraft] = useState<{ violationId: string; bikeId: string }>();
   const [loading, setLoading] = useState(true);
@@ -78,8 +83,8 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
       try {
         const [zRes, vRes, zbRes, bRes, suggestions] = await Promise.all([
           campusApi.parkingZones(controller.signal),
-          campusApi.violations(controller.signal),
-          campusApi.zombies(controller.signal),
+          role==="admin" ? campusApi.violations(controller.signal) : campusApi.myReports(controller.signal),
+          campusApi.reviewedZombies(role,controller.signal),
 
           role === "admin" ? campusApi.bikes("admin", controller.signal).catch(() => ({ bikes: [] })) : Promise.resolve({ bikes: [] }),
           role === "admin" ? campusApi.duplicates(controller.signal).catch(() => ({pairs: []})) : Promise.resolve({pairs: []}),
@@ -88,6 +93,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
         setPairs(suggestions.pairs);
         setZones(zRes.zones);
         setViolations(vRes.violations);
+        setClock(Date.now());
         setZombies(zbRes.zombies);
         setAllBikes(bRes.bikes);
         setError("");
@@ -193,7 +199,15 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
     setError("");
     setNotice("");
     try {
-      await campusApi.updateZombie(id, stage);
+      const record=zombies.find(z=>z.id===id);
+      let reason:string|undefined;
+      if(stage==="impounded" && !(Date.parse(record?.noticeUntil??"")<=clock)){
+        const answer=window.prompt("公示未到期或缺少截止日期。确需提前暂存，请填写原因（将留档）");
+        if(answer===null) return;
+        reason=answer.trim();
+        if(!reason){setError("提前暂存必须填写原因");return;}
+      } else if(!window.confirm("确认"+ZOMBIE_STAGE_META[record!.stage].nextLabel+"？")) return;
+      await campusApi.updateZombie(id, stage,reason);
       setNotice(`已更新状态为「${ZOMBIE_STAGE_META[stage].label}」。`);
       setRefresh((n) => n + 1);
     } catch (err) {
@@ -213,7 +227,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
     <main id="campus-content" tabIndex={-1}>
       <div className="border-b border-campus-line bg-white">
         <div className="campus-width flex items-center justify-between gap-3 pt-3.5 pb-2">
-          <h1 className="text-lg font-bold tracking-tight text-campus-ink sm:text-xl">停放治理</h1>
+          <h1 className="text-lg font-bold tracking-tight text-campus-ink sm:text-xl">{role==="admin"?"停放治理":"校园上报"}</h1>
         </div>
         <div className="campus-width">
           <div className="grid grid-cols-3 text-center text-xs font-semibold sm:inline-grid sm:w-auto sm:gap-6 sm:text-left" role="tablist" aria-label="治理模块">
@@ -224,7 +238,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
               onClick={() => setTab("violations")}
               className={`border-b-2 py-2.5 transition-colors ${tab === "violations" ? "border-campus-brand text-campus-brand" : "border-transparent text-campus-muted hover:text-campus-ink"}`}
             >
-              违停{openViolations > 0 ? ` (${openViolations})` : ""}
+              {role==="admin"?"违停":"违停上报"}{openViolations > 0 ? ` (${openViolations})` : ""}
             </button>
             <button
               type="button"
@@ -233,7 +247,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
               onClick={() => setTab("zombies")}
               className={`border-b-2 py-2.5 transition-colors ${tab === "zombies" ? "border-campus-brand text-campus-brand" : "border-transparent text-campus-muted hover:text-campus-ink"}`}
             >
-              僵尸车清理{activeZombies > 0 ? ` (${activeZombies})` : ""}
+              {role==="admin"?"僵尸车清理":"僵尸车上报"}{role==="admin" && activeZombies > 0 ? ` (${activeZombies})` : ""}
             </button>
             <button
               type="button"
@@ -242,7 +256,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
               onClick={() => setTab("zones")}
               className={`border-b-2 py-2.5 transition-colors ${tab === "zones" ? "border-campus-brand text-campus-brand" : "border-transparent text-campus-muted hover:text-campus-ink"}`}
             >
-              停放区 ({loading?"—":zones.length})
+              {role==="admin"?"停放区 ("+(loading?"—":zones.length)+")":"停放指引"}
             </button>
           </div>
         </div>
@@ -268,7 +282,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
           <section className="space-y-3.5" aria-label="违停治理">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-campus-ink">
-                违停工单
+                {role==="admin"?"违停工单":"我的上报"}
               </h2>
               <button
                 type="button"
@@ -341,6 +355,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
             )}
 
             <ul className="space-y-2.5">
+              {!violations.length && <li className="py-8 text-center text-sm text-campus-muted">{role==="admin"?"暂无违停工单":"暂无违停上报"}</li>}
               {violations.map((v) => {
                 const meta = VIOLATION_STATUS_META[v.status];
                 const selectingNotify = notifyDraft?.violationId === v.id;
@@ -433,7 +448,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
         {!loading && tab === "zombies" && (
           <section className="space-y-3.5" aria-label="僵尸车专项清理">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-campus-ink">僵尸车台账（{zombies.length}）</h2>
+              <h2 className="text-sm font-bold text-campus-ink">{role==="admin"?"僵尸车台账（"+zombies.length+"）":"我的上报与校园公示"}</h2>
               <button type="button" className="campus-button min-h-9 px-3.5 text-xs" onClick={() => setShowZForm((v) => !v)}>
                 {showZForm ? "收起上报" : "+ 上报僵尸车"}
               </button>
@@ -490,8 +505,11 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
             )}
 
             <ul className="space-y-2.5">
+              {!zombies.length && <li className="py-6 text-center text-sm text-campus-muted">暂无记录</li>}
               {zombies.map((z) => {
                 const meta = ZOMBIE_STAGE_META[z.stage];
+                const remaining=Math.ceil((Date.parse(z.noticeUntil??"")-clock)/86400000);
+                const early=z.stage==="public_notice" && !(remaining<=0);
                 return (
                   <li id={z.id} key={z.id} className="campus-panel min-w-0 overflow-hidden space-y-2.5 p-4">
                     <div className="flex items-start justify-between gap-3">
@@ -500,7 +518,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                           <span className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${meta.cls}`}>{meta.label}</span>
                           {z.stage === "public_notice" && z.noticeUntil && (
                             <span className="text-[11px] font-medium text-amber-800">
-                              公示截止 {formatCampusDate(z.noticeUntil)}
+                              公示截止 {formatCampusDate(z.noticeUntil)} · {remaining>0?"剩余 "+remaining+" 天":"已到期"}
                             </span>
                           )}
                         </div>
@@ -513,7 +531,8 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs">
+                    {role==="admin" && z.early && <p className="break-words text-xs text-campus-muted">提前暂存 · {formatCampusDate(z.early.at)} · {z.early.staff} · {z.early.reason}</p>}
+                    {role==="admin" && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs">
                       <div className="flex items-center gap-1.5 text-[11px] text-campus-muted">
                         <span className={z.stage === "reported" ? "font-bold text-campus-brand" : ""}>排查</span>
                         <span>→</span>
@@ -530,10 +549,10 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                           disabled={busyId === z.id}
                           onClick={() => void advanceZombie(z.id, meta.next!)}
                         >
-                          {busyId === z.id ? "更新中…" : meta.nextLabel}
+                          {busyId === z.id ? "更新中…" : early ? "提前暂存" : meta.nextLabel}
                         </button>
                       )}
-                    </div>
+                    </div>}
                   </li>
                 );
               })}
@@ -571,11 +590,11 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                         <span className="text-[11px] font-semibold text-campus-brand">{zone.zone} · {zone.location}</span>
                         <h2 className="mt-0.5 text-sm font-bold text-campus-ink">{zone.name}</h2>
                       </div>
-                      <span className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${badgeClass}`}>
+                      {role==="admin" && <span className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${badgeClass}`}>
                         {zone.pendingViolationsCount > 0 ? `违停 ${zone.pendingViolationsCount}` : "无未结违停"}
-                      </span>
+                      </span>}
                     </div>
-                    <dl className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 px-3 py-2 text-center text-xs tabular-nums">
+                    {role==="admin" && <dl className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 px-3 py-2 text-center text-xs tabular-nums">
                       <div>
                         <dt className="text-[11px] text-campus-muted">累计违停</dt>
                         <dd className="font-bold text-campus-navy">{zone.totalViolationsCount} 单</dd>
@@ -584,7 +603,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                         <dt className="text-[11px] text-campus-muted">待处理违停</dt>
                         <dd className="font-bold text-campus-navy">{zone.pendingViolationsCount} 条</dd>
                       </div>
-                    </dl>
+                    </dl>}
                     <div className="flex items-center justify-between pt-0.5 text-xs">
                       <Link href={`/moves?place=${encodeURIComponent(zone.campusPlaceId??"")}`} className="font-semibold text-campus-brand hover:underline">
                         查迁移公告 ›

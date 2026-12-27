@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { readDatabase, updateDatabase } from "@/lib/db/store";
 import type { PublicBikeProfile } from "@/types/bike";
 import { ApiError, json, respond } from "../../_http";
@@ -13,6 +14,14 @@ export function GET(request: Request, context: Context): Promise<Response> {
     const { bikes = [] } = await readDatabase();
     const bike = bikes.find((entry) => entry.id === id);
     if (!bike) throw new ApiError(404, "bike_not_found", "找不到这辆车的档案信息。");
+    if (new URL(request.url).searchParams.get("thumbnail")==="1") {
+      const data=bike.imageUrl;
+      if(!data?.startsWith("data:image/")) throw new ApiError(404,"no_photo","暂无照片");
+      const bytes=Buffer.from(data.slice(data.indexOf(",")+1),"base64");
+      const photo=await sharp(bytes,{limitInputPixels:25000000}).rotate().resize(96,96).webp().toBuffer().catch(()=>null);
+      if(!photo) throw new ApiError(422,"invalid_photo","照片无法显示");
+      return new Response(new Uint8Array(photo),{headers:{"Content-Type":"image/webp","Cache-Control":"private, max-age=300"}});
+    }
     const pub: PublicBikeProfile = {
       id: bike.id,
       brand: bike.brand,
