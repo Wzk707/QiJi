@@ -40,7 +40,7 @@ test.describe("骑迹核心 UI", () => {
     await expect(trigger).toContainText("管理员视角");
     await expect(page.locator(".role-toast")).toContainText("管理员");
     await expect(page.getByRole("navigation", { name: "主要导航" }).getByRole("link", { name: "治理" })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "主要导航" }).getByRole("link", { name: "管理台" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "主要导航" }).getByRole("link", { name: "管理", exact:true })).toBeVisible();
 
     await switchRole(page, "学生视角");
     await expect(page.getByRole("heading", { level: 1, name: "骑行服务" })).toHaveCount(0);
@@ -67,24 +67,32 @@ test.describe("骑迹核心 UI", () => {
     await expect(page.getByLabel("咨询小智")).toBeVisible();
   });
 
-  test("手机档案内切换业务，当前页签保留搜索，首页摘要直达月报", async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 640 });
+  test("工作台筛选、治理巡查、车辆详情返回与管理月报", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 720 });
     await page.goto("/");
     await switchRole(page, "管理员视角");
-    await page.getByRole("link", { name: "查看月报 ›" }).click();
-    const tabs = page.getByRole("navigation", { name: "档案业务" });
-    await expect(tabs.getByText("工作台")).toHaveCount(0);
-    await tabs.getByText("车辆档案").click();
-    const search = page.getByRole("searchbox");
+    const nav=page.getByRole("navigation",{name:"底部导航"});
+    const active=nav.locator('[aria-current="page"]');
+    await page.getByRole("link",{name:/超时未结/}).click();
+    await expect(active).toHaveText("治理");
+    await expect(page.getByRole("link",{name:"超时",exact:true})).toHaveAttribute("aria-current","page");
+    await page.getByRole("link",{name:"巡查任务"}).click();
+    await expect(page).toHaveURL(/view=patrol/);
+    await expect(active).toHaveText("治理");
+    await nav.getByText("档案").click();
+    const search=page.getByRole("searchbox");
     await search.fill("捷安特");
-    await tabs.getByText("车辆档案").click();
-    await expect(search).toHaveValue("捷安特");
-    await tabs.getByText("巡查任务").click();
-    await expect(page).toHaveURL(/view=patrol/);
-    await tabs.getByText("治理月报").click();
-    await expect(page.getByRole("button", { name: "导出 PDF" })).toBeVisible();
+    await page.getByRole("button",{name:/捷安特/}).first().click();
+    await expect(page.getByText("最近动态")).toBeVisible();
     await page.goBack();
-    await expect(page).toHaveURL(/view=patrol/);
+    await expect(search).toHaveValue("捷安特");
+    await page.getByRole("button",{name:/捷安特/}).first().click();
+    await page.getByRole("button",{name:/返回车辆档案/}).click();
+    await expect(search).toHaveValue("捷安特");
+    await nav.getByText("管理",{exact:true}).click();
+    await page.getByRole("link",{name:"治理月报"}).click();
+    await expect(page.getByRole("button",{name:"导出 PDF"})).toBeVisible();
+    await expect(active).toHaveText("管理");
   });
 
   test("管理员视角可进入工作台车辆档案与治理月报", async ({ page }) => {
@@ -101,7 +109,7 @@ test.describe("骑迹核心 UI", () => {
 
     await page.goto("/bikes");
     await expect(page.getByRole("heading", { level: 1, name: "停放治理" })).toBeVisible();
-    await expect(page.getByRole("tab", { name: /僵尸车清理/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: "僵尸车", exact:true })).toBeVisible();
 
     await page.goto("/moves");
     await expect(page.getByRole("heading", { level: 1, name: "车辆迁移公告" })).toBeVisible();

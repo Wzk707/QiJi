@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { GovernanceNav } from "./management-layout";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { campusApi, getErrorMessage } from "@/lib/api-client";
@@ -33,7 +34,7 @@ const ZOMBIE_STAGE_META: Record<ZombieStage, { label: string; next?: ZombieStage
   cleared: { label: "已清理归档", cls: "bg-campus-soft text-campus-brand border-campus-line" },
 };
 
-export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Tab; draft?: { place?: CampusPlaceId; type?: ViolationType; description?: string } }) {
+export function BikesHub({ filter, initialTab = "violations", draft }: { filter?:string; initialTab?: Tab; draft?: { place?: CampusPlaceId; type?: ViolationType; description?: string } }) {
   const role = useDemoRole();
   const [tab, setTab] = useState<Tab>(initialTab);
   const [zoneFilter, setZoneFilter] = useState<CampusZone | "全部">("全部");
@@ -253,9 +254,22 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
   }
 
   const openViolations = violations.filter((v) => v.status !== "resolved").length;
-  const activeZombies = zombies.filter((z) => z.stage !== "cleared").length;
-  const orderedZombies = [...zombies].sort((a, b) =>
-    Number(a.stage === "cleared") - Number(b.stage === "cleared"));
+  const admin=role==="admin";
+  const scope=admin ? filter : undefined;
+  const filtered=violations.filter(v=>{
+    if(scope==="overdue") return v.status!=="resolved" && clock-Date.parse(v.createdAt)>=86400000;
+    if(scope==="open") return v.status!=="resolved";
+    if(scope==="pending" || scope==="notified" || scope==="resolved") return v.status===scope;
+    return true;
+  });
+  const orderedZombies = zombies.filter(z=>{
+    if(scope==="due") return z.stage==="public_notice" && !!z.noticeUntil && Date.parse(z.noticeUntil)<=clock;
+    if(scope==="active") return z.stage!=="cleared";
+    return scope!=="reported" || z.stage==="reported";
+  }).sort((a,b)=>Number(a.stage==="cleared")-Number(b.stage==="cleared"));
+  const choices=tab==="zombies"
+    ? [["","全部"],["active","未清理"],["reported","待核查"],["due","公示到期"]]
+    : [["","全部"],["open","未结"],["overdue","超时"],["pending","待处理"],["notified","已通知"],["resolved","已结案"]];
   const visibleZones = zoneFilter === "全部" ? zones : zones.filter((z) => z.zone === zoneFilter);
 
   const zPlaces = CAMPUS_PLACES.filter((p) => p.zone === zZone);
@@ -263,15 +277,11 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
   return (
     <main id="campus-content" tabIndex={-1}>
       <div className="border-b border-campus-line bg-campus-panel">
-        {role === "admin" && (
-          <div className="campus-width flex items-end justify-between gap-3 pt-4 pb-2 sm:pt-5">
-            <div className="space-y-1">
-              <h1 className="campus-page-title">停放治理</h1>
-              <p className="campus-page-desc">核实违停工单、推进僵尸车清理，查看全校停放区治理数据</p>
-            </div>
-          </div>
-        )}
-        <div className={`campus-width${role === "admin" ? "" : " pt-2"}`}>
+        {admin ? <div className="campus-width pt-3">
+          <h1 className="sr-only">{tab==="zones"?"停放区概览":"停放治理"}</h1>
+          {tab==="zones" ? <Link className="inline-flex min-h-11 items-center text-campus-brand" href="/me">‹ 返回管理</Link> : <GovernanceNav current={tab}/>}
+        </div> :
+        <div className="campus-width pt-2">
           <div className="grid grid-cols-3 text-center text-xs font-semibold sm:inline-grid sm:w-auto sm:gap-6 sm:text-left" role="tablist" aria-label="治理模块">
             <button
               type="button"
@@ -280,7 +290,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
               onClick={() => setTab("violations")}
               className={`border-b-2 py-2.5 transition-colors ${tab === "violations" ? "border-campus-brand text-campus-brand" : "border-transparent text-campus-muted hover:text-campus-ink"}`}
             >
-              {role==="admin"?"违停":"违停上报"}{openViolations > 0 ? ` (${openViolations})` : ""}
+              违停上报{openViolations > 0 ? ` (${openViolations})` : ""}
             </button>
             <button
               type="button"
@@ -289,7 +299,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
               onClick={() => setTab("zombies")}
               className={`border-b-2 py-2.5 transition-colors ${tab === "zombies" ? "border-campus-brand text-campus-brand" : "border-transparent text-campus-muted hover:text-campus-ink"}`}
             >
-              {role==="admin"?"僵尸车清理":"僵尸车上报"}{role==="admin" && activeZombies > 0 ? ` (${activeZombies})` : ""}
+              僵尸车上报
             </button>
             <button
               type="button"
@@ -298,17 +308,21 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
               onClick={() => setTab("zones")}
               className={`border-b-2 py-2.5 transition-colors ${tab === "zones" ? "border-campus-brand text-campus-brand" : "border-transparent text-campus-muted hover:text-campus-ink"}`}
             >
-              {role==="admin"?"停放区 ("+(loading?"—":zones.length)+")":"停放指引"}
+              停放指引
             </button>
           </div>
-        </div>
+        </div>}
       </div>
 
       <div className="campus-width space-y-4 py-4 pb-12 sm:py-6">
-        <Link href={role==="admin"?"/moves?new=1":"/moves"} className="campus-panel flex items-center justify-between px-4 py-3.5 text-sm font-semibold text-campus-ink transition-colors hover:border-campus-brand/40">
+        {admin ? tab!=="zones" && <nav aria-label="状态筛选" className="flex justify-between gap-0.5 sm:justify-start sm:gap-2">
+          {choices.map(([value,label])=><Link key={value} aria-current={(scope??"")===value?"page":undefined}
+            href={"/bikes?tab="+tab+(value?"&filter="+value:"")}
+            className="flex min-h-10 items-center whitespace-nowrap rounded-lg px-1.5 text-xs sm:px-3 sm:text-sm text-campus-muted aria-[current=page]:bg-campus-soft aria-[current=page]:text-campus-brand">{label}</Link>)}
+        </nav> : <Link href="/moves" className="campus-panel flex items-center justify-between px-4 py-3.5 text-sm font-semibold text-campus-ink transition-colors hover:border-campus-brand/40">
           <span>车辆迁移公告</span>
-          <span className="text-xs font-semibold text-campus-brand">{role==="admin"?"发布公告":"查询去向"} ›</span>
-        </Link>
+          <span className="text-xs font-semibold text-campus-brand">查询去向 ›</span>
+        </Link>}
         {error && <p role="alert" className="rounded-xl border border-[#6b2f38] bg-[#2b1a20] px-3.5 py-2.5 text-xs font-medium text-[#ff9aa2]">{error}</p>}
         {notice && <p role="status" className="rounded-xl border border-campus-line bg-campus-soft px-3.5 py-2.5 text-xs font-medium text-campus-brand">{notice}</p>}
 
@@ -324,7 +338,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
           <section className="space-y-3.5" aria-label="违停治理">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-campus-ink">
-                {role==="admin"?"违停工单":"我的上报"}
+                {role==="admin"?"违停工单 · "+filtered.length:"我的上报"}
               </h2>
               <button
                 type="button"
@@ -335,7 +349,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
               </button>
             </div>
 
-            {role === "admin" && pairs.map(pair => {
+            {role === "admin" && !scope && pairs.map(pair => {
               const first = violations.find(v => v.id === pair.primary);
               const second = violations.find(v => v.id === pair.duplicate);
               if (!first || !second) return null;
@@ -402,8 +416,8 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
             )}
 
             <ul className="space-y-2.5">
-              {!violations.length && <li className="py-8 text-center text-sm text-campus-muted">{role==="admin"?"暂无违停工单":"暂无违停上报"}</li>}
-              {violations.map((v) => {
+              {!filtered.length && <li className="py-8 text-center text-sm text-campus-muted">{role==="admin"?(scope?"当前筛选无工单":"暂无违停工单"):"暂无违停上报"}</li>}
+              {filtered.map((v) => {
                 const meta = VIOLATION_STATUS_META[v.status];
                 const selectingNotify = notifyDraft?.violationId === v.id;
                 return (
@@ -495,7 +509,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
         {!loading && tab === "zombies" && (
           <section className="space-y-3.5" aria-label="僵尸车专项清理">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-campus-ink">{role==="admin"?"僵尸车台账（"+zombies.length+"）":"我的上报与校园公示"}</h2>
+              <h2 className="text-sm font-bold text-campus-ink">{role==="admin"?"僵尸车台账（"+orderedZombies.length+"）":"我的上报与校园公示"}</h2>
               <button type="button" className="campus-button min-h-9 px-3.5 text-xs" onClick={() => setShowZForm((v) => !v)}>
                 {showZForm ? "收起上报" : "+ 上报僵尸车"}
               </button>

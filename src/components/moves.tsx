@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { GovernanceNav } from "./management-layout";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDemoRole } from "./demo-shell";
@@ -56,6 +57,7 @@ export function Moves({notices,place,compose,photo}:{notices:Relocation[];place?
   const visible = notices.filter(n=>(!zone||campusPlace(n.placeId)?.zone===zone)&&(!origin||n.placeId===origin)
     &&(!date||campusDate(n.movedAt).startsWith(date))&&n.destination.includes(dest.trim()));
   return <main id="campus-content" className="campus-width space-y-4 py-4">
+    {admin && <GovernanceNav current="moves"/>}
     <header className="flex flex-wrap items-end justify-between gap-3 pt-1">
       <div className="space-y-1">
         <h1 className="campus-page-title">车辆迁移公告</h1>

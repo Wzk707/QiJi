@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 
 import type { DemoRole } from "@/types/api";
 
@@ -203,7 +203,6 @@ function NavIcon({ kind }: { kind: "home" | "bikes" | "agent" | "archive" | "me"
 
 export function DemoShell({ children, demoMode = true }: { children: ReactNode; demoMode?: boolean }) {
   const role = useSyncExternalStore<DemoRole>(subscribeRole, getRoleSnapshot, () => "loser");
-  const pathname = usePathname();
   const [toast, setToast] = useState("");
   const toastTimer = useRef<number | undefined>(undefined);
 
@@ -215,27 +214,6 @@ export function DemoShell({ children, demoMode = true }: { children: ReactNode; 
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(""), 1800);
   }
-
-  const navItems: Array<{
-    key: string;
-    href: string;
-    label: string;
-    icon: "home" | "bikes" | "agent" | "archive" | "me";
-    active: boolean;
-  }> = [
-    { key: "home", href: "/", label: "首页", icon: "home", active: pathname === "/" },
-    { key: "bikes", href: "/bikes", label: role === "admin" ? "治理" : "上报", icon: "bikes", active: pathname === "/bikes" || pathname.startsWith("/moves") },
-    { key: "agent", href: "/agent", label: "小智", icon: "agent", active: pathname === "/agent" || pathname === "/find" },
-    { key: "archive", href: role === "admin" ? "/manage?view=fleet" : "/archive", label: "档案", icon: "archive", active: pathname === "/manage" || pathname === "/archive" || pathname.startsWith("/bikes/") },
-    { key: "me", href: "/me", label: role === "admin" ? "管理台" : "我的", icon: "me", active: pathname === "/me" || pathname === "/stats" },
-  ];
-  const activeNavIndex = navItems.findIndex((item) => item.active);
-  const renderNavLinks = () => navItems.map((item) => (
-    <Link key={item.key} href={item.href} aria-current={item.active ? "page" : undefined}>
-      <NavIcon kind={item.icon} />
-      <span>{item.label}</span>
-    </Link>
-  ));
 
   return (
     <RoleContext.Provider value={role}>
@@ -259,9 +237,7 @@ export function DemoShell({ children, demoMode = true }: { children: ReactNode; 
             </Link>
             <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               {demoMode && <RoleSwitcher role={role} onSwitch={switchRole} />}
-              <nav className="app-nav app-nav--desktop" aria-label="主要导航">
-                {renderNavLinks()}
-              </nav>
+              <Suspense fallback={null}><AppNav role={role}/></Suspense>
             </div>
           </div>
         </header>
@@ -271,6 +247,39 @@ export function DemoShell({ children, demoMode = true }: { children: ReactNode; 
           </div>
         )}
         {children}
+        <Suspense fallback={null}><AppNav mobile role={role}/></Suspense>
+      </SwitchRoleContext.Provider>
+    </RoleContext.Provider>
+  );
+}
+
+function AppNav({role,mobile=false}:{role:DemoRole;mobile?:boolean}) {
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const desk = pathname === "/manage" ? params.get("view") ?? "patrol" : "";
+  const zones = role==="admin" && pathname==="/bikes" && params.get("tab")==="zones";
+  const navItems: Array<{
+    key: string;
+    href: string;
+    label: string;
+    icon: "home" | "bikes" | "agent" | "archive" | "me";
+    active: boolean;
+  }> = [
+    { key: "home", href: "/", label: role==="admin"?"工作台":"首页", icon: "home", active: pathname === "/" },
+    { key: "bikes", href: "/bikes", label: role === "admin" ? "治理" : "上报", icon: "bikes", active: desk==="patrol" || (pathname === "/bikes" && !zones) || pathname.startsWith("/moves") },
+    { key: "agent", href: "/agent", label: "小智", icon: "agent", active: pathname === "/agent" || pathname === "/find" },
+    { key: "archive", href: role === "admin" ? "/manage?view=fleet" : "/archive", label: "档案", icon: "archive", active: desk==="fleet" || pathname === "/archive" || pathname.startsWith("/bikes/") },
+    { key: "me", href: "/me", label: role === "admin" ? "管理" : "我的", icon: "me", active: zones || desk==="report" || pathname === "/me" || pathname === "/stats" },
+  ];
+  const activeNavIndex = navItems.findIndex((item) => item.active);
+  const renderNavLinks = () => navItems.map((item) => (
+    <Link key={item.key} href={item.href} aria-current={item.active ? "page" : undefined}>
+      <NavIcon kind={item.icon} />
+      <span>{item.label}</span>
+    </Link>
+  ));
+
+  return mobile ? (
         <nav
           className="app-nav app-nav--mobile"
           aria-label="底部导航"
@@ -280,7 +289,9 @@ export function DemoShell({ children, demoMode = true }: { children: ReactNode; 
           <span className="app-nav__indicator" aria-hidden="true" />
           {renderNavLinks()}
         </nav>
-      </SwitchRoleContext.Provider>
-    </RoleContext.Provider>
+  ) : (
+              <nav className="app-nav app-nav--desktop" aria-label="主要导航">
+                {renderNavLinks()}
+              </nav>
   );
 }

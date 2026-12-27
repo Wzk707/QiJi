@@ -11,7 +11,8 @@ import { governanceReport } from "@/lib/governance-report";
 import { expiredClaim, type Operations } from "@/types/operations";
 import type { PatrolEvent } from "@/types/bike";
 import { useDemoRole } from "./demo-shell";
-import { ArchiveTabs, ManagementLayout } from "./management-layout";
+import { useSearchParams } from "next/navigation";
+import { GovernanceNav } from "./management-layout";
 
 type Props = {view:"fleet"|"patrol"|"report"; suggested:string[]; previous:boolean};
 const titles = { fleet:"全校车辆档案", patrol:"巡查任务", report:"治理月报" };
@@ -23,7 +24,7 @@ const action = "min-h-11 font-semibold text-campus-brand hover:underline";
 export function OperationsDesk(props:Props) {
   const admin = useDemoRole()==="admin";
   return <main id="campus-content" tabIndex={-1} className="campus-width pt-2 pb-6 lg:pt-5 lg:pb-16">
-    {admin ? <ManagementLayout current={props.view}><Desk {...props}/></ManagementLayout> :
+    {admin ? <div className="space-y-4"><Desk {...props}/></div> :
       <Link href="/" className={action}>返回首页切换管理员视角 ›</Link>}
   </main>;
 }
@@ -36,8 +37,40 @@ function Desk({view,suggested,previous}:Props) {
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState("");
   const [error,setError] = useState("");
-  const [query,setQuery] = useState("");
-  const [filter,setFilter] = useState(suggested.length?"建议":"未领取");
+  // Keep the search private to this history entry, including across a router remount.
+  const [saved]=useState(()=>view==="fleet" && typeof window!=="undefined" ? window.history.state?.fleetList as
+    {query:string; scope:string; y:number}|undefined : undefined);
+  const [query,setQuery] = useState(saved?.query??"");
+  const params=useSearchParams();
+  const [filter,setFilter] = useState(suggested.length?"建议":params.get("mine")==="1"?"我领取的":"未领取");
+  const [scope,setScope]=useState(saved?.scope??params.get("filter")??"all");
+  const focused=params.get("bike");
+  const ready=!!data;
+  useEffect(()=>{
+    if(view!=="fleet" || focused || !ready) return;
+    const entry=history.state?.fleetList;
+    if(!entry) return;
+    const frame=requestAnimationFrame(()=>window.scrollTo(0,entry.y));
+    return ()=>cancelAnimationFrame(frame);
+  },[view,focused,ready]);
+  const recent=new Map<string,number>();
+  if(data && view==="fleet") for(const t of data.tickets){
+    const age=data.now-Date.parse(t.createdAt);
+    if(t.linkedBikeId && age>=0 && age<30*86400000)
+      recent.set(t.linkedBikeId,(recent.get(t.linkedBikeId)??0)+1);
+  }
+  function toggleBike(id?:string){
+    if(!id && history.state?.fromFleet){ history.back(); return; }
+    const url=new URL(location.href);
+    if(id) url.searchParams.set("bike",id);
+    else url.searchParams.delete("bike");
+    if(id) {
+      history.replaceState({fleetList:{query,scope,y:window.scrollY}},"",location.href);
+      history.pushState({fromFleet:true},"",url);
+      window.scrollTo(0,0);
+    }
+    else history.replaceState(null,"",url);
+  }
   const [selected,setSelected] = useState<string[]>(suggested);
   useEffect(()=>{
     const controller = new AbortController();
@@ -70,9 +103,9 @@ function Desk({view,suggested,previous}:Props) {
   }
 
   const search = <input type="search" className={field} value={query} onChange={e=>setQuery(e.target.value)}
-    aria-label="搜索" placeholder={view==="fleet"?"搜索车型、车主、学号尾号或专业":"搜索地点或违停类型"}/>;
+    aria-label="搜索" placeholder={view==="fleet"?"搜索车型、车主、学号或登记编号":"搜索地点或违停类型"}/>;
   const matches = (text:string)=>text.toLowerCase().includes(query.trim().toLowerCase());
-  const fleet = data?.fleet.filter(b=>matches([b.name,b.id,b.student?.name,b.student?.number,b.student?.department,b.student?undefined:b.ownerCode].join(" "))) ?? [];
+  const fleet = data?.fleet.filter(b=>(scope==="repeat"?(recent.get(b.id)??0)>=2:scope==="pending"?b.pending>0:true) && matches([b.name,b.id,b.student?.name,b.student?.number,b.student?.department,b.student?undefined:b.ownerCode].join(" "))) ?? [];
   const list = data?.tickets.filter(t=>{
     const last=t.history.at(-1);
     if(filter==="建议") return suggested.includes(t.id);
@@ -82,10 +115,27 @@ function Desk({view,suggested,previous}:Props) {
     if(t.status==="resolved") return false;
     return filter==="未领取" ? !last || last.action==="release" || expiredClaim(last,data.now) : t.mine && last?.action==="claim";
   }).sort((a,b)=>filter==="建议"?suggested.indexOf(a.id)-suggested.indexOf(b.id):Date.parse(a.createdAt)-Date.parse(b.createdAt)) ?? [];
+  if(view==="fleet" && focused && data){
+    const bike=data.fleet.find(b=>b.id===focused);
+    return <>
+      <button type="button" className={action} onClick={()=>toggleBike()}>‹ 返回车辆档案</button>
+      {bike ? <>
+        <section className="campus-panel space-y-3 p-4">
+          {bike.hasPhoto && <BikePhoto src={bike.photoPath ?? "/api/bikes/"+encodeURIComponent(bike.id)+"?thumbnail=1"} alt={bike.name} width={480} height={300} className="max-h-64 w-full rounded-xl object-contain"/>}
+          <h1 className="campus-page-title">{bike.name}</h1>
+          <p className="break-all text-xs text-campus-muted">登记编号 {bike.id}</p>
+          {bike.student ? <p>{bike.student.name} · {bike.student.department} · {bike.student.number}（示例）</p> : <p>车主编号 {bike.ownerCode}</p>}
+          <p className="text-sm text-campus-brand">待挪车 {bike.pending} 条 · 近 30 天关联违停 {recent.get(bike.id)??0} 次</p>
+        </section>
+        <section className="campus-panel space-y-3 p-4 text-sm"><BikeHistory bike={bike}/></section>
+      </> : <p>车辆不存在或已移除</p>}
+    </>;
+  }
   return <>
-    <header className="flex items-center justify-between gap-2 border-b border-campus-line lg:border-none print:border-none">
-      <h1 className="sr-only lg:not-sr-only print:not-sr-only"><span className="campus-page-title">{titles[view]}</span></h1>
-      <ArchiveTabs current={view}/>
+    {view==="patrol" && <GovernanceNav current="patrol"/>}
+    <header className="flex items-center justify-between gap-2">
+      <h1 className="campus-page-title">{titles[view]}</h1>
+      {view==="report" && <Link href="/me" className="ml-auto text-sm text-campus-brand print:hidden">返回管理</Link>}
       <button type="button" aria-label="刷新" aria-busy={refreshing} title="刷新"
         className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-campus-line bg-campus-panel text-campus-brand active:bg-campus-soft disabled:opacity-60 print:hidden"
         disabled={busy || refreshing} onClick={()=>refresh(n=>n+1)}>
@@ -99,14 +149,24 @@ function Desk({view,suggested,previous}:Props) {
     {!data && !error && <p role="status">正在加载…</p>}
     {data && view==="report" && <Report key={String(previous)+":"+data.now} data={data} previous={previous}/>}
     {data && view==="fleet" && <>
+      <div className="campus-panel grid grid-cols-3 divide-x divide-campus-line py-3">
+        {([
+          ["all","全部车辆",data.fleet.length],
+          ["pending","待挪车",data.fleet.filter(b=>b.pending>0).length],
+          ["repeat","30 天重复违停",data.fleet.filter(b=>(recent.get(b.id)??0)>=2).length],
+        ] as const).map(([key,label,count])=><button type="button" key={key} aria-pressed={scope===key}
+          onClick={()=>{setScope(key);setQuery("");}}
+          className="grid gap-1 text-xs text-campus-muted aria-pressed:text-campus-brand">
+          <strong className="text-xl tabular-nums">{count}</strong><span>{scope===key?"✓ ":""}{label}</span>
+        </button>)}
+      </div>
       {search}
       <section className="campus-panel divide-y divide-campus-line px-4 text-sm">
         <div className="flex items-center justify-between py-3">
           <h2 className="font-semibold">登记车辆 <span className="ml-1 text-campus-muted">{fleet.length}</span></h2>
           {fleet.some(b=>b.student) && <span className="text-xs text-campus-muted">示例学生资料均为虚构</span>}
         </div>
-        {fleet.map(b=><details key={b.id} className="group">
-          <summary className="flex cursor-pointer list-none items-center gap-2 py-4 sm:gap-4 [&::-webkit-details-marker]:hidden">
+        {fleet.map(b=><button key={b.id} type="button" onClick={()=>toggleBike(b.id)} className="flex w-full text-left cursor-pointer list-none items-center gap-2 py-4 sm:gap-4 [&::-webkit-details-marker]:hidden">
             {b.hasPhoto ? <BikePhoto compact src={b.photoPath ?? "/api/bikes/"+encodeURIComponent(b.id)+"?thumbnail=1"} alt={b.name} width={96} height={96} className="size-12 shrink-0 rounded-xl object-cover"/> :
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-campus-soft text-campus-brand sm:size-12">
               <svg aria-hidden="true" viewBox="0 0 32 24" width="29" height="24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -122,14 +182,11 @@ function Desk({view,suggested,previous}:Props) {
               </span> : <span className="text-xs text-campus-muted">车主编号 {b.ownerCode}</span>}
               <span className={"text-xs font-medium "+(b.pending?"text-campus-terra":"text-campus-brand")}>
                 {b.pending?"待挪车 · "+b.pending+" 条":b.transferred?"有迁移公告":"暂无待办"}
+                {(recent.get(b.id)??0)>=2 && " · 30 天违停 "+recent.get(b.id)+" 次"}
               </span>
             </span>
-            <svg aria-hidden="true" className="shrink-0 text-campus-muted group-open:rotate-90" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m6 3 5 5-5 5"/></svg>
-          </summary>
-          <div className="pb-4 sm:pl-16">
-            <BikeHistory bike={b}/>
-          </div>
-        </details>)}
+            <svg aria-hidden="true" className="shrink-0 text-campus-muted" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m6 3 5 5-5 5"/></svg>
+        </button>)}
         {!fleet.length && <p className="py-6 text-center text-campus-muted">未找到车辆</p>}
       </section>
     </>}

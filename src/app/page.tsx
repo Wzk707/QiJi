@@ -3,7 +3,6 @@ import { demoSession, isDemoModeEnabled, sessionActorKey } from "@/app/api/_sess
 import { HomeWorkbench } from "@/components/home-workbench";
 import { publicViolation, publicZombie } from "@/lib/db/public-governance";
 import { readDatabase } from "@/lib/db/store";
-import { computeParkingZoneStats } from "@/lib/parking-zones";
 
 export const dynamic = "force-dynamic";
 
@@ -13,11 +12,10 @@ async function loadSnapshot() {
 }
 
 export default async function Home() {
-  const [{ now, items, relocations=[], bikes = [], violations = [], zombies = [] }, rawSession] = await Promise.all([
+  const [{ now, relocations=[], bikes = [], violations = [], zombies = [] }, rawSession] = await Promise.all([
     loadSnapshot(),
     demoSession(),
   ]);
-  const zones = computeParkingZoneStats(items, bikes, violations);
   const demoMode = isDemoModeEnabled();
 
   // Scope student pending move-request count strictly to bikes visible to THIS session (matching /archive).
@@ -43,7 +41,6 @@ export default async function Home() {
       demoMode={demoMode}
       myPendingMoveRequests={myPendingMoveRequests}
       campusPendingMoveRequests={campusPendingMoveRequests}
-      zones={zones}
       violations={violations.map(publicViolation)}
       zombies={zombies.map(publicZombie)}
     />
