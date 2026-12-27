@@ -12,7 +12,7 @@ export function ManagementLayout({current, children}:{current:string; children:R
   return <div className="grid items-start gap-4 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-6">
     <nav aria-label="管理业务" className="campus-panel grid grid-cols-4 p-1 lg:sticky lg:top-24 lg:grid-cols-1 lg:gap-1 lg:p-2 print:hidden">
       {pages.map(([id,href,label],index) => <Link key={id} href={href} aria-current={id===current?"page":undefined}
-        className={(index>3?"hidden lg:flex ":"flex ")+(current===id?"bg-campus-brand text-white":"text-campus-ink hover:bg-campus-soft")+
+        className={(index>3?"hidden lg:flex ":"flex ")+(current===id?"bg-campus-brand text-campus-on-accent":"text-campus-ink hover:bg-campus-soft")+
           " min-h-11 items-center justify-center rounded-lg text-xs font-semibold lg:justify-start lg:px-4 lg:text-sm"}>
         {label}
       </Link>)}

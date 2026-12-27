@@ -21,13 +21,13 @@ type Tab = "violations" | "zombies" | "zones";
 
 const VIOLATION_STATUS_META: Record<PublicViolation["status"], { label: string; cls: string }> = {
   pending: { label: "待处理", cls: "bg-campus-terra-soft text-campus-terra border-campus-terra-line" },
-  notified: { label: "已通知挪车", cls: "bg-amber-50 text-amber-800 border-amber-200" },
+  notified: { label: "已通知挪车", cls: "bg-campus-terra-soft text-campus-terra border-campus-terra-line" },
   resolved: { label: "已结案", cls: "bg-campus-soft text-campus-brand border-campus-line" },
 };
 
 const ZOMBIE_STAGE_META: Record<ZombieStage, { label: string; next?: ZombieStage; nextLabel?: string; cls: string }> = {
-  reported: { label: "待核查", next: "public_notice", nextLabel: "开始 7 天公示", cls: "bg-[#f2ede4] text-campus-muted border-campus-line" },
-  public_notice: { label: "公示中", next: "impounded", nextLabel: "移至暂存区", cls: "bg-amber-50 text-amber-800 border-amber-200" },
+  reported: { label: "待核查", next: "public_notice", nextLabel: "开始 7 天公示", cls: "bg-campus-terra-soft/60 text-campus-muted border-campus-line" },
+  public_notice: { label: "公示中", next: "impounded", nextLabel: "移至暂存区", cls: "bg-campus-terra-soft text-campus-terra border-campus-terra-line" },
   impounded: { label: "已暂存待领", next: "cleared", nextLabel: "完成清理归档", cls: "bg-campus-soft text-campus-brand border-campus-line" },
   cleared: { label: "已清理归档", cls: "bg-campus-soft text-campus-brand border-campus-line" },
 };
@@ -225,7 +225,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
 
   return (
     <main id="campus-content" tabIndex={-1}>
-      <div className="border-b border-campus-line bg-white">
+      <div className="border-b border-campus-line bg-campus-panel">
         <div className="campus-width flex items-center justify-between gap-3 pt-3.5 pb-2">
           <h1 className="text-lg font-bold tracking-tight text-campus-ink sm:text-xl">{role==="admin"?"停放治理":"校园上报"}</h1>
         </div>
@@ -267,7 +267,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
           <span>车辆迁移公告</span>
           <span className="text-xs font-semibold text-campus-brand">{role==="admin"?"发布公告":"查询去向"} ›</span>
         </Link>
-        {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">{error}</p>}
+        {error && <p role="alert" className="rounded-xl border border-[#6b2f38] bg-[#2b1a20] px-3.5 py-2.5 text-xs font-medium text-[#ff9aa2]">{error}</p>}
         {notice && <p role="status" className="rounded-xl border border-campus-line bg-campus-soft px-3.5 py-2.5 text-xs font-medium text-campus-brand">{notice}</p>}
 
         {loading && (
@@ -328,7 +328,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                   <legend className="mb-2 text-xs font-semibold text-campus-muted">违规情况</legend>
                   {VIOLATION_TYPES.map(t => (
                     <button key={t} type="button" aria-pressed={vType === t} onClick={() => setVType(t)}
-                      className="min-h-11 rounded-xl border border-campus-line bg-white text-sm font-semibold text-campus-ink transition-colors hover:bg-campus-bg aria-pressed:border-campus-brand aria-pressed:bg-campus-soft aria-pressed:text-campus-brand">{t}</button>
+                      className="min-h-11 rounded-xl border border-campus-line bg-campus-panel-soft text-sm font-semibold text-campus-ink transition-colors hover:bg-campus-bg aria-pressed:border-campus-brand aria-pressed:bg-campus-soft aria-pressed:text-campus-brand">{t}</button>
                   ))}
                 </fieldset>
                 <label htmlFor="report-place" className="grid min-w-0 gap-1 text-xs font-semibold text-campus-muted">
@@ -364,13 +364,13 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-campus-ink">{v.violationType}{(v.reportCount ?? 1) > 1 && " · " + v.reportCount + " 份上报"}</span>
+                          <span className="rounded bg-campus-soft px-2 py-0.5 text-[11px] font-bold text-campus-ink">{v.violationType}{(v.reportCount ?? 1) > 1 && " · " + v.reportCount + " 份上报"}</span>
                           <span className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${meta.cls}`}>{meta.label}</span>
                           <time className="text-[11px] text-campus-muted tabular-nums" dateTime={v.createdAt}>{formatCampusDate(v.createdAt)}</time>
                         </div>
                         <p className="break-words text-sm font-bold text-campus-ink">{v.locationLabel}</p>
-                        {v.description && <p className="break-words text-xs text-slate-600">{v.description}</p>}
-                        {v.resolutionNote && <p className="break-words text-xs font-medium text-emerald-700">处理结果：{v.resolutionNote}</p>}
+                        {v.description && <p className="break-words text-xs text-campus-muted">{v.description}</p>}
+                        {v.resolutionNote && <p className="break-words text-xs font-medium text-campus-brand">处理结果：{v.resolutionNote}</p>}
                       </div>
                       {v.imageUrl && (
                         <BikePhoto src={v.imageUrl} alt="现场图" width={72} height={54} compact className="h-14 w-18 shrink-0 rounded-lg border border-campus-line object-cover" />
@@ -378,13 +378,13 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                     </div>
 
                     {role === "admin" && v.status !== "resolved" && (
-                      <div className="min-w-0 space-y-2 border-t border-slate-100 pt-2.5">
+                      <div className="min-w-0 space-y-2 border-t border-campus-line/70 pt-2.5">
                         {selectingNotify ? (
-                          <div className="min-w-0 space-y-2 overflow-hidden rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs">
-                            <p className="break-words font-semibold text-amber-950">请先核对车辆外观或二维码</p>
+                          <div className="min-w-0 space-y-2 overflow-hidden rounded-lg border border-campus-terra-line bg-campus-terra-soft/70 p-3 text-xs">
+                            <p className="break-words font-semibold text-campus-terra">请先核对车辆外观或二维码</p>
                             <select
                               aria-label="选择核实车辆"
-                              className="campus-control w-full max-w-full min-w-0 bg-white text-xs"
+                              className="campus-control w-full max-w-full min-w-0 bg-campus-panel-soft text-xs"
                               value={notifyDraft.bikeId}
                               onChange={(e) => setNotifyDraft({ violationId: v.id, bikeId: e.target.value })}
                             >
@@ -517,14 +517,14 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${meta.cls}`}>{meta.label}</span>
                           {z.stage === "public_notice" && z.noticeUntil && (
-                            <span className="text-[11px] font-medium text-amber-800">
+                            <span className="text-[11px] font-medium text-campus-terra">
                               公示截止 {formatCampusDate(z.noticeUntil)} · {remaining>0?"剩余 "+remaining+" 天":"已到期"}
                             </span>
                           )}
                         </div>
                         <h3 className="break-words text-sm font-bold text-campus-ink">{z.title}</h3>
                         <p className="break-words text-xs text-campus-muted">{z.locationLabel}</p>
-                        {z.description && <p className="break-words text-xs text-slate-600">{z.description}</p>}
+                        {z.description && <p className="break-words text-xs text-campus-muted">{z.description}</p>}
                       </div>
                       {z.imageUrl && (
                         <BikePhoto src={z.imageUrl} alt={z.title} width={72} height={54} compact className="h-14 w-18 shrink-0 rounded-lg border border-campus-line object-cover" />
@@ -532,7 +532,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                     </div>
 
                     {role==="admin" && z.early && <p className="break-words text-xs text-campus-muted">提前暂存 · {formatCampusDate(z.early.at)} · {z.early.staff} · {z.early.reason}</p>}
-                    {role==="admin" && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs">
+                    {role==="admin" && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-campus-line/70 pt-2.5 text-xs">
                       <div className="flex items-center gap-1.5 text-[11px] text-campus-muted">
                         <span className={z.stage === "reported" ? "font-bold text-campus-brand" : ""}>排查</span>
                         <span>→</span>
@@ -540,7 +540,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                         <span>→</span>
                         <span className={z.stage === "impounded" ? "font-bold text-campus-brand" : ""}>暂存</span>
                         <span>→</span>
-                        <span className={z.stage === "cleared" ? "font-bold text-emerald-700" : ""}>清理</span>
+                        <span className={z.stage === "cleared" ? "font-bold text-campus-brand" : ""}>清理</span>
                       </div>
                       {role === "admin" && meta.next && (
                         <button
@@ -581,8 +581,8 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
               {visibleZones.map((zone) => {
                 const badgeClass =
                   zone.pendingViolationsCount > 0
-                    ? "bg-amber-50 text-amber-800 border-amber-200"
-                    : "bg-emerald-50 text-emerald-700 border-emerald-200";
+                    ? "bg-campus-terra-soft text-campus-terra border-campus-terra-line"
+                    : "bg-campus-soft text-campus-brand border-campus-line";
                 return (
                   <li id={zone.id} key={zone.id} className="campus-panel flex flex-col justify-between gap-2.5 p-4">
                     <div className="flex items-start justify-between gap-2">
@@ -594,14 +594,14 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                         {zone.pendingViolationsCount > 0 ? `违停 ${zone.pendingViolationsCount}` : "无未结违停"}
                       </span>}
                     </div>
-                    {role==="admin" && <dl className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 px-3 py-2 text-center text-xs tabular-nums">
+                    {role==="admin" && <dl className="grid grid-cols-2 gap-2 rounded-lg bg-campus-soft/50 px-3 py-2 text-center text-xs tabular-nums">
                       <div>
                         <dt className="text-[11px] text-campus-muted">累计违停</dt>
                         <dd className="font-bold text-campus-navy">{zone.totalViolationsCount} 单</dd>
                       </div>
                       <div>
                         <dt className="text-[11px] text-campus-muted">待处理违停</dt>
-                        <dd className="font-bold text-campus-navy">{zone.pendingViolationsCount} 条</dd>
+                        <dd className="font-bold text-campus-danger">{zone.pendingViolationsCount} 条</dd>
                       </div>
                     </dl>}
                     <div className="flex items-center justify-between pt-0.5 text-xs">

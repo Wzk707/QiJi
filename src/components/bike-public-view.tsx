@@ -69,11 +69,11 @@ export function BikePublicView({ bike }: { bike: PublicBikeProfile }) {
           </div>
 
           {sent && (
-            <p role="status" className="rounded-lg border border-sky-200 bg-campus-soft px-3 py-2 text-xs font-medium text-campus-brand">
+            <p role="status" className="rounded-lg border border-campus-line bg-campus-soft px-3 py-2 text-xs font-medium text-campus-brand">
               已发送给车主。
             </p>
           )}
-          {error && <p role="alert" className="text-xs text-red-800">{error}</p>}
+          {error && <p role="alert" className="text-xs text-[#ff9aa2]">{error}</p>}
 
           <div className="flex flex-wrap gap-1.5">
             {movePresets.map((preset) => (

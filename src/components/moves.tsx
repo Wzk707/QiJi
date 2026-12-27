@@ -173,7 +173,7 @@ function Composer({notices}:{notices:Relocation[]}) {
     </fieldset>}
     {draft&&<div className="space-y-2 [overflow-wrap:anywhere]"><h2 className="font-bold">公告预览</h2><p className="leading-7">{announcement(draft)}</p></div>}
     {images.map((group,i)=><div key={i}><label className="block font-semibold">{i?"迁移后":"迁移前"}现场照片
-      {!draft&&<input type="file" multiple disabled={busy} className="mt-2 block w-full file:mr-2 file:rounded-lg file:bg-blue-50 file:p-3" accept={supportedPhotos.join(",")} onChange={e=>{
+      {!draft&&<input type="file" multiple disabled={busy} className="mt-2 block w-full file:mr-2 file:rounded-lg file:bg-campus-soft file:p-3 file:text-campus-ink" accept={supportedPhotos.join(",")} onChange={e=>{
         const files=Array.from(e.target.files??[]);e.target.value="";void add(files,i);
       }}/>}</label>
       <div className="mt-2 grid grid-cols-3 gap-2">{group.map((src,n)=><div key={n}>
@@ -181,7 +181,7 @@ function Composer({notices}:{notices:Relocation[]}) {
         {!draft&&<button type="button" disabled={busy} className="py-2" onClick={()=>setImages(old=>old.map((a,j)=>j===i?a.filter((_,k)=>k!==n):a))}>移除</button>}
       </div>)}</div></div>)}
     <p className="text-campus-muted">每组 1–3 张。公开照片请避开人脸、车架号和联系方式。</p>
-    {error&&<p role="alert" className="text-red-700">{error}</p>}
+    {error&&<p role="alert" className="text-[#ff9aa2]">{error}</p>}
     {draft?<div className="flex justify-between"><button type="button" disabled={busy} onClick={()=>setDraft(undefined)}>返回修改</button>
       <button type="button" className="campus-button" disabled={busy} onClick={()=>void publish()}>{busy?"发布中…":"确认发布"}</button></div>:
       <button className="campus-button w-full" disabled={busy}>预览公告</button>}
@@ -211,7 +211,7 @@ export function ManageBatch({batch}:{batch:Relocation}){
     <div className="flex flex-wrap gap-4 font-semibold text-campus-brand">
       {!batch.ended&&<><button disabled={busy} onClick={()=>setEditing(!editing)}>{editing?"取消":"更正公告"}</button>
       <button disabled={busy} onClick={()=>void change("end")}>结束批次</button></>}
-      <button className="text-red-700" disabled={busy} onClick={()=>void change("withdraw")}>撤回公告</button>
+      <button className="text-[#ff9aa2]" disabled={busy} onClick={()=>void change("withdraw")}>撤回公告</button>
     </div>
     {editing&&<form className="grid gap-3" onSubmit={e=>{e.preventDefault();void change("correct",new FormData(e.currentTarget));}}>
       <label>暂存地点<input name="destination" className="campus-control" required maxLength={80} defaultValue={batch.destination}/></label>

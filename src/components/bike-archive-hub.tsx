@@ -153,21 +153,21 @@ export function BikeArchiveHub() {
       </section>
 
       <div className="campus-width space-y-4 py-4 pb-12 sm:py-6">
-        {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">{error}</p>}
-        {notice && <p role="status" className="rounded-lg border border-sky-200 bg-campus-soft px-3.5 py-2.5 text-xs font-medium text-campus-brand">{notice}</p>}
+        {error && <p role="alert" className="rounded-lg border border-[#6b2f38] bg-[#2b1a20] px-3.5 py-2.5 text-xs font-medium text-[#ff9aa2]">{error}</p>}
+        {notice && <p role="status" className="rounded-lg border border-campus-line bg-campus-soft px-3.5 py-2.5 text-xs font-medium text-campus-brand">{notice}</p>}
 
         {/* Active Move Requests */}
         {pendingMoves.length > 0 && (
-          <section className="campus-panel border-amber-300 bg-amber-50/70 p-4 space-y-2.5" aria-labelledby="archive-moves-heading">
-            <h2 id="archive-moves-heading" className="text-sm font-bold text-amber-950">
+          <section className="campus-panel border-campus-terra-line bg-campus-terra-soft/70 p-4 space-y-2.5" aria-labelledby="archive-moves-heading">
+            <h2 id="archive-moves-heading" className="text-sm font-bold text-campus-terra">
               待挪车（{pendingMoves.length}）
             </h2>
             <ul className="space-y-2">
               {pendingMoves.map(({ bike, msg }) => (
-                <li key={msg.id} className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-white px-3.5 py-2.5 border border-amber-200/80">
+                <li key={msg.id} className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-campus-panel-soft px-3.5 py-2.5 border border-campus-terra-line/80">
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-bold text-campus-ink">{bike.color} · {bike.brand}</p>
-                    <p className="mt-0.5 text-xs text-slate-700">{msg.content}</p>
+                    <p className="mt-0.5 text-xs text-campus-ink">{msg.content}</p>
                   </div>
                   <button
                     type="button"
@@ -256,7 +256,7 @@ export function BikeArchiveHub() {
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5">
+                  <div className="flex flex-wrap items-center gap-2 border-t border-campus-line/70 pt-2.5">
                     <button
                       type="button"
                       className="campus-button campus-button--secondary min-h-8 px-3 text-xs"
@@ -268,7 +268,7 @@ export function BikeArchiveHub() {
                     {!bike.id.startsWith("demo-") && (
                       <button
                         type="button"
-                        className="ml-auto text-xs text-campus-muted hover:text-red-700"
+                        className="ml-auto text-xs text-campus-muted hover:text-[#ff9aa2]"
                         disabled={busyId === bike.id}
                         onClick={() => void removeBike(bike.id)}
                       >
@@ -280,12 +280,12 @@ export function BikeArchiveHub() {
                   {qrOpen && <BikeQrCode bikeId={bike.id} label={`${bike.color} ${bike.brand}`} />}
 
                   {bike.messages.length > 0 && (
-                    <div className="space-y-1.5 rounded-lg bg-slate-50 p-2.5 text-xs">
+                    <div className="space-y-1.5 rounded-lg bg-campus-soft/50 p-2.5 text-xs">
                       <p className="font-semibold text-campus-muted">扫码记录（{bike.messages.length}）</p>
                       <ul className="space-y-1.5">
                         {bike.messages.slice(0, 3).map((m) => (
                           <li key={m.id} className="flex items-start justify-between gap-2">
-                            <span className="text-slate-700">{m.content}</span>
+                            <span className="text-campus-ink">{m.content}</span>
                             <span className="shrink-0 text-[11px] text-campus-muted tabular-nums">
                               {m.kind === "move_request" && (!m.status || m.status === "pending") ? (
                                 <button

@@ -24,7 +24,7 @@ function ViolationHotspots({ entries }: { entries: CampusDashboard["violationHot
           {entries.map((entry, i) => (
             <li key={entry.label}>
               <div className="flex items-center justify-between gap-2 text-sm">
-                <span className={i === 0 ? "break-words font-semibold text-campus-ink" : "break-words font-medium text-slate-700"}>
+                <span className={i === 0 ? "break-words font-semibold text-campus-ink" : "break-words font-medium text-campus-muted"}>
                   {entry.label}
                 </span>
                 <strong className="shrink-0 font-bold text-campus-navy tabular-nums">{entry.count} 条</strong>
@@ -54,7 +54,7 @@ function ParkingOrderRanking({ entries }: { entries: CampusDashboard["parkingHea
           return (
             <li key={entry.id}>
               <div className="flex items-center justify-between gap-2 text-sm">
-                <span className={i === 0 ? "break-words font-semibold text-campus-ink" : "break-words font-medium text-slate-700"}>
+                <span className={i === 0 ? "break-words font-semibold text-campus-ink" : "break-words font-medium text-campus-muted"}>
                   {entry.zone} · {entry.name}
                 </span>
                 <strong className="shrink-0 font-bold text-campus-navy tabular-nums">
@@ -109,7 +109,7 @@ export default async function StatsPage() {
               </div>
               <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
                 <dt className="text-xs text-campus-muted">待处理违停</dt>
-                <dd className="mt-1 text-2xl font-bold tracking-tight text-campus-terra tabular-nums">
+                <dd className="mt-1 text-2xl font-bold tracking-tight text-campus-danger tabular-nums">
                   {data.pendingViolationsCount + data.notifiedViolationsCount}
                   <span className="ml-1 text-xs font-medium text-campus-muted">/ {data.totalViolationsCount}</span>
                 </dd>

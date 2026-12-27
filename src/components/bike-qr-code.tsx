@@ -13,7 +13,7 @@ export function BikeQrCode({ bikeId, label }: { bikeId: string; label: string })
     void QRCode.toDataURL(url, {
       width: 180,
       margin: 1,
-      color: { dark: "#0e223d", light: "#ffffff" },
+      color: { dark: "#17161e", light: "#ffffff" },
     }).then((img) => {
       if (active) setDataUrl(img);
     }).catch(() => {});
@@ -21,7 +21,7 @@ export function BikeQrCode({ bikeId, label }: { bikeId: string; label: string })
   }, [path]);
 
   return (
-    <div className="flex flex-col items-center gap-2 rounded-xl border border-campus-line bg-slate-50/80 p-3.5 text-center">
+    <div className="flex flex-col items-center gap-2 rounded-xl border border-campus-line bg-campus-soft/50 p-3.5 text-center">
       {dataUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={dataUrl} alt={`${label} 专属二维码`} width={156} height={156} className="rounded-lg bg-white p-1.5 shadow-xs" />

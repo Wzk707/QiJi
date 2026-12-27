@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 
 import type { DemoRole } from "@/types/api";
 
@@ -216,30 +216,26 @@ export function DemoShell({ children, demoMode = true }: { children: ReactNode; 
     toastTimer.current = window.setTimeout(() => setToast(""), 1800);
   }
 
-  const navLinks = (
-    <>
-      <Link href="/" aria-current={pathname === "/" ? "page" : undefined}>
-        <NavIcon kind="home" />
-        <span>首页</span>
-      </Link>
-      <Link href="/bikes" aria-current={pathname === "/bikes" || pathname.startsWith("/moves") ? "page" : undefined}>
-        <NavIcon kind="bikes" />
-        <span>{role==="admin"?"治理":"上报"}</span>
-      </Link>
-      <Link href="/agent" aria-current={pathname === "/agent" || pathname === "/find" ? "page" : undefined}>
-        <NavIcon kind="agent" /><span>小智</span>
-      </Link>
-      <Link href={role==="admin"?"/manage?view=fleet":"/archive"} aria-current={pathname === "/manage" || pathname === "/archive" || pathname.startsWith("/bikes/") ? "page" : undefined}>
-        <NavIcon kind="archive" />
-        <span>档案</span>
-      </Link>
-      <Link href="/me" aria-current={pathname === "/me" || pathname === "/stats" ? "page" : undefined}
-        >
-        <NavIcon kind="me" />
-        <span>{role === "admin" ? "管理台" : "我的"}</span>
-      </Link>
-    </>
-  );
+  const navItems: Array<{
+    key: string;
+    href: string;
+    label: string;
+    icon: "home" | "bikes" | "agent" | "archive" | "me";
+    active: boolean;
+  }> = [
+    { key: "home", href: "/", label: "首页", icon: "home", active: pathname === "/" },
+    { key: "bikes", href: "/bikes", label: role === "admin" ? "治理" : "上报", icon: "bikes", active: pathname === "/bikes" || pathname.startsWith("/moves") },
+    { key: "agent", href: "/agent", label: "小智", icon: "agent", active: pathname === "/agent" || pathname === "/find" },
+    { key: "archive", href: role === "admin" ? "/manage?view=fleet" : "/archive", label: "档案", icon: "archive", active: pathname === "/manage" || pathname === "/archive" || pathname.startsWith("/bikes/") },
+    { key: "me", href: "/me", label: role === "admin" ? "管理台" : "我的", icon: "me", active: pathname === "/me" || pathname === "/stats" },
+  ];
+  const activeNavIndex = navItems.findIndex((item) => item.active);
+  const renderNavLinks = () => navItems.map((item) => (
+    <Link key={item.key} href={item.href} aria-current={item.active ? "page" : undefined}>
+      <NavIcon kind={item.icon} />
+      <span>{item.label}</span>
+    </Link>
+  ));
 
   return (
     <RoleContext.Provider value={role}>
@@ -248,7 +244,7 @@ export function DemoShell({ children, demoMode = true }: { children: ReactNode; 
         <header className="app-header">
           <div className="campus-width flex min-h-14 items-center justify-between gap-3">
             <Link href="/" className="flex min-h-10 shrink-0 items-center gap-2.5">
-              <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-campus-brand text-white shadow-xs" aria-hidden="true">
+              <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-campus-brand text-campus-on-accent shadow-xs" aria-hidden="true">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <circle cx="6.5" cy="16.5" r="3" />
                   <circle cx="17.5" cy="16.5" r="3" />
@@ -257,14 +253,14 @@ export function DemoShell({ children, demoMode = true }: { children: ReactNode; 
               </span>
               <span className="flex items-center gap-2">
                 <span className="brand-title text-[17px] font-bold tracking-tight text-campus-ink">骑迹</span>
-                <span className="h-3.5 w-px bg-[#dfd8ca]" aria-hidden="true" />
+                <span className="h-3.5 w-px bg-campus-line" aria-hidden="true" />
                 <span className="brand-sub text-xs font-medium text-campus-muted">PTU 校园骑行</span>
               </span>
             </Link>
             <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               {demoMode && <RoleSwitcher role={role} onSwitch={switchRole} />}
               <nav className="app-nav app-nav--desktop" aria-label="主要导航">
-                {navLinks}
+                {renderNavLinks()}
               </nav>
             </div>
           </div>
@@ -275,8 +271,14 @@ export function DemoShell({ children, demoMode = true }: { children: ReactNode; 
           </div>
         )}
         {children}
-        <nav className="app-nav app-nav--mobile" aria-label="底部导航">
-          {navLinks}
+        <nav
+          className="app-nav app-nav--mobile"
+          aria-label="底部导航"
+          data-active-index={activeNavIndex >= 0 ? activeNavIndex : undefined}
+          style={activeNavIndex >= 0 ? ({ "--nav-index": activeNavIndex } as CSSProperties) : undefined}
+        >
+          <span className="app-nav__indicator" aria-hidden="true" />
+          {renderNavLinks()}
         </nav>
       </SwitchRoleContext.Provider>
     </RoleContext.Provider>

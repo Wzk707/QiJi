@@ -6,7 +6,7 @@ export default function GlobalError({ reset }: { error: Error; reset: () => void
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width py-14 sm:py-20">
       <div className="campus-panel mx-auto max-w-md space-y-4 p-7 text-center">
-        <span className="mx-auto inline-grid size-12 place-items-center rounded-2xl bg-red-50 text-lg font-extrabold text-red-700">
+        <span className="mx-auto inline-grid size-12 place-items-center rounded-2xl bg-[#2b1a20] text-lg font-extrabold text-[#ff9aa2]">
           !
         </span>
         <h1 className="text-xl font-bold">页面加载遇到了一点问题</h1>

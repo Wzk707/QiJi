@@ -76,7 +76,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
         </div>
       </section>
       <div className="campus-width space-y-4 py-5">
-        {error&&<p role="alert" className="text-red-700">{error}</p>}
+        {error&&<p role="alert" className="text-[#ff9aa2]">{error}</p>}
         <div className="campus-panel divide-y divide-campus-line px-4 text-sm font-semibold">
           {(role==="admin"?[
             ["发布迁移公告","/moves?new=1"],["违停与僵尸车","/bikes"],["决策看板","/stats"],["今日简报","/agent"]
@@ -117,23 +117,23 @@ function MyCampusView({ role }: { role: DemoRole }) {
                       </div>
                     </dl>
                     {diagnostics && (
-                      <div className="mt-4 space-y-3 border-t border-slate-100 pt-3.5">
+                      <div className="mt-4 space-y-3 border-t border-campus-line/70 pt-3.5">
                         <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                          <div className="rounded-lg bg-slate-50 p-2.5">
+                          <div className="rounded-lg bg-campus-soft/50 p-2.5">
                             <dt className="text-[11px] text-campus-muted">响应 P95</dt>
                             <dd className="mt-0.5 text-sm font-bold text-campus-navy tabular-nums">{diagnostics.telemetry.http.p95Ms} ms</dd>
                           </div>
-                          <div className="rounded-lg bg-slate-50 p-2.5">
+                          <div className="rounded-lg bg-campus-soft/50 p-2.5">
                             <dt className="text-[11px] text-campus-muted">请求 / 5xx</dt>
                             <dd className="mt-0.5 text-sm font-bold text-campus-navy tabular-nums">{diagnostics.telemetry.http.totalRequests} / {diagnostics.telemetry.http.error5xx}</dd>
                           </div>
-                          <div className="rounded-lg bg-slate-50 p-2.5">
+                          <div className="rounded-lg bg-campus-soft/50 p-2.5">
                             <dt className="text-[11px] text-campus-muted">模型调用成功</dt>
                             <dd className="mt-0.5 text-sm font-bold text-campus-brand tabular-nums">
                               {diagnostics.telemetry.ai.zhipu.success + diagnostics.telemetry.ai.dashscope.success} 次
                             </dd>
                           </div>
-                          <div className="rounded-lg bg-slate-50 p-2.5">
+                          <div className="rounded-lg bg-campus-soft/50 p-2.5">
                             <dt className="text-[11px] text-campus-muted">异步补偿任务</dt>
                             <dd className="mt-0.5 text-sm font-bold text-campus-navy tabular-nums">
                               待处理 {diagnostics.jobs.pending} · 失败 {diagnostics.jobs.failed}
@@ -147,10 +147,10 @@ function MyCampusView({ role }: { role: DemoRole }) {
                                 <li key={entry.id} className="audit-table-row">
                                   <div className="flex min-w-0 items-center gap-2">
                                     <strong className="truncate font-semibold text-campus-ink">{AUDIT_ACTION_LABELS[entry.action] ?? entry.action}</strong>
-                                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">{AUDIT_ROLE_LABELS[entry.actorRole] ?? entry.actorRole}</span>
+                                    <span className="rounded bg-campus-soft px-1.5 py-0.5 text-[11px] text-campus-muted">{AUDIT_ROLE_LABELS[entry.actorRole] ?? entry.actorRole}</span>
                                   </div>
-                                  <span className="arch-mono hidden text-[11px] text-slate-400 sm:inline">{entry.requestId.slice(0, 12)}</span>
-                                  <span className="text-right text-[11px] text-slate-400 tabular-nums">{formatCampusDate(entry.createdAt)}</span>
+                                  <span className="arch-mono hidden text-[11px] text-campus-muted/70 sm:inline">{entry.requestId.slice(0, 12)}</span>
+                                  <span className="text-right text-[11px] text-campus-muted/70 tabular-nums">{formatCampusDate(entry.createdAt)}</span>
                                 </li>
                               ))}
                             </ul>

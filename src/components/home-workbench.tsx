@@ -26,13 +26,13 @@ interface HomeWorkbenchProps {
 
 const VIOLATION_BADGE: Record<PublicViolation["status"], { label: string; cls: string }> = {
   pending: { label: "待处理", cls: "bg-campus-terra-soft text-campus-terra" },
-  notified: { label: "已通知挪车", cls: "bg-amber-50 text-amber-800" },
+  notified: { label: "已通知挪车", cls: "bg-campus-terra-soft text-campus-terra" },
   resolved: { label: "已结案", cls: "bg-campus-soft text-campus-brand" },
 };
 
 const ZOMBIE_BADGE: Record<PublicZombie["stage"], { label: string; cls: string }> = {
-  reported: { label: "待核查", cls: "bg-[#f2ede4] text-campus-muted" },
-  public_notice: { label: "公示中", cls: "bg-amber-50 text-amber-800" },
+  reported: { label: "待核查", cls: "bg-campus-terra-soft/60 text-campus-muted" },
+  public_notice: { label: "公示中", cls: "bg-campus-terra-soft text-campus-terra" },
   impounded: { label: "已暂存", cls: "bg-campus-soft text-campus-brand" },
   cleared: { label: "已清理", cls: "bg-campus-soft text-campus-brand" },
 };
@@ -77,7 +77,7 @@ export function HomeWorkbench({
             <dt className="mt-0.5 text-xs text-campus-muted">已登记车辆</dt>
           </div>
           <div className="px-2">
-            <dd className="text-xl font-bold tracking-tight text-campus-terra tabular-nums sm:text-2xl">
+            <dd className="text-xl font-bold tracking-tight text-campus-danger tabular-nums sm:text-2xl">
               {openViolations.length}<span className="ml-0.5 text-xs font-medium text-campus-muted">条</span>
             </dd>
             <dt className="mt-0.5 text-xs text-campus-muted">待处理违停</dt>
@@ -95,7 +95,7 @@ export function HomeWorkbench({
       {!isAdmin && myPendingMoveRequests > 0 && (
         <Link
           href="/archive"
-          className="flex items-center justify-between gap-3 rounded-xl border border-campus-terra-line bg-campus-terra-soft px-4 py-3 text-xs font-semibold text-campus-terra transition-colors hover:bg-[#fae6d7]"
+          className="flex items-center justify-between gap-3 rounded-xl border border-campus-terra-line bg-campus-terra-soft px-4 py-3 text-xs font-semibold text-campus-terra transition-colors hover:bg-campus-terra-line/40"
         >
           <span className="flex min-w-0 items-center gap-2">
             <span className="size-2 shrink-0 rounded-full bg-campus-terra" aria-hidden="true" />
@@ -108,7 +108,7 @@ export function HomeWorkbench({
       {isAdmin && (
         <Link
           href="/stats"
-          className="flex items-center justify-between gap-3 rounded-xl border border-campus-line bg-campus-soft px-4 py-3 text-xs font-semibold text-campus-brand transition-colors hover:bg-[#e3eee7]"
+          className="flex items-center justify-between gap-3 rounded-xl border border-campus-line bg-campus-soft px-4 py-3 text-xs font-semibold text-campus-brand transition-colors hover:bg-campus-mist/30"
         >
           <span className="truncate">全校待响应挪车 {campusPendingMoveRequests} 条</span>
           <span className="shrink-0">决策看板 ›</span>

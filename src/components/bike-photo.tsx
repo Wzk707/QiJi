@@ -21,7 +21,7 @@ export function BikePhoto({ src, alt, width, height, className = "", compact = f
       <div
         role="img"
         aria-label={`${alt}（暂无照片）`}
-        className={`flex flex-col items-center justify-center gap-1 rounded-lg border border-campus-line bg-slate-50 text-campus-muted ${className}`}
+        className={`flex flex-col items-center justify-center gap-1 rounded-lg border border-campus-line bg-campus-soft/50 text-campus-muted ${className}`}
       >
         <svg
           width={compact ? 18 : 28}
