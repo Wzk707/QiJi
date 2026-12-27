@@ -31,5 +31,5 @@ export function governanceReport(tickets: PublicViolation[], now: number, previo
   const summary = title + " 新增 " + created.length + " 单，其中已结 " + closed + " 单，结案率 " +
     (created.length ? Math.round(closed * 100 / created.length) + "%" : "—") +
     "；重复关联车辆 " + repeated.length + " 辆。";
-  return { open, overdue, repeated, places, label, summary, inPeriod };
+  return { title, total:created.length, closed, open, overdue, repeated, places, label, summary, inPeriod };
 }

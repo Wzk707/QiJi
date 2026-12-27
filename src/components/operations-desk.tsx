@@ -5,6 +5,7 @@ import { BikePhoto } from "./bike-photo";
 import { BikeHistory } from "./bike-history";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { exportMonthlyPdf } from "@/lib/monthly-pdf";
 import { governanceReport } from "@/lib/governance-report";
 import { expiredClaim, type Operations } from "@/types/operations";
 import type { PatrolEvent } from "@/types/bike";
@@ -186,22 +187,31 @@ function Desk({view,suggested,previous}:Props) {
 }
 
 function Report({data,previous}:{data:Operations;previous:boolean}) {
-  const [printHelp,setPrintHelp]=useState(false);
+  const [exportHint,setExportHint]=useState("");
   const report=governanceReport(data.tickets,data.now,previous);
   const prior=governanceReport(data.tickets,data.now,true);
-  const volume=report.places.reduce((n,g)=>n+g.length,0);
-  const priorVolume=prior.places.reduce((n,g)=>n+g.length,0);
+  const volume=report.total;
+  const priorVolume=prior.total;
   const moves=data.moves.filter(m=>report.inPeriod(m.at));
   const patrols=data.tickets.flatMap(t=>t.history).filter(h=>h.action==="finish" && report.inPeriod(h.at));
   return <>
     <div className="flex items-center justify-between print:hidden">
       <Link className={action+" flex items-center"} href={"/manage?view=report&period="+(previous?"current":"previous")}>{previous?"查看本月":"查看上月"} ›</Link>
       <button className="campus-button" type="button" onClick={()=>{
-        setPrintHelp(true);
-        if(typeof window.print==="function") window.print();
-      }}>打印月报</button>
+        try {
+          exportMonthlyPdf({
+            month:report.title, total:volume, closed:report.closed, repeated:report.repeated.length,
+            prior:previous?undefined:priorVolume, cutoff:time(new Date(data.now).toISOString()),
+            feedback:patrols.length, batches:moves.length, moved:moves.reduce((n,m)=>n+m.count,0),
+            rows:report.places.slice(0,10).map(g=>({name:report.label(g[0]),count:g.length})),
+          });
+          setExportHint("若未下载，请用系统浏览器打开月报后导出。");
+        } catch {
+          setExportHint("导出失败，请换用系统浏览器重试。");
+        }
+      }}>导出 PDF</button>
     </div>
-    {printHelp && <p role="status" className="text-sm text-campus-muted print:hidden">在打印窗口选择“另存为 PDF”。若未弹出窗口，请用系统浏览器打开月报。</p>}
+    {exportHint && <p role="status" className="text-sm text-campus-muted print:hidden">{exportHint}</p>}
     <section className="governance-report campus-panel space-y-4 p-5 text-sm leading-7">
       <h2 className="font-bold">PTU 校园自行车管理平台</h2>
       <p>{report.summary}</p>
