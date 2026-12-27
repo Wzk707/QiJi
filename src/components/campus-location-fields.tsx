@@ -1,12 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CAMPUS_LOCATIONS, CAMPUS_PLACES, campusPlace, type CampusLocation, type CampusPlaceId, type PostType } from "@/types/api";
-
-const zones = [
-  { id: "central", label: "林庐 / 渭庄" },
-  { id: "east", label: "东区" },
-] as const;
+import { useCampusZonePrompt } from "./use-campus-zone-prompt";
+import { CAMPUS_ZONES, CAMPUS_PLACES, campusPlace, type CampusZone, type CampusLocation, type CampusPlaceId, type PostType } from "@/types/api";
 
 type TimePreset = "now" | "earlier" | "yesterday";
 
@@ -18,9 +14,7 @@ function toLocalDateTime(date: Date): string {
 function presetDateTime(preset: TimePreset): string {
   const now = new Date();
   if (preset === "now") return toLocalDateTime(now);
-  if (preset === "earlier") {
-    return toLocalDateTime(new Date(now.getTime() - 2 * 60 * 60 * 1000));
-  }
+  if (preset === "earlier") return toLocalDateTime(new Date(now.getTime() - 2 * 60 * 60 * 1000));
   return toLocalDateTime(new Date(now.getTime() - 24 * 60 * 60 * 1000));
 }
 
@@ -37,14 +31,15 @@ interface CampusLocationFieldsProps {
 export function CampusLocationFields({
   type = "lost",
   initialOccurredAt = "",
-  location,
   placeId,
   locationDetail,
   onLocationDetail,
   onLocation,
 }: CampusLocationFieldsProps) {
-  const [occurredAt, setOccurredAt] = useState(initialOccurredAt);
-  const [preset, setPreset] = useState<TimePreset>();
+  const [zone, setZone] = useState<CampusZone | "">(campusPlace(placeId)?.zone ?? "");
+  const { zoneRef, prompt, showPrompt, clearPrompt } = useCampusZonePrompt();
+  const [occurredAt, setOccurredAt] = useState(() => initialOccurredAt || presetDateTime("now"));
+  const [preset, setPreset] = useState<TimePreset | undefined>(initialOccurredAt ? undefined : "now");
   const [showCustomTime, setShowCustomTime] = useState(Boolean(initialOccurredAt));
   const isFound = type === "found";
 
@@ -54,7 +49,7 @@ export function CampusLocationFields({
       onLocation(place.location, place.id);
       return;
     }
-    onLocation(CAMPUS_LOCATIONS.find((category) => value === `category:${category}`) ?? "");
+    onLocation("");
   }
 
   function applyPreset(next: TimePreset) {
@@ -64,63 +59,60 @@ export function CampusLocationFields({
   }
 
   return (
-    <section className="campus-panel min-w-0 space-y-4 p-4 sm:p-5" aria-labelledby="publish-location-title">
-      <h2 id="publish-location-title" className="text-base font-bold text-campus-ink">
-        2. {isFound ? "拾到地点与时间" : "遗失地点与时间"}
+    <section className="campus-panel min-w-0 space-y-3.5 p-4 sm:p-5" aria-labelledby="publish-location-title">
+      <h2 id="publish-location-title" className="text-sm font-bold text-campus-ink">
+        {isFound ? "发现停放地点与时间" : "报失地点与时间"}
       </h2>
       <div className="grid gap-1.5">
-        <label htmlFor="publish-place" className="text-xs font-semibold text-campus-ink">
-          {isFound ? "拾到地点" : "遗失地点"} <span className="text-red-700" aria-hidden="true">*</span>
-        </label>
-        <select id="publish-place" name="place" className="campus-control w-full" required
-          value={placeId ?? (location ? `category:${location}` : "")}
-          onChange={(event) => choose(event.target.value)}>
-          <option value="" disabled>选择地标或大致区域</option>
-          {zones.map((zone) => (
-            <optgroup key={zone.id} label={zone.label}>
-              {CAMPUS_PLACES.filter((place) => place.zone === zone.id).map((place) => (
-                <option value={place.id} key={place.id}>{place.label}</option>
-              ))}
-            </optgroup>
-          ))}
-          <optgroup label="只知道大致区域">
-            {CAMPUS_LOCATIONS.map((category) => (
-              <option key={category} value={`category:${category}`}>{category}</option>
-            ))}
-          </optgroup>
+        <label htmlFor="publish-zone" className="text-xs font-semibold text-campus-muted">校区</label>
+        <select ref={zoneRef} id="publish-zone" className={`campus-control w-full ${prompt ? "ring-2 ring-campus-brand ring-offset-2" : ""}`} required value={zone} onChange={event => {
+          clearPrompt();
+          const next = CAMPUS_ZONES.find(value => value === event.target.value) ?? "";
+          setZone(next);
+          onLocation("");
+        }}>
+          <option value="" disabled>选择校区</option>
+          {CAMPUS_ZONES.map(value => <option key={value}>{value}</option>)}
         </select>
+        <label htmlFor="publish-place" className="text-xs font-semibold text-campus-muted">
+          {isFound ? "发现停放点" : "报失停放点"} <span className="text-red-700" aria-hidden="true">*</span>
+        </label>
+        {zone ? <select id="publish-place" name="place" className="campus-control w-full" required
+          value={placeId ?? ""}
+          onChange={(event) => choose(event.target.value)}>
+          <option value="" disabled>选择该区楼栋或停放点</option>
+          {CAMPUS_PLACES.filter(place => place.zone === zone).map(place => (
+            <option value={place.id} key={place.id}>{place.name}</option>
+          ))}
+        </select> : (
+          <button id="publish-place" type="button" onClick={showPrompt}
+            className="campus-control flex w-full items-center justify-between text-left">
+            选择该区楼栋或停放点
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+          </button>
+        )}
+        {prompt && <div className="role-toast" role="status">请先选择校区</div>}
       </div>
       <label className="grid gap-1.5 text-xs font-semibold text-campus-muted">
-        具体位置（选填）
+        具体停放位置（选填）
         <input name="locationDetail" maxLength={100} className="campus-control font-normal"
           value={locationDetail ?? ""}
           onChange={(event) => onLocationDetail?.(event.target.value)}
-          placeholder={isFound ? "如：二楼靠窗第三张桌" : "如：二楼靠窗自习区"} />
+          placeholder={isFound ? "如：南侧车棚第二排靠柱子旁" : "如：食堂门口东侧车位"} />
       </label>
       <div className="grid gap-2">
-        <span className="text-xs font-semibold text-campus-muted">{isFound ? "拾到时间（选填）" : "遗失时间（选填）"}</span>
+        <span className="text-xs font-semibold text-campus-muted">{isFound ? "发现时间（选填）" : "报失时间（选填）"}</span>
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="快捷时间选择">
           {([
             ["now", "刚刚"],
             ["earlier", "2 小时前"],
             ["yesterday", "昨天"],
           ] as const).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              className="clean-pill"
-              aria-pressed={preset === key}
-              onClick={() => applyPreset(key)}
-            >
+            <button key={key} type="button" className="clean-pill" aria-pressed={preset === key} onClick={() => applyPreset(key)}>
               {label}
             </button>
           ))}
-          <button
-            type="button"
-            className="clean-pill"
-            aria-pressed={showCustomTime}
-            onClick={() => setShowCustomTime((open) => !open)}
-          >
+          <button type="button" className="clean-pill" aria-pressed={showCustomTime} onClick={() => setShowCustomTime((open) => !open)}>
             自选时间
           </button>
         </div>

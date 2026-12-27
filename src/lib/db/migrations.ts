@@ -182,4 +182,148 @@ export const SQLITE_MIGRATIONS: readonly SqlMigration[] = [
       ALTER TABLE background_jobs ADD COLUMN claim_token TEXT;
     `,
   },
+  {
+    version: 4,
+    name: "004_claim_manual_review",
+    sql: "ALTER TABLE claims ADD COLUMN review_json TEXT;",
+  },
+  {
+    version: 5,
+    name: "005_bikes_and_parking_violations",
+    sql: `
+      CREATE TABLE IF NOT EXISTS bikes (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        brand TEXT NOT NULL,
+        vehicle_type TEXT NOT NULL,
+        color TEXT NOT NULL,
+        image_url TEXT,
+        frame_number TEXT NOT NULL,
+        parking_zone_id TEXT,
+        parking_zone_label TEXT,
+        messages_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_bikes_owner ON bikes(owner_id);
+
+      CREATE TABLE IF NOT EXISTS parking_violations (
+        id TEXT PRIMARY KEY,
+        reporter_id TEXT NOT NULL,
+        campus_place_id TEXT,
+        location_label TEXT NOT NULL,
+        violation_type TEXT NOT NULL,
+        description TEXT,
+        image_url TEXT,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'resolved')),
+        created_at TEXT NOT NULL,
+        resolved_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_violations_status_created ON parking_violations(status, created_at DESC);
+    `,
+  },
+  {
+    version: 6,
+    name: "006_shared_bikes_and_borrows",
+    sql: `
+      CREATE TABLE IF NOT EXISTS shared_bikes (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL,
+        label TEXT NOT NULL,
+        vehicle_type TEXT NOT NULL CHECK (vehicle_type IN ('自行车', '电动车')),
+        color TEXT NOT NULL,
+        parking_zone_id TEXT NOT NULL,
+        parking_zone_label TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('available', 'borrowed', 'maintenance')),
+        current_borrower_id TEXT,
+        borrowed_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_shared_bikes_zone ON shared_bikes(parking_zone_id, status);
+
+      CREATE TABLE IF NOT EXISTS borrow_records (
+        id TEXT PRIMARY KEY,
+        bike_id TEXT NOT NULL,
+        bike_code TEXT NOT NULL,
+        bike_label TEXT NOT NULL,
+        vehicle_type TEXT NOT NULL,
+        borrower_id TEXT NOT NULL,
+        from_zone_id TEXT NOT NULL,
+        from_zone_label TEXT NOT NULL,
+        to_zone_id TEXT,
+        to_zone_label TEXT,
+        borrowed_at TEXT NOT NULL,
+        returned_at TEXT,
+        status TEXT NOT NULL CHECK (status IN ('active', 'returned'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_borrow_records_borrower ON borrow_records(borrower_id, borrowed_at DESC);
+    `,
+  },
+  {
+    version: 7,
+    name: "007_governance_closed_loop",
+    sql: `
+      CREATE TABLE IF NOT EXISTS parking_violations_v7 (
+        id TEXT PRIMARY KEY,
+        reporter_id TEXT NOT NULL,
+        campus_place_id TEXT,
+        location_label TEXT NOT NULL,
+        violation_type TEXT NOT NULL,
+        description TEXT,
+        image_url TEXT,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'notified', 'resolved')),
+        linked_bike_id TEXT,
+        notified_at TEXT,
+        resolution_note TEXT,
+        created_at TEXT NOT NULL,
+        resolved_at TEXT
+      );
+      INSERT INTO parking_violations_v7 (
+        id, reporter_id, campus_place_id, location_label, violation_type, description, image_url, status, created_at, resolved_at
+      )
+      SELECT id, reporter_id, campus_place_id, location_label, violation_type, description, image_url, status, created_at, resolved_at
+      FROM parking_violations;
+      DROP TABLE parking_violations;
+      ALTER TABLE parking_violations_v7 RENAME TO parking_violations;
+      CREATE INDEX IF NOT EXISTS idx_violations_status_created ON parking_violations(status, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS zombie_bikes (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        campus_place_id TEXT,
+        location_label TEXT NOT NULL,
+        description TEXT,
+        image_url TEXT,
+        stage TEXT NOT NULL CHECK (stage IN ('reported', 'public_notice', 'impounded', 'cleared')),
+        notice_until TEXT,
+        reporter_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_zombie_bikes_stage ON zombie_bikes(stage, updated_at DESC);
+    `,
+  },
+  {
+    version: 8,
+    name: "008_hash_legacy_session_actors",
+    sql: "SELECT 1;",
+  },
+  {
+    version: 9,
+    name: "009_violation_evidence",
+    sql: "ALTER TABLE parking_violations ADD COLUMN evidence_json TEXT;",
+  },
+  {
+    version: 10,
+    name: "010_batch_relocations",
+    sql: "CREATE TABLE relocations (id TEXT PRIMARY KEY, moved_at TEXT NOT NULL, payload TEXT NOT NULL);",
+  },
+  {
+    version: 11,
+    name: "011_relocation_revisions",
+    sql: "ALTER TABLE relocations ADD COLUMN revision TEXT NOT NULL DEFAULT ''; ALTER TABLE bikes ADD COLUMN scene_vector TEXT;",
+  },
+  {
+    version: 12,
+    name: "012_early_transfer_record",
+    sql: "ALTER TABLE zombie_bikes ADD COLUMN early_transfer_json TEXT;",
+  },
 ];

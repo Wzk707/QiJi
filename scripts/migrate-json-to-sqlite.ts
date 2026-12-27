@@ -80,6 +80,7 @@ function diffClaimFields(a: StoredClaim, b: StoredClaim): string[] {
     ["note", a.note ?? null, b.note ?? null],
     ["claimantConfirmed", Boolean(a.claimantConfirmed), Boolean(b.claimantConfirmed)],
     ["finderConfirmed", Boolean(a.finderConfirmed), Boolean(b.finderConfirmed)],
+    ["review", a.review ?? null, b.review ?? null],
     ["resolvedAt", a.resolvedAt ?? null, b.resolvedAt ?? null],
     ["createdAt", a.createdAt, b.createdAt],
     ["updatedAt", a.updatedAt, b.updatedAt],

@@ -1,4 +1,5 @@
-import { CAMPUS_LOCATIONS, CAMPUS_PLACES, formatItemLocation, type CampusLocation, type CampusPlaceId, type DiscoveryMatch, type Item, type ItemCategory, type MatchResult, type PostType, type StoredItem } from "@/types/api";
+import { publicItem } from "@/lib/db/public-item";
+import { CAMPUS_LOCATIONS, CAMPUS_ZONES, campusPlace, findCampusLandmark, formatItemLocation, type CampusLocation, type CampusPlaceId, type DiscoveryMatch, type Item, type ItemCategory, type MatchResult, type PostType, type StoredItem } from "@/types/api";
 import { campusDay, normalizeText, searchTerms } from "@/lib/db/item-text";
 import { analyze } from "./analyze";
 import { calibratedScore, cosine, embed, hasEmbedding, itemEmbeddingText } from "./embedding";
@@ -24,17 +25,6 @@ function itemClues({ item, hasReportedTime }: StoredItem): Clues {
   };
 }
 
-const queryLandmarkAliases: Array<[RegExp, CampusPlaceId]> = [
-  [/李文正(?:图书馆)?/u, "library"],
-  [/弘文楼|中六/u, "hongwen"],
-  [/机电楼|中五/u, "engineering"],
-  [/渭庄(?:大)?操场|大操场/u, "central-field"],
-  [/渭庄食堂|二号食堂/u, "weizhuang-dining"],
-  [/林庐宿舍/u, "linlu-dorm"],
-  [/东区食堂/u, "east-dining"],
-  [/校园服务中心|服务中心/u, "service-center"],
-];
-
 function parseQueryDay(text: string): string | undefined {
   const iso = text.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
   if (iso) return iso;
@@ -54,11 +44,10 @@ function parseQueryDay(text: string): string | undefined {
 }
 
 async function searchClues(description: string, image?: string): Promise<Clues> {
-  const aliasId = queryLandmarkAliases.find(([pattern]) => pattern.test(description))?.[1];
-  const landmark = (aliasId && CAMPUS_PLACES.find(place => place.id === aliasId))
-    ?? CAMPUS_PLACES.find(place => description.includes(place.label.split("（")[0]));
+  const matchedLandmark = findCampusLandmark(description);
+  const landmark = matchedLandmark?.place;
   const location = landmark?.location ?? CAMPUS_LOCATIONS.find(location => description.includes(location));
-  const objectDescription = [landmark?.label.split("（")[0], location].reduce<string>((text, place) =>
+  const objectDescription = [matchedLandmark?.alias, location].reduce<string>((text, place) =>
     place ? text.replaceAll(place, " ") : text, description).trim();
   const analysis = await analyze(objectDescription, image?.startsWith("data:image/bmp;") ? undefined : image);
   const known = !["待补充名称的物品", "待辨认物品"].includes(analysis.title);
@@ -88,7 +77,7 @@ function tagRelevance(clues: Clues, item: Item) {
   const colorPoints = color && candidateColor ? (color === candidateColor ? 12 : -20) : 0;
   const score = Math.min(100, Math.round((sameKind ? 71 : 42) + 25 * hits.length / Math.max(1, terms.length) + colorPoints));
   if (score < 53) return;
-  return { score, reason: sameKind ? "物品类型吻合：" + kind + "。" : "描述或标签包含「" + hits.slice(0, 2).join("、") + "」。" };
+  return { score, reason: sameKind ? "车型吻合：" + kind + "。" : "描述或特征包含「" + hits.slice(0, 2).join("、") + "」。" };
 }
 
 function buildMatchReason(
@@ -115,8 +104,8 @@ function buildMatchReason(
   if (params.location === 100) parts.push(`同在${formatItemLocation(item)}`);
   else if (params.location !== undefined && params.location >= 60) parts.push(`位于相近区域（${item.location}）`);
   if (params.time !== undefined && params.time >= 75) parts.push("发生时间接近");
-  if (params.kindConflict) parts.push("物品品类存在差异，请核对实物");
-  if (!parts.length) return "部分线索与该记录存在关联，建议点进核对细节。";
+  if (params.kindConflict) parts.push("车型存在差异，请核对实车");
+  if (!parts.length) return "部分线索与该车辆记录存在关联，建议点进核对细节。";
   return parts.join("，") + "。";
 }
 
@@ -126,7 +115,10 @@ function matchCard(clues: Clues, record: StoredItem, raw?: number, tag?: { score
   const candidateKind = itemKind([item.title, ...item.tags].join(" "))?.kind.name;
   const kindConflict = Boolean(queryKind && candidateKind && queryKind !== candidateKind);
   const category = clues.category === undefined ? undefined : (clues.category === item.category ? 100 : 0);
-  const location = clues.location === undefined ? undefined : clues.place && item.campusPlaceId
+  const sourceZone = campusPlace(clues.place)?.zone ?? CAMPUS_ZONES.find(zone => clues.text.includes(zone));
+  const targetZone = campusPlace(item.campusPlaceId)?.zone;
+  const crossZone = sourceZone && targetZone && sourceZone !== targetZone;
+  const location = crossZone ? 0 : clues.location === undefined ? (sourceZone && targetZone ? 60 : undefined) : clues.place && item.campusPlaceId
     ? (clues.place === item.campusPlaceId ? 100 : clues.location === item.location ? 60 : 0)
     : (clues.location === item.location ? 90 : 0);
   const gap = clues.day && record.hasReportedTime !== false
@@ -139,8 +131,9 @@ function matchCard(clues: Clues, record: StoredItem, raw?: number, tag?: { score
   const weighted = fields.reduce((sum, [value, weight]) => sum + (value ?? 0) * weight, 0);
   const weights = fields.reduce((sum, [value, weight]) => sum + (value === undefined ? 0 : weight), 0);
   const method = raw === undefined ? "tags" : "embedding";
+  const visible = publicItem(record);
   return {
-    item,
+    item: visible,
     score: Math.min(98, Math.round(weighted / weights)),
     method,
     vector,
@@ -148,7 +141,7 @@ function matchCard(clues: Clues, record: StoredItem, raw?: number, tag?: { score
     category,
     location,
     time,
-    reason: buildMatchReason(item, { method, vector, category, location, time, tagReason: tag?.reason, kindConflict }),
+    reason: buildMatchReason(visible, { method, vector, category, location, time, tagReason: tag?.reason, kindConflict }),
   };
 }
 

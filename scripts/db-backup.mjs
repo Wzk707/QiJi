@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -47,15 +47,6 @@ function verifySqlite(filePath) {
     return Number(items?.count ?? 0);
   } finally {
     db.close();
-  }
-}
-
-function countFiles(dir) {
-  try {
-    return readdirSync(dir, { withFileTypes: true })
-      .reduce((sum, entry) => sum + (entry.isDirectory() ? countFiles(join(dir, entry.name)) : 1), 0);
-  } catch {
-    return 0;
   }
 }
 
@@ -113,24 +104,12 @@ function runBackup() {
     copyFileSync(seedSource, seedBackup);
   }
 
-  // Uploaded images live next to the active database file under uploads/.
-  const uploadsSource = join(dirname(target), "uploads");
-  let uploadsBackup = null;
-  let uploadsCount = 0;
-  if (existsSync(uploadsSource)) {
-    uploadsBackup = join(outDir, `uploads-${stamp}`);
-    cpSync(uploadsSource, uploadsBackup, { recursive: true });
-    uploadsCount = countFiles(uploadsBackup);
-  }
-
   console.log(JSON.stringify({
     action: "backup",
     ok: true,
     format: ext,
     backupFile: dest,
     seedBackupFile: seedBackup ?? null,
-    uploadsBackupDir: uploadsBackup,
-    uploadsCount,
     itemsCount,
     sha256: sha256(dest),
   }, null, 2));

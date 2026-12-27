@@ -4,8 +4,11 @@ import { isAbsolute, relative, resolve } from "node:path";
 import sharp from "sharp";
 import type { Item } from "@/types/api";
 import { recordAiCall } from "@/lib/domain/telemetry";
-import { resolveUploadedImagePath } from "@/lib/image-storage";
 import { hasEmbedding } from "./embedding-vector.mjs";
+
+if (typeof window !== "undefined") {
+  throw new Error("embedding module must only be imported on the server.");
+}
 
 export { hasEmbedding };
 
@@ -19,13 +22,6 @@ async function imageBytes(source: string): Promise<Buffer> {
   if (data) {
     if (data[1].length > 4_000_000) throw new Error("图片超出 Base64 输入限制");
     return Buffer.from(data[1], "base64");
-  }
-  if (source.startsWith("/uploads/")) {
-    const upload = resolveUploadedImagePath(source);
-    if (!upload) throw new Error("上传图片路径无效");
-    const info = await stat(/*turbopackIgnore: true*/ upload);
-    if (!info.isFile() || info.size > 20_000_000) throw new Error("图片文件无效或过大");
-    return readFile(/*turbopackIgnore: true*/ upload);
   }
   // Only read files under public. Never fetch a user-supplied remote URL from the server.
   if (!/^\/[a-z0-9/_ .-]+$/i.test(source)) throw new Error("外部图片地址不支持向量化，请上传本地照片");

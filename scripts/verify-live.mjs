@@ -54,6 +54,12 @@ async function verify(origin) {
   let hasHongwen = false;
   const routes = [
     ["/api/health", health],
+    ["/api/relocations", data => {
+      check(isObject(data) && Array.isArray(data.notices) &&
+        data.notices.every(n=>isObject(n) && typeof n.id==="string" && isCount(n.count) && n.count>0 &&
+          !("vectors" in n || "before" in n || "after" in n)), "迁移公告摘要异常");
+      return `公告 ${data.notices.length} 批`;
+    }],
     ["/api/items", data => {
       items(data);
       hasHongwen = data.items.some(item => item.campusPlaceId === "hongwen");
@@ -64,7 +70,15 @@ async function verify(origin) {
         "弘文楼筛选结果与广场不符");
     }],
     ["/api/stats", stats],
-    ...["/", "/agent", "/publish", "/stats", "/me"].map(path => [path]),
+    ["/api/parking-zones", data => {
+      check(isObject(data) && Array.isArray(data.zones) && data.zones.length > 0, "停放区列表异常");
+      return `停放区 ${data.zones.length} 个`;
+    }],
+    ["/api/zombies", data => {
+      check(isObject(data) && Array.isArray(data.zombies) && data.zombies.length > 0, "僵尸车列表异常");
+      return `僵尸车台账 ${data.zombies.length} 条`;
+    }],
+    ...["/", "/moves", "/bikes", "/archive", "/find", "/agent", "/publish", "/stats", "/me"].map(path => [path]),
   ];
   let passed = 0;
   for (const [path, validate] of routes) {
@@ -72,6 +86,15 @@ async function verify(origin) {
       const response = await fetch(new URL(path, origin), {
         method: "GET", credentials: "omit", redirect: "manual", signal: AbortSignal.timeout(10_000),
       });
+      if (path === "/publish") {
+        const location = response.headers.get("location");
+        await response.body?.cancel();
+        check([307,308].includes(response.status) && location && new URL(location,origin).href === new URL("/moves",origin).href,
+          "旧发布入口未正确跳转到迁移公告");
+        console.log("[通过] GET /publish → /moves");
+        passed++;
+        continue;
+      }
       if (response.status !== 200) {
         await response.body?.cancel();
         throw new CheckFailure(`HTTP ${response.status}`);
@@ -80,7 +103,7 @@ async function verify(origin) {
       check(mime === (validate ? "application/json" : "text/html"), "响应类型异常");
       let detail;
       if (validate) detail = validate(await response.json());
-      else check((await response.text()).includes("智寻校园"), "未识别到智寻校园页面");
+      else check((await response.text()).includes("骑迹"), "未识别到骑迹页面");
       console.log(`[通过] GET ${path}${detail ? "　" + detail : ""}`);
       passed++;
     } catch (error) {

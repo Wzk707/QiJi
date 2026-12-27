@@ -1,14 +1,18 @@
 import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import type { Claim, ResetDemoResult, StoredItem } from "@/types/api";
-import { resolveStoragePaths } from "@/lib/storage-paths";
-import { seedItems } from "./seed";
+import type { BikeProfile, BorrowRecord, ParkingViolation, SharedBike, ZombieBike } from "@/types/bike";
+import { legacyDemoPlace } from "@/types/api";
+import { seedBikes, seedItems, seedSharedBikes, seedViolations, seedZombies } from "./seed";
 import { syncSeedEmbeddings } from "./seed-embeddings";
 import { writeJson } from "./json-file";
 import { privateVerification } from "./verification";
-import { isNodeSqliteAvailable, isSqliteBusyError, SqliteEngine } from "./sqlite-engine";
+import { isNodeSqliteAvailable, SqliteEngine } from "./sqlite-engine";
+import { migrateLegacyActorId, migrateLegacySessionId } from "@/lib/domain/actor-key";
 import type { AgentPhotoDraft, StoredAgentTask } from "@/lib/ai/agent-tasks";
-import type { ClaimQuestion } from "@/lib/ai/claim-verification";
+import type { ClaimBrief, ClaimRound } from "@/types/claim";
 import type { ClaimNotice } from "@/types/claim";
 
 export interface StoredClaim extends Claim {
@@ -17,11 +21,12 @@ export interface StoredClaim extends Claim {
   finderId?: string;
   failures?: number;
   score?: number;
-  round?: { id: string; questions: ClaimQuestion[]; answers: string[] };
+  round?: { id: string; questions: unknown[]; answers: string[] };
   note?: string;
   claimantConfirmed?: boolean;
   finderConfirmed?: boolean;
   resolvedAt?: string;
+  review?: { reason?: string; lostItemId?: string; contact?: string; rounds?: ClaimRound[]; brief?: ClaimBrief; code?: string };
 }
 
 export interface Database {
@@ -31,6 +36,12 @@ export interface Database {
   agentTasks?: StoredAgentTask[];
   agentPhotoDrafts?: AgentPhotoDraft[];
   claimNotices?: Array<ClaimNotice & { recipient: string }>;
+  bikes?: BikeProfile[];
+  violations?: ParkingViolation[];
+  relocations?: import("@/types/relocation").StoredRelocation[];
+  zombies?: ZombieBike[];
+  sharedBikes?: SharedBike[];
+  borrowRecords?: BorrowRecord[];
 }
 
 export interface StorageEngineInfo {
@@ -39,7 +50,42 @@ export interface StorageEngineInfo {
   journalMode?: string;
 }
 
-const config = resolveStoragePaths(isNodeSqliteAvailable());
+const rawDataFile = process.env.CAMPUS_DATA_FILE?.trim();
+const rawSqliteFile = process.env.CAMPUS_SQLITE_FILE?.trim();
+const requestedEngine = process.env.CAMPUS_STORAGE_ENGINE?.trim().toLowerCase();
+
+function resolveStorageConfig() {
+  const defaultDir = process.env.VERCEL ? join(tmpdir(), "zhixun-campus") : "data";
+  const isSqlitePath = (value?: string) => Boolean(value && /\.(?:sqlite|sqlite3|db)$/i.test(value));
+  // Explicit CAMPUS_STORAGE_ENGINE always takes highest precedence (enabling instant json rollback).
+  const wantSqlite = requestedEngine === "json"
+    ? false
+    : requestedEngine === "sqlite"
+      || Boolean(rawSqliteFile)
+      || isSqlitePath(rawDataFile);
+  const useSqlite = wantSqlite && isNodeSqliteAvailable();
+
+  if (useSqlite) {
+    const sqliteFile = resolve(rawSqliteFile || (isSqlitePath(rawDataFile) ? rawDataFile! : join(defaultDir, "campus.sqlite")));
+    const jsonFallbackFile = resolve(rawDataFile && !isSqlitePath(rawDataFile) ? rawDataFile : join(dirname(sqliteFile), "campus.json"));
+    return {
+      mode: "sqlite" as const,
+      file: sqliteFile,
+      jsonImportFile: jsonFallbackFile,
+      seedCacheFile: join(dirname(sqliteFile), "seed-embeddings.json"),
+    };
+  }
+
+  const jsonFile = resolve(/*turbopackIgnore: true*/ rawDataFile || join(defaultDir, "campus.json"));
+  return {
+    mode: "json" as const,
+    file: jsonFile,
+    jsonImportFile: jsonFile,
+    seedCacheFile: join(dirname(jsonFile), "seed-embeddings.json"),
+  };
+}
+
+const config = resolveStorageConfig();
 
 interface StorageState {
   queue: Promise<void>;
@@ -66,8 +112,7 @@ function getOrOpenSqlite(): SqliteEngine | undefined {
   if (!storage.sqlite) {
     try {
       storage.sqlite = new SqliteEngine(config.file);
-    } catch (error) {
-      if (isSqliteBusyError(error)) throw error;
+    } catch {
       switchToMemory("SQLite");
       return undefined;
     }
@@ -77,35 +122,83 @@ function getOrOpenSqlite(): SqliteEngine | undefined {
 
 async function initialDatabase(previous?: StoredItem[]): Promise<Database> {
   const items = seedItems();
+  const bikes = seedBikes();
+  const violations = seedViolations();
+  const zombies = seedZombies();
+  const sharedBikes = seedSharedBikes();
   await syncSeedEmbeddings(config.seedCacheFile, items, previous);
-  const demoCard = items.find(({ item }) => item.id === "demo-found-card");
+  const demoBike = items.find(({ item }) => item.id === "demo-found-giant-white");
   const now = new Date(Date.now() - 45 * 60_000).toISOString();
-  const demoClaims: StoredClaim[] = demoCard ? [{
-    id: "demo-claim-card-review",
-    itemId: demoCard.item.id,
-    claimantName: "失主（演示）",
+  const demoClaims: StoredClaim[] = demoBike ? [{
+    id: "demo-claim-bike-review",
+    itemId: demoBike.item.id,
+    claimantName: "车主",
     passed: false,
     status: "pending",
     method: "manual",
-    evidence: "校园卡套是深蓝色带挂绳的，夹层里面贴了一张橘色小猫咪贴纸，应该是在弘文楼二楼饮水机旁掉的。",
+    evidence: "这辆白色捷安特是我的，车架号后四位是 7429，车座下面贴了一张荧光绿的小贴纸，后轮用的是黑色U型锁。",
     applicantId: "demo:loser",
     finderId: "demo:finder",
     createdAt: now,
     updatedAt: now,
-    failures: 1,
+    review: { contact: "DemoOwner251" },
   }] : [];
-  const demoNotices = demoCard ? [{
-    id: "demo-notice-card-review",
+  const demoNotices = demoBike ? [{
+    id: "demo-notice-bike-review",
     recipient: "demo:finder",
-    itemId: demoCard.item.id,
-    title: demoCard.item.title,
-    text: "有失主提交了人工认领复核申请，请核对夹层贴纸线索后决定是否解锁联系方式。",
+    itemId: demoBike.item.id,
+    title: demoBike.item.title,
+    text: "有车主提交了防冒领车核验申请，请核对车架号与隐藏特征后决定是否解锁联系方式。",
     createdAt: now,
   }] : [];
-  return { version: 1, items, claims: demoClaims, claimNotices: demoNotices };
+  return { version: 1, items, claims: demoClaims, claimNotices: demoNotices, bikes, violations, zombies, sharedBikes, borrowRecords: [] };
 }
 
 function restoreClaimState(database: Database): Database {
+  for (const record of database.items) {
+    const { item } = record;
+    if (record.ownerId) record.ownerId = migrateLegacyActorId(record.ownerId);
+    if (item.isDemo) {
+      item.campusPlaceId = legacyDemoPlace(item.id, item.campusPlaceId);
+      item.description = item.description.replaceAll("二号食堂", "中区食堂");
+    }
+  }
+  for (const bike of database.bikes ?? []) {
+    bike.ownerId = migrateLegacyActorId(bike.ownerId) ?? bike.ownerId;
+  }
+  for (const violation of database.violations ?? []) {
+    violation.reporterId = migrateLegacyActorId(violation.reporterId) ?? violation.reporterId;
+  }
+  for (const zombie of database.zombies ?? []) {
+    zombie.reporterId = migrateLegacyActorId(zombie.reporterId) ?? zombie.reporterId;
+  }
+  for (const notice of database.claimNotices ?? []) {
+    notice.recipient = migrateLegacyActorId(notice.recipient) ?? notice.recipient;
+  }
+  for (const task of database.agentTasks ?? []) {
+    if (task.session) task.session = migrateLegacySessionId(task.session);
+  }
+  for (const draft of database.agentPhotoDrafts ?? []) {
+    draft.session = migrateLegacySessionId(draft.session) ?? draft.session;
+  }
+  const records = new Map(database.items.map(record => [record.item.id, record]));
+  for (const claim of database.claims) {
+    if (claim.applicantId) claim.applicantId = migrateLegacyActorId(claim.applicantId);
+    if (claim.finderId) claim.finderId = migrateLegacyActorId(claim.finderId);
+    if (claim.resolvedAt) continue;
+    if (claim.status === "approved" && claim.method === "automatic") {
+      const record = records.get(claim.itemId);
+      if (record?.item.status === "claimed") record.item.status = "open";
+      claim.status = "pending";
+      claim.passed = false;
+      claim.claimantConfirmed = false;
+      claim.finderConfirmed = false;
+      claim.note = undefined;
+      claim.evidence ||= claim.round?.answers.join("；") || undefined;
+      claim.method = "manual";
+    }
+    claim.round = undefined;
+  }
   const pendingItems = new Set(database.claims.filter(({ status }) => status === "pending").map(({ itemId }) => itemId));
   for (const record of database.items) {
     const { item } = record;
@@ -153,8 +246,7 @@ async function save(database: Database): Promise<void> {
     if (!engine) return;
     try {
       engine.writeSnapshot(database);
-    } catch (error) {
-      if (isSqliteBusyError(error)) throw error;
+    } catch {
       switchToMemory("SQLite");
     }
     return;
@@ -189,8 +281,7 @@ async function load(): Promise<Database> {
         storage.snapshot = structuredClone(database);
       }
       return database;
-    } catch (error) {
-      if (isSqliteBusyError(error)) throw error;
+    } catch {
       switchToMemory("SQLite");
       const database = restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
       return database;
@@ -281,11 +372,9 @@ export function updateDatabase<T>(
         if (!engine.hasItems()) await load();
         let callbackThrew = false;
         try {
-          let itemsChanged = false;
           const { result, snapshot } = engine.inTransaction(() => {
             // Read latest committed state AFTER acquiring BEGIN IMMEDIATE lock so concurrent processes never lose updates.
-            const baseline = engine.readSnapshot();
-            const database = restoreClaimState(structuredClone(baseline));
+            const database = restoreClaimState(engine.readSnapshot());
             let outcome: T;
             try {
               outcome = change(database);
@@ -294,18 +383,16 @@ export function updateDatabase<T>(
               throw err;
             }
             trimHistories(database);
-            engine.writeSnapshotDiffLocked(baseline, database);
+            engine.writeSnapshotLocked(database);
             options?.afterWriteLocked?.(engine, outcome);
-            itemsChanged = JSON.stringify(baseline.items) !== JSON.stringify(database.items);
             return { result: outcome, snapshot: database };
           });
           storage.snapshot = structuredClone(snapshot);
-          if (itemsChanged) await syncSeedEmbeddings(config.seedCacheFile, snapshot.items);
+          await syncSeedEmbeddings(config.seedCacheFile, snapshot.items);
           return result;
         } catch (error) {
           // Business or ordinary callback errors MUST roll back and propagate verbatim — never degrade to memory or re-run!
-          // Lock contention must surface as a retryable error instead of silently writing into process memory.
-          if (callbackThrew || isSqliteBusyError(error) || !isStorageIoError(error)) throw error;
+          if (callbackThrew || !isStorageIoError(error)) throw error;
           switchToMemory("SQLite");
         }
       }

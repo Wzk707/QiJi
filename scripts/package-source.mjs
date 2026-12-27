@@ -7,7 +7,7 @@ function git(...args) {
 }
 
 function aiKeys(text) {
-  const assignments = /^[ \t]*(?:export[ \t]+)?(?:ZHIPU_API_KEY|DASHSCOPE_API_KEY|CAMPUS_RESET_TOKEN)[ \t]*=[ \t]*(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^#\r\n]*))/gm;
+  const assignments = /^[ \t]*(?:export[ \t]+)?(?:ZHIPU_API_KEY|DASHSCOPE_API_KEY|AMAP_SECURITY_CODE|CAMPUS_ADMIN_TOKEN|CAMPUS_RESET_TOKEN)[ \t]*=[ \t]*(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^#\r\n]*))/gm;
   return [...text.matchAll(assignments)].map((match) => (match[1] ?? match[2] ?? match[3]).trim()).filter(Boolean);
 }
 
@@ -30,7 +30,7 @@ function packageSource() {
   const localEnvFiles = readdirSync(".", { withFileTypes: true })
     .filter((entry) => entry.isFile() && /^\.env(?:\.|$)/i.test(entry.name));
   const keys = new Set(localEnvFiles.flatMap((entry) => aiKeys(readFileSync(entry.name, "utf8"))));
-  for (const name of ["ZHIPU_API_KEY", "DASHSCOPE_API_KEY", "CAMPUS_RESET_TOKEN"]) {
+  for (const name of ["ZHIPU_API_KEY", "DASHSCOPE_API_KEY", "AMAP_SECURITY_CODE", "CAMPUS_ADMIN_TOKEN", "CAMPUS_RESET_TOKEN"]) {
     const value = process.env[name]?.trim();
     if (value) keys.add(value);
   }
@@ -44,10 +44,10 @@ function packageSource() {
   }
 
   if (git("status", "--porcelain").trim()) console.warn("工作区有未提交改动，本次导出当前 Git 提交。");
-  const archive = execFileSync("git", ["archive", "--format=zip", "--prefix=zhixun-campus/", commit], {
+  const archive = execFileSync("git", ["archive", "--format=zip", "--prefix=qiji-ptu-bike/", commit], {
     maxBuffer: 128 * 1024 * 1024,
   });
-  const destination = resolve("..", `智寻校园-源码-${commit.slice(0, 7)}.zip`);
+  const destination = resolve("..", `软实251-陈梁-骑迹——PTU校园自行车管理平台-${commit.slice(0, 7)}.zip`);
   if (existsSync(destination)) {
     if (!readFileSync(destination).equals(archive)) {
       throw new Error("上一级目录已有不同内容的同名 ZIP，请先移开旧文件。");

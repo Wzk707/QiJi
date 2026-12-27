@@ -1,135 +1,182 @@
+import { headers } from "next/headers";
+import Link from "next/link";
+import { hasAdminCredentialFromHeaders, isDemoModeEnabled } from "@/app/api/_session";
 import { CampusZoneMap } from "@/components/campus-zone-map";
-import { formatCampusDate } from "@/components/item-card";
+import { StatsAdminGate } from "@/components/stats-gate";
 import { StatsAdminLink } from "@/components/stats-admin-link";
-import { hasEmbedding } from "@/lib/ai/embedding-vector.mjs";
 import { campusDashboard, type CampusDashboard } from "@/lib/campus-dashboard";
-import { readDatabase, storageEngineInfo } from "@/lib/db/store";
 
-export const metadata = { title: "数据看板 · 智寻校园" };
+export const metadata = { title: "治理看板 · 骑迹" };
 export const dynamic = "force-dynamic";
 
-function Ranking({
-  title,
-  scope,
-  entries,
-  accent = "brand",
-}: {
-  title: string;
-  scope: string;
-  entries: CampusDashboard["locations"];
-  accent?: "brand" | "ai";
-}) {
-  const scale = Math.max(3, ...entries.map((entry) => entry.count));
+function ViolationHotspots({ entries }: { entries: CampusDashboard["violationHotspots"] }) {
+  const max = Math.max(1, ...entries.map((e) => e.count));
   return (
-    <section className="campus-panel p-5 sm:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-base font-bold tracking-tight sm:text-lg">{title}</h2>
-        <span className="text-xs text-campus-muted">{scope}</span>
+    <section className="campus-panel p-4 sm:p-5">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-[15px] font-bold text-campus-ink">违停高发点位</h2>
+        <Link href="/bikes" className="text-xs font-semibold text-campus-brand hover:underline">去处理 ›</Link>
       </div>
-      <ol className="mt-4 space-y-3.5">
-        {entries.map(({ label, count }, i) => (
-          <li key={label}>
-            <div className="flex items-center gap-3">
-              <span aria-hidden="true" className="rank-number" data-top={i < 3 ? String(i + 1) : undefined}>
-                {String(i + 1).padStart(2, "0")}
+      {entries.length === 0 ? (
+        <p className="mt-3 text-xs text-campus-muted">暂无违停记录。</p>
+      ) : (
+        <ol className="mt-3 space-y-2.5">
+          {entries.map((entry, i) => (
+            <li key={entry.label}>
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span className={i === 0 ? "break-words font-semibold text-campus-ink" : "break-words font-medium text-slate-700"}>
+                  {entry.label}
+                </span>
+                <strong className="shrink-0 font-bold text-campus-navy tabular-nums">{entry.count} 条</strong>
+              </div>
+              <span aria-hidden="true" className={`rank-track ${i === 0 ? "rank-track--top" : ""}`}>
+                <i style={{ width: `${Math.round((100 * entry.count) / max)}%` }} />
               </span>
-              <span className="grow text-sm font-medium">{label}</span>
-              <strong className="text-sm font-bold tabular-nums">{count} 件</strong>
-            </div>
-            <span aria-hidden="true" className={`rank-track ${accent === "ai" ? "rank-track--ai" : ""}`}>
-              <i style={{ width: `${Math.round((100 * count) / scale)}%` }} />
-            </span>
-          </li>
-        ))}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function ParkingOrderRanking({ entries }: { entries: CampusDashboard["parkingHeatRanking"] }) {
+  const max = Math.max(1, ...entries.map((e) => e.pendingViolationsCount));
+  return (
+    <section className="campus-panel p-4 sm:p-5">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-[15px] font-bold text-campus-ink">未结违停排行</h2>
+
+      </div>
+      <ol className="mt-3 space-y-2.5">
+        {entries.map((entry, i) => {
+          const total = entry.pendingViolationsCount;
+          return (
+            <li key={entry.id}>
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span className={i === 0 ? "break-words font-semibold text-campus-ink" : "break-words font-medium text-slate-700"}>
+                  {entry.zone} · {entry.name}
+                </span>
+                <strong className="shrink-0 font-bold text-campus-navy tabular-nums">
+                  累计 {entry.totalViolationsCount} · 未结 {entry.pendingViolationsCount}
+                </strong>
+              </div>
+              <span aria-hidden="true" className={`rank-track ${i === 0 ? "rank-track--top" : ""}`}>
+                <i style={{ width: `${Math.round((100 * total) / max)}%` }} />
+              </span>
+            </li>
+          );
+        })}
       </ol>
     </section>
   );
 }
 
-function formatMatchDuration(ms: number | null): { value: string; unit: string } {
-  if (ms === null) return { value: "—", unit: "" };
-  const minutes = Math.round(ms / 60_000);
-  if (minutes < 1) return { value: "<1", unit: "分钟" };
-  if (minutes < 60) return { value: String(minutes), unit: "分钟" };
-  const hours = Math.round((ms / 3_600_000) * 10) / 10;
-  return { value: String(hours), unit: "小时" };
-}
-
 export default async function StatsPage() {
-  const [data, db] = await Promise.all([campusDashboard(), readDatabase()]);
-  const storage = storageEngineInfo();
-  const embeddedCount = db.items.filter(({ embedding }) => hasEmbedding(embedding)).length;
-  const embeddedPct = db.items.length ? Math.round((100 * embeddedCount) / db.items.length) : 0;
+  const demoMode = isDemoModeEnabled();
+  const serverAuthorized = hasAdminCredentialFromHeaders(await headers());
 
-  const rateNum = data.monthlyLost ? Math.round((100 * data.monthlyRecovered) / data.monthlyLost) : 0;
-  const rate = data.monthlyLost ? `${rateNum}%` : "—";
-  const matchSpeed = formatMatchDuration(data.averageMatchDurationMs);
+  // Production mode: enforce server-side admin authorization BEFORE reading or rendering governance metrics.
+  if (!demoMode && !serverAuthorized) {
+    return (
+      <StatsAdminGate demoMode={false} serverAuthorized={false}>
+        <></>
+      </StatsAdminGate>
+    );
+  }
+
+  const data = await campusDashboard();
 
   return (
-    <main id="campus-content" tabIndex={-1} className="campus-width space-y-5 py-5 sm:py-8">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="app-page-title">数据看板</h1>
-            {data.simulated && (
-              <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-                含 {data.demoCount} 条模拟数据
-              </span>
-            )}
+    <StatsAdminGate demoMode={demoMode} serverAuthorized={serverAuthorized}>
+      <main id="campus-content" tabIndex={-1}>
+        <section className="navy-band py-5 sm:py-6" aria-label="治理核心指标">
+          <div className="campus-width space-y-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div className="flex flex-wrap items-baseline gap-2.5">
+                <h1 className="text-xl font-bold tracking-tight text-campus-ink sm:text-2xl">治理看板</h1>
+                <span className="text-xs text-campus-muted">{data.month} · PTU 校园自行车</span>
+              </div>
+              <StatsAdminLink />
+            </div>
+
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-6 sm:gap-4">
+              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+                <dt className="text-xs text-campus-muted">车辆登记数</dt>
+                <dd className="mt-1 text-2xl font-bold tracking-tight text-campus-ink tabular-nums">
+                  {data.registeredBikesCount}<span className="ml-0.5 text-xs font-medium text-campus-muted">辆</span>
+                </dd>
+              </div>
+              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+                <dt className="text-xs text-campus-muted">待处理违停</dt>
+                <dd className="mt-1 text-2xl font-bold tracking-tight text-campus-terra tabular-nums">
+                  {data.pendingViolationsCount + data.notifiedViolationsCount}
+                  <span className="ml-1 text-xs font-medium text-campus-muted">/ {data.totalViolationsCount}</span>
+                </dd>
+              </div>
+              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+                <dt className="text-xs text-campus-muted">违停结案率</dt>
+                <dd className="mt-1 text-2xl font-bold tracking-tight text-campus-brand tabular-nums">
+                  {data.violationResolveRate === null ? "—" : `${data.violationResolveRate}%`}
+                </dd>
+                <p className="mt-0.5 text-[11px] text-campus-muted tabular-nums">
+                  {data.totalViolationsCount > 0 ? `已结案 ${data.resolvedViolationsCount}/${data.totalViolationsCount}` : "暂无记录"}
+                </p>
+              </div>
+              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+                <dt className="text-xs text-campus-muted">挪车响应率</dt>
+                <dd className="mt-1 text-2xl font-bold tracking-tight text-campus-brand tabular-nums">
+                  {data.moveResponseRate === null ? "—" : `${data.moveResponseRate}%`}
+                </dd>
+                <p className="mt-0.5 text-[11px] text-campus-muted tabular-nums">
+                  {data.moveRequestTotal > 0 ? `已响应 ${data.moveRequestHandled}/${data.moveRequestTotal}` : "暂无记录"}
+                </p>
+              </div>
+              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+                <dt className="text-xs text-campus-muted">待清理僵尸车</dt>
+                <dd className="mt-1 text-2xl font-bold tracking-tight text-campus-ink tabular-nums">
+                  {data.activeZombiesCount}<span className="ml-0.5 text-xs font-medium text-campus-muted">辆</span>
+                </dd>
+              </div>
+              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+                <dt className="text-xs text-campus-muted">累计迁移车次</dt>
+                <dd className="mt-1 text-2xl font-bold text-campus-brand tabular-nums"><Link href="/moves" className="hover:underline">{data.relocatedCount}</Link></dd>
+              </div>
+            </dl>
           </div>
-          <p className="mt-1 text-xs text-campus-muted">
-            {data.month} · 共 {data.totalItems} 条 · 更新于 <time dateTime={data.updatedAt}>{formatCampusDate(data.updatedAt)}</time>
-          </p>
+        </section>
+
+        <div className="campus-width space-y-4 py-4 pb-10 sm:py-6">
+          <div className="grid gap-4 md:grid-cols-2">
+            <ViolationHotspots entries={data.violationHotspots} />
+            <ParkingOrderRanking entries={data.parkingHeatRanking} />
+          </div>
+
+          <section className="campus-panel p-4">
+            <div className="flex flex-wrap justify-between gap-2">
+              <h2 className="font-bold">近七日工单</h2>
+              <Link className="text-sm text-campus-terra" href="/agent?service=overdue">超 24 小时未结 {data.overdue} 单 ›</Link>
+            </div>
+            <p className="my-3 text-xs"><span className="text-campus-brand">■ 新增</span>　<span className="text-campus-terra">■ 结案</span></p>
+            <div className="grid grid-cols-7 text-center text-xs tabular-nums">
+              {data.trend.map(d=><div key={d.date}>
+                <div className="mb-2 flex h-24 items-end justify-center gap-1 border-b border-campus-line">
+                  {[d.reported,d.closed].map((n,i)=><div key={i} className="w-1/3 max-w-6">
+                    {n}<div className={i?"rounded-t bg-campus-terra":"rounded-t bg-campus-brand"}
+                      style={{height:72*n/Math.max(1,...data.trend.flatMap(t=>[t.reported,t.closed]))}}/>
+                  </div>)}
+                </div>{d.date}
+              </div>)}
+            </div>
+          </section>
+          <CampusZoneMap
+            places={data.zonePlaces}
+            totalItems={data.totalItems}
+            mappedPlaceItems={data.mappedPlaceItems}
+            unmappedPlaceItems={data.unmappedPlaceItems}
+          />
         </div>
-        <StatsAdminLink
-          storageLabel={storage.engine === "sqlite" ? `SQLite WAL v${storage.schemaVersion}` : "本地存储"}
-        />
-      </header>
-
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <section className="dashboard-stat">
-          <h2>本月寻回率</h2>
-          <strong>{rate}</strong>
-          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-campus-soft" aria-hidden="true">
-            <div className="h-full rounded-full bg-campus-brand" style={{ width: `${rateNum}%` }} />
-          </div>
-          <p>寻物 {data.monthlyLost} · 找回 {data.monthlyRecovered}</p>
-        </section>
-        <section className="dashboard-stat">
-          <h2>累计寻回</h2>
-          <strong>
-            {data.totalRecovered} <small>件</small>
-          </strong>
-          <p>含结案与已交接</p>
-        </section>
-        <section className="dashboard-stat dashboard-stat--ai">
-          <h2>✦ 首次匹配耗时</h2>
-          <strong>
-            {matchSpeed.value} {matchSpeed.unit && <small>{matchSpeed.unit}</small>}
-          </strong>
-          <p>发布到 AI 命中均值</p>
-        </section>
-        <section className="dashboard-stat dashboard-stat--ai">
-          <h2>✦ AI 检索索引</h2>
-          <strong>{embeddedPct}%</strong>
-          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-campus-ai-soft" aria-hidden="true">
-            <div className="h-full rounded-full bg-campus-ai" style={{ width: `${embeddedPct}%` }} />
-          </div>
-          <p>已索引 {embeddedCount}/{db.items.length} 件</p>
-        </section>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <Ranking title="高发地点" scope="寻物启事" entries={data.locations} accent="brand" />
-        <Ranking title="高频遗失物品" scope="寻物启事" entries={data.objects} accent="ai" />
-      </div>
-
-      <CampusZoneMap
-        places={data.zonePlaces}
-        totalItems={data.totalItems}
-        mappedPlaceItems={data.mappedPlaceItems}
-        unmappedPlaceItems={data.unmappedPlaceItems}
-      />
-    </main>
+      </main>
+    </StatsAdminGate>
   );
 }

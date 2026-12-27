@@ -3,11 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { campusApi } from "@/lib/api-client";
-import type { DemoRole } from "@/types/api";
-import { MatchAlert } from "./match-alert";
 
-const roleNames: Record<DemoRole, string> = { loser: "失主", finder: "拾主", admin: "管理员" };
+import type { DemoRole } from "@/types/api";
+
+const roleNames: Record<DemoRole, string> = { loser: "学生", finder: "学生", admin: "管理员" };
 
 const RoleContext = createContext<DemoRole>("loser");
 const SwitchRoleContext = createContext<(next: DemoRole) => void>(() => {});
@@ -50,169 +49,58 @@ export function useSwitchDemoRole() {
   return useContext(SwitchRoleContext);
 }
 
-function NavIcon({ kind }: { kind: "board" | "publish" | "stats" | "agent" | "me" }) {
-  const props = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
+function NavIcon({ kind }: { kind: "home" | "bikes" | "agent" | "archive" | "me" }) {
+  const props = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.75, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
   switch (kind) {
-    case "board":
-      return <svg {...props}><rect x="3" y="4" width="7" height="7" rx="1.5" /><rect x="14" y="4" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="6" rx="1.5" /><rect x="14" y="14" width="7" height="6" rx="1.5" /></svg>;
-    case "publish":
-      return <svg {...props}><rect x="3.5" y="3.5" width="17" height="17" rx="4" /><path d="M12 8v8M8 12h8" /></svg>;
-    case "stats":
-      return <svg {...props}><path d="M5 19V11M12 19V6M19 19V14M3 19h18" /></svg>;
+    case "home":
+      return <svg {...props}><rect x="3.5" y="3.5" width="7" height="7" rx="1.2" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.2" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.2" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.2" /></svg>;
+    case "bikes":
+      return <svg {...props}><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></svg>;
     case "agent":
-      return <svg {...props}><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" /></svg>;
+      return <svg {...props}><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 3v-3a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z"/><path d="M8 9h8M8 13h5"/></svg>;
+    case "archive":
+      return <svg {...props}><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8.5 10h7M8.5 14h4.5" /></svg>;
     case "me":
-      return <svg {...props}><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c1.5-3.3 4-4.8 7-4.8s5.5 1.5 7 4.8" /></svg>;
+      return <svg {...props}><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c1.5-3.2 4-4.7 7-4.7s5.5 1.5 7 4.7" /></svg>;
   }
-}
-
-function AppNav({
-  label,
-  className,
-  activeKey,
-  children,
-}: {
-  label: string;
-  className: string;
-  activeKey?: string;
-  children: ReactNode;
-}) {
-  const navRef = useRef<HTMLElement>(null);
-  const indicatorRef = useRef<HTMLSpanElement>(null);
-
-  useEffect(() => {
-    const nav = navRef.current;
-    const indicator = indicatorRef.current;
-    if (!nav || !indicator) return;
-    const update = () => {
-      const active = activeKey ? nav.querySelector<HTMLElement>(`[data-nav-key="${activeKey}"]`) : null;
-      const navRect = nav.getBoundingClientRect();
-      if (!active || navRect.width === 0) {
-        indicator.style.opacity = "0";
-        return;
-      }
-      const rect = active.getBoundingClientRect();
-      const first = indicator.dataset.ready !== "true";
-      if (first) indicator.style.transition = "none";
-      indicator.style.width = `${rect.width}px`;
-      indicator.style.height = `${rect.height}px`;
-      indicator.style.transform = `translate3d(${rect.left - navRect.left}px, ${rect.top - navRect.top}px, 0)`;
-      indicator.style.opacity = "1";
-      if (first) {
-        void indicator.offsetWidth;
-        indicator.style.transition = "";
-        indicator.dataset.ready = "true";
-      }
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(nav);
-    const active = activeKey ? nav.querySelector<HTMLElement>(`[data-nav-key="${activeKey}"]`) : null;
-    if (active) observer.observe(active);
-    window.addEventListener("resize", update);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", update);
-    };
-  }, [activeKey]);
-
-  return (
-    <nav ref={navRef} className={className} aria-label={label} data-active={activeKey}>
-      <span ref={indicatorRef} className="nav-indicator" aria-hidden="true" />
-      {children}
-    </nav>
-  );
 }
 
 export function DemoShell({ children }: { children: ReactNode }) {
   const role = useSyncExternalStore<DemoRole>(subscribeRole, getRoleSnapshot, () => "loser");
   const pathname = usePathname();
-  const publishing = pathname === "/publish";
   const [toast, setToast] = useState("");
-  const [badge, setBadge] = useState<{ role: DemoRole; count: number }>();
-  const meBadge = badge?.role === role ? badge.count : 0;
   const toastTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    let pending = false;
-    async function checkPending() {
-      if (document.hidden || pending) return;
-      pending = true;
-      try {
-        const data = await campusApi.me(role, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
-        if (controller.signal.aborted) return;
-        const count = role === "finder"
-          ? data.reviews.filter(entry => entry.phase === "pending" || (entry.phase === "approved" && !entry.finderConfirmed)).length
-          : role === "admin"
-            ? data.notifications.length
-            : data.myClaims.filter(entry => entry.phase === "approved" && !entry.claimantConfirmed).length;
-        setBadge({ role, count });
-      } catch { /* Silent background badge check. */ }
-      finally { pending = false; }
-    }
-    void checkPending();
-    window.addEventListener("focus", checkPending);
-    window.addEventListener("campus:me-updated", checkPending);
-    document.addEventListener("visibilitychange", checkPending);
-    return () => {
-      controller.abort();
-      window.removeEventListener("focus", checkPending);
-      window.removeEventListener("campus:me-updated", checkPending);
-      document.removeEventListener("visibilitychange", checkPending);
-    };
-  }, [role, pathname]);
-
   function switchRole(next: DemoRole) {
     setStoredRole(next);
-    setToast(`已切换至「${roleNames[next]}」演示视角`);
+    setToast(`已切换至「${roleNames[next]}」视角`);
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(""), 1800);
   }
 
-  const activeNavKey = pathname === "/" || pathname.startsWith("/items/")
-    ? "board"
-    : pathname === "/publish"
-      ? "publish"
-      : pathname === "/agent"
-        ? "agent"
-        : pathname === "/stats"
-          ? "stats"
-          : pathname === "/me"
-            ? "me"
-            : undefined;
-
   const navLinks = (
     <>
-      <Link data-nav-key="board" href="/" aria-current={pathname === "/" ? "page" : pathname.startsWith("/items/") ? "location" : undefined}>
-        <NavIcon kind="board" />
-        <span>广场</span>
+      <Link href="/" aria-current={pathname === "/" ? "page" : undefined}>
+        <NavIcon kind="home" />
+        <span>首页</span>
       </Link>
-      <Link data-nav-key="publish" href="/publish" aria-current={publishing ? "page" : undefined}>
-        <NavIcon kind="publish" />
-        <span className="hidden lg:inline">发布物品</span>
-        <span className="lg:hidden">发布</span>
+      <Link href="/bikes" aria-current={pathname === "/bikes" || pathname.startsWith("/moves") ? "page" : undefined}>
+        <NavIcon kind="bikes" />
+        <span>{role==="admin"?"治理":"上报"}</span>
       </Link>
-      <Link data-nav-key="agent" href="/agent" className="agent-nav-link" aria-current={pathname === "/agent" ? "page" : undefined}>
-        <NavIcon kind="agent" />
-        <span>小智</span>
+      <Link href="/agent" aria-current={pathname === "/agent" || pathname === "/find" ? "page" : undefined}>
+        <NavIcon kind="agent" /><span>小智</span>
       </Link>
-      <Link data-nav-key="stats" href="/stats" aria-current={pathname === "/stats" ? "page" : undefined}>
-        <NavIcon kind="stats" />
-        <span className="hidden lg:inline">数据看板</span>
-        <span className="lg:hidden">看板</span>
+      <Link href={role==="admin"?"/manage?view=fleet":"/archive"} aria-current={pathname === "/manage" || pathname === "/archive" || pathname.startsWith("/bikes/") ? "page" : undefined}>
+        <NavIcon kind="archive" />
+        <span>档案</span>
       </Link>
-      <Link data-nav-key="me" href="/me" className="relative" aria-current={pathname === "/me" ? "page" : undefined}
-        aria-label={meBadge > 0 ? `我的，${meBadge} 条待处理` : undefined}>
+      <Link href="/me" aria-current={pathname === "/me" || pathname === "/stats" ? "page" : undefined}
+        >
         <NavIcon kind="me" />
-        <span>我的</span>
-        {meBadge > 0 && (
-          <span className="nav-badge-dot" aria-hidden="true">
-            {meBadge > 9 ? "9+" : meBadge}
-          </span>
-        )}
+        <span>{role === "admin" ? "管理台" : "我的"}</span>
       </Link>
     </>
   );
@@ -222,40 +110,35 @@ export function DemoShell({ children }: { children: ReactNode }) {
       <SwitchRoleContext.Provider value={switchRole}>
         <a href="#campus-content" className="skip-link">跳到正文</a>
         <header className="app-header">
-          <div className="campus-width flex min-h-15 items-center justify-between gap-2 sm:gap-5">
-            <Link href="/" className="flex min-h-11 shrink-0 items-center gap-2.5 font-bold tracking-tight">
-              <span className="brand-symbol" aria-hidden="true">寻</span>
-              <span className="flex items-baseline gap-2">
-                <span className="text-[15.5px] font-extrabold tracking-tight text-campus-ink sm:text-base">智寻校园</span>
-                <span className="hidden text-xs font-medium text-campus-muted sm:inline">莆田学院</span>
+          <div className="campus-width flex min-h-14 items-center justify-between gap-3">
+            <Link href="/" className="flex min-h-10 shrink-0 items-center gap-2.5">
+              <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-campus-brand text-white shadow-xs" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="6.5" cy="16.5" r="3" />
+                  <circle cx="17.5" cy="16.5" r="3" />
+                  <path d="M6.5 16.5 10.5 9h4l3 7.5M10.5 9 9 6.5h2.5M14.5 9l1.5-2.5H18" />
+                </svg>
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="brand-title text-[17px] font-bold tracking-tight text-campus-ink">骑迹</span>
+                <span className="h-3.5 w-px bg-[#dfd8ca]" aria-hidden="true" />
+                <span className="brand-sub text-xs font-medium text-campus-muted">PTU 校园骑行</span>
               </span>
             </Link>
-            <AppNav label="主要导航" className="app-nav app-nav--desktop" activeKey={activeNavKey}>
+            <nav className="app-nav app-nav--desktop" aria-label="主要导航">
               {navLinks}
-            </AppNav>
-            <div className="role-pill" data-role={role}>
-              <span className="role-dot" aria-hidden="true" />
-              <label htmlFor="demo-role" className="sr-only text-xs font-medium text-campus-muted sm:not-sr-only">演示身份</label>
-              <select id="demo-role" aria-label="演示身份" className="app-role-select" value={role}
-                onChange={(event) => switchRole(event.target.value as DemoRole)}>
-                <option value="loser">失主</option>
-                <option value="finder">拾主</option>
-                <option value="admin">管理员</option>
-              </select>
-            </div>
+            </nav>
           </div>
         </header>
-        <MatchAlert />
         {toast && (
           <div className="role-toast" role="status" aria-live="polite">
-            <span className="role-dot" aria-hidden="true" />
             <span>{toast}</span>
           </div>
         )}
         {children}
-        <AppNav label="底部导航" className="app-nav app-nav--mobile" activeKey={activeNavKey}>
+        <nav className="app-nav app-nav--mobile" aria-label="底部导航">
           {navLinks}
-        </AppNav>
+        </nav>
       </SwitchRoleContext.Provider>
     </RoleContext.Provider>
   );

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const tempDir = mkdtempSync(join(tmpdir(), "zhixun-enterprise-"));
 const sqliteFile = join(tempDir, "campus.sqlite");
@@ -52,7 +53,7 @@ function syntheticUnitVector(seed) {
   return vec.map((v) => Number((v / norm).toFixed(6)));
 }
 
-const tsxCli = join(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs");
+const tsxArgs = ["--conditions=react-server", "--import", "tsx"];
 const migrateScript = join(process.cwd(), "scripts", "migrate-json-to-sqlite.ts");
 const backupScript = join(process.cwd(), "scripts", "db-backup.mjs");
 
@@ -103,7 +104,7 @@ async function main() {
     const health = await healthRes.json();
     assert.equal(health.ok, true);
     assert.equal(health.storageMode, "file");
-    assert.equal(health.itemsCount, 18);
+    assert.equal(health.itemsCount, 14);
 
     const sessionRes = await fetch(`${baseUrl}/api/session`, { method: "POST" });
     assert.equal(sessionRes.status, 200);
@@ -127,15 +128,15 @@ async function main() {
     const diag = await diagRes.json();
     assert.equal(diag.storage.engine, "sqlite");
     assert.equal(diag.storage.journalMode, "wal");
-    assert.equal(diag.storage.schemaVersion, 3);
-    assert.equal(diag.tables.items, 18);
+    assert.equal(diag.storage.schemaVersion, 12);
+    assert.equal(diag.tables.items, 14);
 
     // 3. Idempotency-Key: invalid format + CONCURRENT race (Promise.all) + sequential replay + 409 conflict
     const badKeyRes = await fetch(`${baseUrl}/api/items`, {
       method: "POST",
       headers: { cookie, "x-demo-role": "finder", "content-type": "application/json", "idempotency-key": "short" },
       body: JSON.stringify({
-        type: "found", title: "测试水杯", description: "弘文楼一楼拾到测试水杯", category: "生活用品",
+        type: "found", title: "测试单车", description: "弘文楼一楼发现长期停放测试单车", category: "通勤车",
         location: "教学楼", campusPlaceId: "hongwen", contactInfo: "13800138000",
       }),
     });
@@ -143,14 +144,14 @@ async function main() {
 
     const itemPayload = {
       type: "found",
-      title: "企业级测试黑色充电宝",
-      description: "在李文正图书馆二楼自习桌旁拾到一台黑色充电宝，表面有细微划痕。",
-      category: "电子数码",
+      title: "企业级测试黑色山地车",
+      description: "在李文正图书馆东侧停放区发现一辆哑光黑色山地车，后货架有细微划痕。",
+      category: "山地车",
       location: "图书馆",
       campusPlaceId: "library",
       color: "黑色",
-      secretHint: "背面贴了小熊维尼贴纸；接口旁刻着字母M",
-      privatePlace: "二楼南侧第5排靠墙插座",
+      secretHint: "车架号后四位 9024；车座底部贴着荧光绿贴纸",
+      privatePlace: "图书馆东侧车棚第二排靠墙立柱",
       privateTime: "下午3点半左右",
       contactInfo: "13812345678",
     };
@@ -178,7 +179,7 @@ async function main() {
     assert.ok(replays.includes("true"), "并发重复请求中必须有一次命中幂等重放标记");
 
     const countAfterConcurrent = (await (await fetch(`${baseUrl}/api/health`)).json()).itemsCount;
-    assert.equal(countAfterConcurrent, 19, "并发双提交后数据库物品数只能增加 1 条（18 -> 19）");
+    assert.equal(countAfterConcurrent, 15, "并发双提交后数据库物品数只能增加 1 条（14 -> 15）");
 
     // 3b. Sequential replay & payload conflict 409
     const seqReplay = await fetch(`${baseUrl}/api/items`, {
@@ -212,90 +213,22 @@ async function main() {
     });
     assert.equal(privateHintConflict.status, 409, "修改隐藏线索后复用同一幂等键必须返回 409");
 
-    // 4. Anti-bypass check + Full AI Verification Failure -> Manual Review -> Approve -> Repeated Handoff -> Immutable point_ledger
-    const bypassManual = await fetch(`${baseUrl}/api/claims`, {
-      method: "POST",
-      headers: { cookie, "x-demo-role": "loser", "content-type": "application/json" },
-      body: JSON.stringify({
-        action: "manual",
-        itemId: created1.item.id,
-        evidence: "试图跳过 AI 核验直接提交人工复核应被拦截。",
-      }),
-    });
-    assert.equal(bypassManual.status, 409, "可核验物品未先尝试 AI 核验时，直接提交人工复核必须返回 409");
-
-    const started = await (await fetch(`${baseUrl}/api/claims`, {
-      method: "POST",
-      headers: { cookie, "x-demo-role": "loser", "content-type": "application/json" },
-      body: JSON.stringify({ action: "start", itemId: created1.item.id }),
-    })).json();
-    assert.ok(started.question?.round, "应生成核验轮次编号");
-    for (let num = 1; num <= started.question.total; num += 1) {
-      const ansRes = await fetch(`${baseUrl}/api/claims`, {
-        method: "POST",
-        headers: { cookie, "x-demo-role": "loser", "content-type": "application/json" },
-        body: JSON.stringify({ action: "answer", itemId: created1.item.id, round: started.question.round, number: num, answer: "完全不相关的错误回答" }),
-      });
-      assert.equal(ansRes.status, 200);
+    // 4. Retired claims cannot expose contacts or exchange information.
+    for(const [method,path] of [["POST","/api/claims"],["GET","/api/claims?itemId="+created1.item.id],["PATCH","/api/claims/old"]]){
+      const res=await fetch(baseUrl+path,{method,headers:{cookie}});
+      assert.equal(res.status,410);
+      assert.ok(!(await res.text()).includes("13812345678"));
     }
-
-    const manualRes1 = await fetch(`${baseUrl}/api/claims`, {
-      method: "POST",
-      headers: { cookie, "x-demo-role": "loser", "content-type": "application/json", "idempotency-key": "idem-claim-manual-01" },
-      body: JSON.stringify({
-        action: "manual",
-        itemId: created1.item.id,
-        evidence: "充电宝背面贴了小熊维尼贴纸，接口旁有字母M，下午3点半落在南侧插座。",
-      }),
-    });
-    assert.equal(manualRes1.status, 200);
-    const manualRes2 = await fetch(`${baseUrl}/api/claims`, {
-      method: "POST",
-      headers: { cookie, "x-demo-role": "loser", "content-type": "application/json", "idempotency-key": "idem-claim-manual-01" },
-      body: JSON.stringify({
-        action: "manual",
-        itemId: created1.item.id,
-        evidence: "充电宝背面贴了小熊维尼贴纸，接口旁有字母M，下午3点半落在南侧插座。",
-      }),
-    });
-    assert.equal(manualRes2.headers.get("x-idempotent-replay"), "true");
-
-    const finderMe1 = await (await fetch(`${baseUrl}/api/me`, { headers: { cookie, "x-demo-role": "finder" } })).json();
-    const pendingReview = finderMe1.reviews.find((r) => r.item.id === created1.item.id);
-    assert.ok(pendingReview, "拾主应看到待复核申请");
-
-    const approveRes = await fetch(`${baseUrl}/api/claims/${encodeURIComponent(pendingReview.id)}`, {
-      method: "PATCH",
-      headers: { cookie, "x-demo-role": "finder", "content-type": "application/json" },
-      body: JSON.stringify({ action: "approve" }),
-    });
-    assert.equal(approveRes.status, 200);
-
-    for (let i = 0; i < 2; i += 1) {
-      const handedRes = await fetch(`${baseUrl}/api/claims/${encodeURIComponent(pendingReview.id)}`, {
-        method: "PATCH",
-        headers: { cookie, "x-demo-role": "finder", "content-type": "application/json" },
-        body: JSON.stringify({ action: "handed" }),
-      });
-      assert.equal(handedRes.status, 200);
-      const recvRes = await fetch(`${baseUrl}/api/claims`, {
-        method: "POST",
-        headers: { cookie, "x-demo-role": "loser", "content-type": "application/json" },
-        body: JSON.stringify({ action: "received", itemId: created1.item.id }),
-      });
-      assert.equal(recvRes.status, 200);
-    }
-
-    const finderMe2 = await (await fetch(`${baseUrl}/api/me`, { headers: { cookie, "x-demo-role": "finder" } })).json();
-    assert.equal(finderMe2.points, 10, "双方重复确认交接后，point_ledger 只能计 1 次 10 分");
+    const profile = await fetch(baseUrl+"/api/me",{headers:{cookie}}).then(res=>res.json());
+    assert.deepEqual(Object.keys(profile).sort(),["alerts","bikeCount","pendingMoves","reportCount"]);
 
     // 5. Delete item + verify audit trail has zero leaked secrets/contactInfo
     const tempLostRes = await fetch(`${baseUrl}/api/items`, {
       method: "POST",
       headers: { cookie, "x-demo-role": "loser", "content-type": "application/json" },
       body: JSON.stringify({
-        type: "lost", title: "待下架临时物品", description: "测试下架与审计日志记录。",
-        category: "其他", location: "操场", campusPlaceId: "central-field",
+        type: "lost", title: "待下架临时车辆", description: "测试下架与审计日志记录。",
+        category: "通勤车", location: "操场", campusPlaceId: "central-field",
       }),
     });
     assert.equal(tempLostRes.status, 201);
@@ -306,59 +239,20 @@ async function main() {
     });
     assert.equal(delRes.status, 200);
 
-    // 5b. Uploaded image becomes a local file under data/uploads and SQLite stores only its URL.
-    const enterprisePng = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWNImXYiZdoJBggFAC+2BwnJpbJdAAAAAElFTkSuQmCC";
-    const uploadRes = await fetch(`${baseUrl}/api/items`, {
-      method: "POST",
-      headers: { cookie, "x-demo-role": "loser", "content-type": "application/json" },
-      body: JSON.stringify({
-        type: "lost", title: "SQLite 图片文件测试", description: "验证 SQLite 模式下图片写入 uploads 目录。",
-        category: "其他", location: "图书馆", campusPlaceId: "library",
-        imageUrl: `data:image/png;base64,${enterprisePng}`,
-      }),
-    });
-    assert.equal(uploadRes.status, 201);
-    const uploadedItem = await uploadRes.json();
-    const uploadedUrl = uploadedItem.item.imageUrl;
-    assert.match(uploadedUrl, /^\/uploads\/items\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.webp$/);
-    const uploadedPath = join(tempDir, "uploads", ...uploadedUrl.slice("/uploads/".length).split("/"));
-    assert.equal(existsSync(uploadedPath), true, "上传图片必须落盘到数据目录 uploads 下");
-    const uploadedFetch = await fetch(baseUrl + uploadedUrl);
-    assert.equal(uploadedFetch.status, 200);
-    assert.equal(uploadedFetch.headers.get("content-type"), "image/webp");
-    await uploadedFetch.arrayBuffer();
-    const verifySqliteMod = process.getBuiltinModule("node:sqlite");
-    const verifyDb = new verifySqliteMod.DatabaseSync(sqliteFile);
-    try {
-      const row = verifyDb.prepare("SELECT image_url FROM items WHERE id = ?").get(uploadedItem.item.id);
-      assert.equal(row.image_url, uploadedUrl);
-      assert.ok(!String(row.image_url).startsWith("data:image/"));
-    } finally {
-      verifyDb.close();
-    }
-    const deleteUploaded = await fetch(`${baseUrl}/api/items/${encodeURIComponent(uploadedItem.item.id)}`, {
-      method: "DELETE", headers: { cookie, "x-demo-role": "loser" },
-    });
-    assert.equal(deleteUploaded.status, 200);
-    assert.equal(existsSync(uploadedPath), false, "删除物品后应清理未被引用的上传文件");
-
     const diagAfter = await (await fetch(`${baseUrl}/api/admin/diagnostics`, {
       headers: { cookie, "x-demo-role": "admin" },
     })).json();
     const diagText = JSON.stringify(diagAfter);
     assert.ok(!diagText.includes("13812345678"), "诊断与审计接口绝不可泄露联系方式");
-    assert.ok(!diagText.includes("小熊维尼"), "诊断与审计接口绝不可泄露隐藏线索");
+    assert.ok(!diagText.includes("9024"), "诊断与审计接口绝不可泄露隐藏线索");
     const actions = new Set(diagAfter.recentAudits.map((a) => a.action));
-    assert.ok(actions.has("item.create") && actions.has("item.delete") && actions.has("claim.finder_approve"));
+    assert.ok(actions.has("item.create") && actions.has("item.delete") && !actions.has("claim.finder_approve"));
 
     // 6. Live Background Job Worker Auto-Execution + Dedupe + Dead-Letter Verification
     const sqliteMod = process.getBuiltinModule("node:sqlite");
     const db = new sqliteMod.DatabaseSync(sqliteFile);
     try {
-      const ledgerRows = db.prepare("SELECT COUNT(*) AS c, COALESCE(SUM(delta), 0) AS s FROM point_ledger WHERE claim_id = ?")
-        .get(pendingReview.id);
-      assert.equal(Number(ledgerRows.c), 1);
-      assert.equal(Number(ledgerRows.s), 10);
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM relocations").get().n,0);
 
       // Insert a due job for a deleted/non-existent item (handler returns cleanly -> worker marks completed!)
       // plus verify active dedupe_key prevents duplicate pending jobs
@@ -438,9 +332,9 @@ async function main() {
       item: {
         id: `syn-item-${i + 1}`,
         type: i % 2 === 0 ? "found" : "lost",
-        title: `合成测试物品 ${i + 1}`,
+        title: `合成测试车辆 ${i + 1}`,
         description: "用于隔离环境验证 JSON 到 SQLite 迁移与 768 维向量一致性的合成样本。",
-        category: "生活用品",
+        category: "通勤车",
         location: "图书馆",
         campusPlaceId: "library",
         color: "黑色",
@@ -475,14 +369,14 @@ async function main() {
     };
     writeFileSync(syntheticJson, JSON.stringify(sourcePayload), "utf8");
 
-    const migrateOut = runNode([tsxCli, migrateScript, "--from", syntheticJson, "--to", migratedSqlite]);
+    const migrateOut = runNode([...tsxArgs, migrateScript, "--from", syntheticJson, "--to", migratedSqlite]);
     const migrateRes = JSON.parse(migrateOut.slice(migrateOut.indexOf("{")));
     assert.equal(migrateRes.ok, true);
     assert.equal(migrateRes.deepFieldCheck, true);
     assert.equal(migrateRes.verifiedVectors, 18);
     assert.equal(migrateRes.minVectorCosine, 1);
 
-    const verifyOut = runNode([tsxCli, migrateScript, "--from", syntheticJson, "--to", migratedSqlite, "--verify-only"]);
+    const verifyOut = runNode([...tsxArgs, migrateScript, "--from", syntheticJson, "--to", migratedSqlite, "--verify-only"]);
     const verifyRes = JSON.parse(verifyOut.slice(verifyOut.indexOf("{")));
     assert.equal(verifyRes.ok, true);
 
@@ -493,7 +387,7 @@ async function main() {
     mutated.claims[0].status = "approved";
     writeFileSync(mutatedJson, JSON.stringify(mutated), "utf8");
 
-    const failVerify = runNodeAllowFail([tsxCli, migrateScript, "--from", mutatedJson, "--to", migratedSqlite, "--verify-only"]);
+    const failVerify = runNodeAllowFail([...tsxArgs, migrateScript, "--from", mutatedJson, "--to", migratedSqlite, "--verify-only"]);
     assert.notEqual(failVerify.status, 0, "源数据业务字段被修改后 --verify-only 必须返回非零退出码");
     const failJson = JSON.parse(failVerify.stdout.slice(failVerify.stdout.indexOf("{")));
     assert.equal(failJson.ok, false);
@@ -591,7 +485,7 @@ async function main() {
     runNode([backupScript, "restore", "--offline-confirmed", "--from", bakRes.backupFile, "--to", multiProcSqlite]);
 
     await Promise.all(["A", "B"].map((tag) => new Promise((resolve, reject) => {
-      const p = spawn(process.execPath, [tsxCli, workerScript], {
+      const p = spawn(process.execPath, [...tsxArgs, workerScript], {
         env: {
           ...process.env,
           CAMPUS_STORAGE_ENGINE: "sqlite",
@@ -639,12 +533,13 @@ async function main() {
       const crossKey = "idem-cross-process-0001";
       const crossPayload = {
         type: "found",
-        title: "跨进程幂等测试银色U盘",
+        title: "跨进程幂等测试银色公路车",
         description: "用于验证两个独立服务进程同时收到同一幂等键时仅执行一次。",
-        category: "电子数码",
+        category: "公路车",
         location: "教学楼",
         campusPlaceId: "hongwen",
         contactInfo: "13700001111",
+        secretHint: "车架号后四位 7712",
       };
       const [cp1, cp2] = await Promise.all([
         fetch(`${baseUrl}/api/items`, {
@@ -696,7 +591,7 @@ async function main() {
       }
       run().catch((err) => { console.error(err); process.exit(1); });
     `, "utf8");
-    runNode([tsxCli, errTestScript], {
+    runNode([...tsxArgs, errTestScript], {
       CAMPUS_STORAGE_ENGINE: "sqlite",
       CAMPUS_SQLITE_FILE: errTestSqlite,
       CAMPUS_DATA_FILE: "",
@@ -733,7 +628,7 @@ async function main() {
       assert.equal(summary.running, 0);
       e3.close();
     `, "utf8");
-    runNode([tsxCli, jobRecScript]);
+    runNode([...tsxArgs, jobRecScript]);
 
     // 14. Idempotency Lease-Expiry Split-Brain Fencing: expired owner MUST roll back its business write and NOT create duplicate items!
     const fenceSqlite = join(tempDir, "fencing.sqlite");
@@ -1008,10 +903,59 @@ async function main() {
 
         ve1.close();
         ve2.close();
+
+        // 17. P1-06 Corrupt-Row Safe Migration Test: invalid status in v6 parking_violations MUST fail & roll back (zero silent drop!)
+        const badMigPath = ${JSON.stringify(join(tempDir, "bad-v6-migration.sqlite"))};
+        const badRaw = new rawMod.DatabaseSync(badMigPath);
+        const { SQLITE_MIGRATIONS } = await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "src", "lib", "db", "migrations.ts")).href)});
+        badRaw.exec("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL);");
+        for (const m of SQLITE_MIGRATIONS.filter((entry) => entry.version <= 6)) {
+          badRaw.exec(m.sql);
+          badRaw.prepare("INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)").run(m.version, m.name, t0);
+        }
+        // Disable check temporarily via a malformed legacy table without CHECK (simulating corrupt row)
+        badRaw.exec("DROP TABLE parking_violations;");
+        badRaw.exec("CREATE TABLE parking_violations (id TEXT PRIMARY KEY, reporter_id TEXT NOT NULL, campus_place_id TEXT, location_label TEXT NOT NULL, violation_type TEXT NOT NULL, description TEXT, image_url TEXT, status TEXT NOT NULL, created_at TEXT NOT NULL, resolved_at TEXT);");
+        badRaw.prepare("INSERT INTO parking_violations (id, reporter_id, location_label, violation_type, status, created_at) VALUES ('corrupt-v1', 'demo:loser', '图书馆', '堵通道', 'INVALID_STATUS', ?)").run(t0);
+        badRaw.close();
+
+        let badMigThrew = false;
+        try {
+          const brokenEngine = new SqliteEngine(badMigPath);
+          brokenEngine.close();
+        } catch {
+          badMigThrew = true;
+        }
+        assert.equal(badMigThrew, true, "P1-06: 异常状态记录在 v7 迁移时必须报错回滚，绝不可静默丢弃");
+        const verifyRolledBack = new rawMod.DatabaseSync(badMigPath);
+        const keptCount = verifyRolledBack.prepare("SELECT COUNT(*) AS c FROM parking_violations WHERE id = 'corrupt-v1'").get();
+        verifyRolledBack.close();
+        assert.equal(Number(keptCount.c), 1, "P1-06: 迁移回滚后原表记录必须完整保留");
+
+        // 18. P1-03 Legacy 64-Hex Session Actor Migration (v7 -> v8) MUST hash raw session IDs and preserve ownership!
+        const legacyPath = ${JSON.stringify(join(tempDir, "legacy-v7-actors.sqlite"))};
+        const legacyRaw = new rawMod.DatabaseSync(legacyPath);
+        const legacyCookie = "a".repeat(64);
+        legacyRaw.exec("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL);");
+        for (const m of SQLITE_MIGRATIONS.filter((entry) => entry.version <= 7)) {
+          legacyRaw.exec(m.sql);
+          legacyRaw.prepare("INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)").run(m.version, m.name, t0);
+        }
+        legacyRaw.prepare("INSERT INTO bikes (id, owner_id, brand, vehicle_type, color, frame_number, messages_json, created_at) VALUES ('legacy-bike-1', ?, '老版本捷安特', '山地车', '白色', 'OLD20250001', '[]', ?)").run(legacyCookie + ":loser", t0);
+        legacyRaw.prepare("INSERT INTO agent_tasks (id, session_id, intent, details_json, clues_json, initial_json, updates_json, seq) VALUES ('legacy-task-1', ?, 'lost', '{}', '{}', '[]', '[]', 0)").run(legacyCookie);
+        legacyRaw.close();
+
+        const upgradedEngine = new SqliteEngine(legacyPath);
+        const { sessionActorKey } = await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "src", "lib", "domain", "actor-key.ts")).href)});
+        const expectedKey = sessionActorKey(legacyCookie);
+        const upgradedSnap = upgradedEngine.readSnapshot();
+        assert.equal(upgradedSnap.bikes?.find((b) => b.id === "legacy-bike-1")?.ownerId, expectedKey + ":loser", "P1-03: 旧车主车辆 ownerId 必须自动迁移为哈希身份并保留归属");
+        assert.equal(upgradedSnap.agentTasks?.find((t) => t.id === "legacy-task-1")?.session, expectedKey, "P1-03: 旧小智任务 session_id 必须自动迁移为哈希身份");
+        upgradedEngine.close();
       }
       run().catch((err) => { console.error(err); process.exit(1); });
     `, "utf8");
-    runNode([tsxCli, fenceScript], {
+    runNode([...tsxArgs, fenceScript], {
       CAMPUS_STORAGE_ENGINE: "sqlite",
       CAMPUS_SQLITE_FILE: fenceSqlite,
       CAMPUS_DATA_FILE: "",

@@ -1,9 +1,11 @@
+import "server-only";
 import { recordAiCall } from "@/lib/domain/telemetry";
 
 interface Prompt {
   instruction: string;
   text: string;
   image?: string;
+  maxTokens?: number;
   onFailure?: (reason: string) => void;
 }
 
@@ -11,7 +13,7 @@ const BASE_URL = "https://open.bigmodel.cn/api/paas/v4";
 const TEXT_TIMEOUT_MS = 7000;
 const VISION_TIMEOUT_MS = 10000;
 
-export async function requestAiJson({ instruction, text, image, onFailure }: Prompt): Promise<unknown> {
+export async function requestAiJson({ instruction, text, image, maxTokens, onFailure }: Prompt): Promise<unknown> {
   const startedAt = Date.now();
   const key = process.env.ZHIPU_API_KEY?.trim();
   if (!key) {
@@ -39,7 +41,7 @@ export async function requestAiJson({ instruction, text, image, onFailure }: Pro
           },
         ],
         temperature: 0.2,
-        max_tokens: 900,
+        max_tokens: maxTokens ?? 600,
       }),
       redirect: "error",
       cache: "no-store",

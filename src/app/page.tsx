@@ -1,31 +1,52 @@
-import { CampusBoard } from "@/components/campus-board";
-import { listItemsPage } from "@/lib/db/item-query";
+import { moveAlerts } from "@/lib/db/move-alerts";
+import { demoSession, isDemoModeEnabled, sessionActorKey } from "@/app/api/_session";
+import { HomeWorkbench } from "@/components/home-workbench";
+import { publicViolation, publicZombie } from "@/lib/db/public-governance";
 import { readDatabase } from "@/lib/db/store";
-import {
-  CAMPUS_LOCATIONS, ITEM_CATEGORIES, ITEM_PAGE_SIZE, ITEM_STATUSES, POST_TYPES, campusPlace, type ItemsQuery,
-} from "@/types/api";
+import { computeParkingZoneStats } from "@/lib/parking-zones";
 
 export const dynamic = "force-dynamic";
 
-type SearchParams = Record<string, string | string[] | undefined>;
+async function loadSnapshot() {
+  const data = await readDatabase();
+  return { ...data, now: Date.now() };
+}
 
-export default async function Home({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const params = await searchParams;
-  const initialQuery: ItemsQuery = {
-    type: POST_TYPES.find((value) => value === params.type),
-    location: CAMPUS_LOCATIONS.find((value) => value === params.location),
-    campusPlaceId: campusPlace(params.campusPlaceId)?.id,
-    category: ITEM_CATEGORIES.find((value) => value === params.category),
-    status: ITEM_STATUSES.find((value) => value === params.status),
-    q: typeof params.q === "string" ? params.q.trim().slice(0, 160) : undefined,
-  };
-  const { items } = await readDatabase();
-  const initialData = listItemsPage(items, { ...initialQuery, limit: ITEM_PAGE_SIZE });
+export default async function Home() {
+  const [{ now, items, relocations=[], bikes = [], violations = [], zombies = [] }, rawSession] = await Promise.all([
+    loadSnapshot(),
+    demoSession(),
+  ]);
+  const zones = computeParkingZoneStats(items, bikes, violations);
+  const demoMode = isDemoModeEnabled();
+
+  // Scope student pending move-request count strictly to bikes visible to THIS session (matching /archive).
+  const ownerKey = rawSession ? `${sessionActorKey(rawSession)}:loser` : undefined;
+  const studentBikes = ownerKey
+    ? bikes.filter((b) => b.ownerId === ownerKey || b.id === "demo-bike-giant-01")
+    : bikes.filter((b) => b.id === "demo-bike-giant-01");
+  const isPendingMove = (m: { kind?: string; status?: string }) =>
+    m.kind === "move_request" && (!m.status || m.status === "pending");
+  const myPendingMoveRequests = studentBikes.reduce(
+    (sum, b) => sum + (b.messages ?? []).filter(isPendingMove).length,
+    0,
+  );
+  const campusPendingMoveRequests = bikes.reduce(
+    (sum, b) => sum + (b.messages ?? []).filter(isPendingMove).length,
+    0,
+  );
+
   return (
-    <CampusBoard
-      key={JSON.stringify(initialQuery)}
-      initialQuery={initialQuery}
-      initialData={initialData}
+    <HomeWorkbench
+      now={now}
+      alertCount={ownerKey?moveAlerts(studentBikes,relocations).length:0}
+      demoMode={demoMode}
+      registeredCount={bikes.length}
+      myPendingMoveRequests={myPendingMoveRequests}
+      campusPendingMoveRequests={campusPendingMoveRequests}
+      zones={zones}
+      violations={violations.map(publicViolation)}
+      zombies={zombies.map(publicZombie)}
     />
   );
 }

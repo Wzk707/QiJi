@@ -17,15 +17,6 @@ function normalizeNumerals(text: string): string {
     .replace(/([一二两三四五六七八九十])(楼|排|号|点|时)/gu, (_, d: string, unit: string) => `${cnDigits[d] ?? d}${unit}`);
 }
 
-function extractColorFamily(text: string): string | undefined {
-  const match = text.match(/(鹅黄|柠檬黄|米白|奶白|深蓝|浅蓝|天蓝|宝蓝|藏青|透明|[红橙黄绿蓝紫黑白灰粉棕褐金银青])/u)?.[1];
-  if (!match) return undefined;
-  if (match.includes("黄")) return "黄";
-  if (match.includes("蓝") || match === "藏青") return "蓝";
-  if (match.includes("白")) return "白";
-  return match;
-}
-
 export function verificationDetails(secretHint: string): string[][] {
   return secretHint.split(/[；;\n]+/u)
     .map((part) => part.split("|").map((answer) => answer.trim()).filter((answer) => normalizeText(answer).length > 0))
@@ -94,70 +85,5 @@ export function privateVerification(record: StoredItem) {
     if (values.some(value => seen.has(value))) return false;
     values.forEach(value => seen.add(value));
     return true;
-  });
-}
-
-export function clearVerificationAnswer(item: PublicItem, value: string) {
-  return !isRejectedUncertainty(value) && !isPublicVerificationAnswer(item, value);
-}
-
-function charBigrams(text: string): string[] {
-  const clean = text.replace(/[\s，。、；：！？""''（）()\-—]/gu, "");
-  if (clean.length < 2) return clean ? [clean] : [];
-  const result: string[] = [];
-  for (let i = 0; i < clean.length - 1; i++) result.push(clean.slice(i, i + 2));
-  return [...new Set(result)];
-}
-
-function fuzzyCanonical(text: string): string {
-  return simplifyAnswer(text)
-    .replace(/([红橙黄绿蓝紫黑白灰粉棕褐金银青])色/gu, "$1")
-    .replace(/^(?:伞内|伞面|伞柄|盒底|杯底|杯套|帽檐|封底|夹层|卡套|镜腿|金属壳|钥匙圈上?|内侧|外侧|底部|顶部|表面|里面|里侧)+/u, "")
-    .replace(/^有/u, "");
-}
-
-export function singleClueMatch(reference: string, submitted: string): boolean {
-  if (isRejectedUncertainty(submitted)) return false;
-  const ref = simplifyAnswer(reference);
-  const ans = simplifyAnswer(submitted);
-  if (!ref || !ans || genericClue.test(ans) || plainColor.test(ans)) return false;
-  if (ref === ans) return true;
-
-  // Prevent opposite color descriptions or conflicting concrete numbers (e.g. "第3排" vs "第4排", "9点半" vs "8点半") from fuzzy-matching.
-  const refColor = extractColorFamily(ref);
-  const ansColor = extractColorFamily(ans);
-  if (refColor && ansColor && refColor !== ansColor) return false;
-  const refNums = ref.match(/\d+/g);
-  const ansNums = ans.match(/\d+/g);
-  if (refNums && ansNums && !refNums.some((num) => ansNums.includes(num))) return false;
-
-  const refCore = fuzzyCanonical(reference);
-  const ansCore = fuzzyCanonical(submitted);
-
-  // Substring containment for natural paraphrases (e.g. "伞内有红五角星" vs "红色五角星贴纸", "西边书架第三排" vs "靠近西侧书架第3排").
-  for (const [a, b] of [[ref, ans], [refCore, ansCore]] as const) {
-    const shorter = Math.min(a.length, b.length);
-    if (shorter >= 3 && (a.includes(b) || b.includes(a))) return true;
-  }
-
-  // Bigram overlap for flexible word order / minor wording differences (e.g. "昨晚9点半" vs "昨晚闭馆前约9点半").
-  const refBigrams = charBigrams(refCore || ref);
-  const ansBigrams = charBigrams(ansCore || ans);
-  if (refBigrams.length >= 2 && ansBigrams.length >= 2) {
-    const refSet = new Set(refBigrams);
-    const shared = ansBigrams.filter((bg) => refSet.has(bg)).length;
-    const coverage = shared / Math.min(refBigrams.length, ansBigrams.length);
-    if (shared >= 2 && coverage >= 0.55) return true;
-  }
-  return false;
-}
-
-export function answersMatch(secretHint: string | undefined, answers: string[]): boolean {
-  if (!secretHint) return false;
-  const details = verificationDetails(secretHint);
-  return details.length > 0 && details.length === answers.length && details.every((aliases, index) => {
-    const submitted = answers[index];
-    if (isRejectedUncertainty(submitted)) return false;
-    return aliases.some((alias) => singleClueMatch(alias, submitted));
   });
 }
