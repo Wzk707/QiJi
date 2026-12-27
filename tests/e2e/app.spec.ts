@@ -139,6 +139,19 @@ test.describe("骑迹核心 UI", () => {
     expect(searches).toBe(1);
   });
 
+  test("小智重复查车只保留一处挪车操作，登记直达表单",async({page})=>{
+    await page.goto("/agent");
+    const move=page.getByRole("button",{name:"我已挪走",exact:true});
+    await expect(move).toHaveCount(1);
+    await page.getByLabel("咨询小智").fill("我的车不见了");
+    await page.getByRole("button",{name:"发送",exact:true}).click();
+    await expect(page.getByRole("button",{name:"选择照片"})).toBeVisible();
+    await expect(move).toHaveCount(1);
+    await page.getByRole("button",{name:"我的车辆",exact:true}).click();
+    await page.getByRole("link",{name:/登记车辆/}).click();
+    await expect(page.locator("form").getByText(/车架号/)).toBeVisible();
+  });
+
   test("小智按管理员任务提供后续操作", async ({page})=>{
     await page.addInitScript(()=>sessionStorage.setItem("campus:demo-role","admin"));
     await page.goto("/agent");
@@ -146,7 +159,7 @@ test.describe("骑迹核心 UI", () => {
     await expect(services.getByRole("button")).toHaveCount(4);
     await services.getByText("工单跟进").click();
     await page.getByRole("button",{name:/逾期工单/}).click();
-    await expect(page.getByText(/超过 24 小时未结案/)).toBeVisible();
+    await expect(page.getByText(/满 24 小时未结案/)).toBeVisible();
     await services.getByText("迁移管理").click();
     await expect(page.getByRole("link",{name:/发布公告/})).toBeVisible();
     await services.getByText("治理报告").click();

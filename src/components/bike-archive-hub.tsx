@@ -17,7 +17,7 @@ import { ConfirmDialog } from "./confirm-dialog";
 import { useDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
 
-export function BikeArchiveHub() {
+export function BikeArchiveHub({register=false}:{register?:boolean}) {
   const role = useDemoRole();
   const router = useRouter();
   useEffect(()=>{
@@ -26,15 +26,15 @@ export function BikeArchiveHub() {
   if(role==="admin") return <main id="campus-content" className="campus-width py-5">
     <Link href="/manage?view=fleet">进入全校车辆档案 ›</Link>
   </main>;
-  return <OwnerArchive key={role} role={role}/>;
+  return <OwnerArchive key={role} role={role} register={register}/>;
 }
 
-function OwnerArchive({role}:{role:"loser"|"finder"}) {
+function OwnerArchive({role,register}:{register:boolean;role:"loser"|"finder"}) {
   const [bikes, setBikes] = useState<OwnerBikeProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [showAdd, setShowAdd] = useState(false);
+  const [showAdd, setShowAdd] = useState(register);
   const [qrOpenId, setQrOpenId] = useState<string>();
   const [busyId, setBusyId] = useState<string>();
   const [moveTarget, setMoveTarget] = useState<{ bikeId: string; messageId: string }>();

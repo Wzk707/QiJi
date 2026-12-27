@@ -74,6 +74,12 @@ function Conversation({role, start}: {role: DemoRole; start?: string}) {
     } finally {setBusy(false);}
   }
 
+  // Keep the action only on the newest occurrence of each reminder.
+  const lastMove = new Map<string,number>();
+  turns.forEach((turn,i)=>turn.rows.forEach(row=>{
+    if(row.move) lastMove.set(row.move.messageId,i);
+  }));
+
   async function copy(turn:Turn) {
     try {
       await navigator.clipboard.writeText([turn.text,...turn.rows.filter(r=>r.detail).map(r=>r.title+" "+r.detail)].join("\n"));
@@ -109,7 +115,7 @@ function Conversation({role, start}: {role: DemoRole; start?: string}) {
               const line = "flex min-h-12 items-center justify-between gap-3 py-2";
               return row.href ? <Link key={n} href={row.href} className={line}>{content}<span className="text-xl text-campus-brand">›</span></Link> :
                 <div key={n} className={line}>{content}
-                  {!admin && row.move && <button className="shrink-0 py-3 font-semibold text-campus-brand" disabled={busy||done.includes(row.move.messageId)}
+                  {!admin && row.move && lastMove.get(row.move.messageId)===i && <button className="shrink-0 py-3 font-semibold text-campus-brand" disabled={busy||done.includes(row.move.messageId)}
                     onClick={()=>{if(!busy)setPendingMove({question:"我已挪走 · "+row.title,move:row.move!});}}>{done.includes(row.move.messageId)?"已响应":"我已挪走"}</button>}
                 </div>;
             })}

@@ -372,7 +372,7 @@ try {
   assert(!(await service(studentA,"治理月报")).text.includes("重复关联车辆"),"staff report scope");
   assert((await service(admin,"本周哪里违停最多？")).text.includes("本周报告"),"weekly briefing");
   assert((await service(studentA,"我的车不见了")).rows.some(r=>r.href==="/moves?photo=1"),"missing bike lookup");
-  assert((await service(studentA,"找不到停车位")).rows.some(r=>r.href==="/bikes?tab=zones"),"parking lookup");
+  assert((await service(studentA,"找不到停车位")).rows.some(r=>r.href?.startsWith("/bikes?tab=zones#pz-")),"parking lookup");
   assert((await service(studentA,"我昨天把车停在弘文楼，今天不见了")).rows.some(r=>r.href==="/moves/"+saved.id),"assistant batch lookup");
   assert(!(await service(studentA,"我在图书馆找不到车")).rows.some(r=>r.href==="/moves/"+saved.id),"place filtering");
   const context = (await service(studentA,"昨天在弘文楼找不到车")).filters;
@@ -381,9 +381,14 @@ try {
   const lookup = await service(studentA,"查找车辆");
   assert(lookup.rows[0].href==="/moves?photo=1" && lookup.rows[1].href==="/moves","combined search");
   assert((await followup("昨天停在弘文楼",lookup.filters)).rows.some(r=>r.href==="/moves/"+saved.id),"location after lookup");
-  assert((await followup("东区哪里可以停车",lookup.filters)).rows.some(r=>r.href==="/bikes?tab=zones"),"switch from lookup to parking");
+  assert((await followup("东区哪里可以停车",lookup.filters)).rows.some(r=>r.href?.startsWith("/bikes?tab=zones#pz-")),"switch from lookup to parking");
   const pendingTickets = await service(admin,"工单跟进");
   assert(pendingTickets.text.startsWith("待处理") && pendingTickets.rows.every(r=>r.detail.includes("待处理")),"pending only");
+  for(const range of ["今天","本周","上月","本月"]){
+    const reply=await service(admin,range+"待处理工单");
+    assert(reply.text.startsWith(range+"新建 · 待处理") && reply.rows.every(r=>r.detail.includes("待处理")),range+" scoped pending");
+  }
+  assert((await service(admin,"上月逾期工单")).text.startsWith("上月新建 · 满 24"),"overdue before report");
   const east = await followup("那东区呢",context);
   const afternoon = await followup("有没有下午三点以后的",east.filters);
   assert(afternoon.filters.zone==="东区" && !afternoon.filters.place && afternoon.filters.hour===15 && afternoon.filters.from===context.from,"context retained");

@@ -9,7 +9,7 @@ import { BikePhoto } from "./bike-photo";
 import { ConfirmDialog } from "./confirm-dialog";
 import { preparePhoto, supportedPhotos } from "@/lib/item-photo";
 import {
-  CAMPUS_PLACES, CAMPUS_ZONES,
+  campusPlace, CAMPUS_PLACES, CAMPUS_ZONES,
   type CampusPlaceId, type CampusZone,
 } from "@/types/api";
 import {
@@ -34,7 +34,7 @@ const ZOMBIE_STAGE_META: Record<ZombieStage, { label: string; next?: ZombieStage
   cleared: { label: "已清理归档", cls: "bg-campus-soft text-campus-brand border-campus-line" },
 };
 
-export function BikesHub({ filter, initialTab = "violations", draft }: { filter?:string; initialTab?: Tab; draft?: { place?: CampusPlaceId; type?: ViolationType; description?: string } }) {
+export function BikesHub({ location, since, filter, initialTab = "violations", draft }: { location?:CampusPlaceId; since?:number; filter?:string; initialTab?: Tab; draft?: { place?: CampusPlaceId; type?: ViolationType; description?: string } }) {
   const role = useDemoRole();
   const [tab, setTab] = useState<Tab>(initialTab);
   const [zoneFilter, setZoneFilter] = useState<CampusZone | "全部">("全部");
@@ -256,7 +256,10 @@ export function BikesHub({ filter, initialTab = "violations", draft }: { filter?
   const openViolations = violations.filter((v) => v.status !== "resolved").length;
   const admin=role==="admin";
   const scope=admin ? filter : undefined;
+  const selectedPlace = admin ? campusPlace(location) : undefined;
+  const locationQuery = selectedPlace ? "&place="+encodeURIComponent(selectedPlace.id)+(since?"&since="+since:"") : "";
   const filtered=violations.filter(v=>{
+    if(selectedPlace && (v.campusPlaceId!==selectedPlace.id || (since && Date.parse(v.createdAt)<since))) return false;
     if(scope==="overdue") return v.status!=="resolved" && clock-Date.parse(v.createdAt)>=86400000;
     if(scope==="open") return v.status!=="resolved";
     if(scope==="pending" || scope==="notified" || scope==="resolved") return v.status===scope;
@@ -317,12 +320,16 @@ export function BikesHub({ filter, initialTab = "violations", draft }: { filter?
       <div className="campus-width space-y-4 py-4 pb-12 sm:py-6">
         {admin ? tab!=="zones" && <nav aria-label="状态筛选" className="flex justify-between gap-0.5 sm:justify-start sm:gap-2">
           {choices.map(([value,label])=><Link key={value} aria-current={(scope??"")===value?"page":undefined}
-            href={"/bikes?tab="+tab+(value?"&filter="+value:"")}
+            href={"/bikes?tab="+tab+(value?"&filter="+value:"")+locationQuery}
             className="flex min-h-10 items-center whitespace-nowrap rounded-lg px-1.5 text-xs sm:px-3 sm:text-sm text-campus-muted aria-[current=page]:bg-campus-soft aria-[current=page]:text-campus-brand">{label}</Link>)}
         </nav> : <Link href="/moves" className="campus-panel flex items-center justify-between px-4 py-3.5 text-sm font-semibold text-campus-ink transition-colors hover:border-campus-brand/40">
           <span>车辆迁移公告</span>
           <span className="text-xs font-semibold text-campus-brand">查询去向 ›</span>
         </Link>}
+        {selectedPlace && <div className="flex items-center justify-between gap-2 text-sm">
+          <span>{selectedPlace.label}{since && " · "+new Date(since).toLocaleDateString("zh-CN",{timeZone:"Asia/Shanghai"})+" 起"}</span>
+          <Link className="shrink-0 py-2 text-campus-brand" href="/bikes">清除筛选</Link>
+        </div>}
         {error && <p role="alert" className="rounded-xl border border-[#6b2f38] bg-[#2b1a20] px-3.5 py-2.5 text-xs font-medium text-[#ff9aa2]">{error}</p>}
         {notice && <p role="status" className="rounded-xl border border-campus-line bg-campus-soft px-3.5 py-2.5 text-xs font-medium text-campus-brand">{notice}</p>}
 
@@ -645,7 +652,7 @@ export function BikesHub({ filter, initialTab = "violations", draft }: { filter?
                     ? "bg-campus-terra-soft text-campus-terra border-campus-terra-line"
                     : "bg-campus-soft text-campus-brand border-campus-line";
                 return (
-                  <li id={zone.id} key={zone.id} className="campus-panel flex flex-col justify-between gap-2.5 p-4">
+                  <li id={zone.id} key={zone.id} className="target:ring-2 target:ring-campus-brand campus-panel flex flex-col justify-between gap-2.5 p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <span className="text-[11px] font-semibold text-campus-brand">{zone.zone} · {zone.location}</span>
