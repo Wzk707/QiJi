@@ -117,7 +117,9 @@ test.describe("骑迹核心 UI", () => {
     let searches=0;
     page.on("request",r=>{if(r.url().endsWith("/api/relocations/search")) searches++;});
     await page.goto("/agent");
-    await page.getByRole("button",{name:"照片找车",exact:true}).click();
+    const services=page.getByRole("group",{name:"常用服务"});
+    await expect(services.getByRole("button")).toHaveCount(4);
+    await services.getByRole("button",{name:"查找车辆",exact:true}).click();
     const choose=page.getByRole("button",{name:"选择照片",exact:true});
     const open=async()=>{
       const event=page.waitForEvent("filechooser");
@@ -135,6 +137,21 @@ test.describe("骑迹核心 UI", () => {
     await expect(page.getByRole("log").getByRole("button",{name:"重新选择照片"})).toBeVisible();
     await expect(page).toHaveURL(/agent$/);
     expect(searches).toBe(1);
+  });
+
+  test("小智按管理员任务提供后续操作", async ({page})=>{
+    await page.addInitScript(()=>sessionStorage.setItem("campus:demo-role","admin"));
+    await page.goto("/agent");
+    const services=page.getByRole("group",{name:"常用服务"});
+    await expect(services.getByRole("button")).toHaveCount(4);
+    await services.getByText("工单跟进").click();
+    await page.getByRole("button",{name:/逾期工单/}).click();
+    await expect(page.getByText(/超过 24 小时未结案/)).toBeVisible();
+    await services.getByText("迁移管理").click();
+    await expect(page.getByRole("link",{name:/发布公告/})).toBeVisible();
+    await services.getByText("治理报告").click();
+    await page.getByRole("button",{name:/本周报告/}).click();
+    await expect(page.getByText(/本周报告 · 新增/)).toBeVisible();
   });
 
   test("管理员视角可进入工作台车辆档案与治理月报", async ({ page }) => {

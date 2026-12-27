@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { campusApi, getErrorMessage } from "@/lib/api-client";
-import { student, staff, type ServiceReply, type ServiceRow } from "@/types/service";
+import { type ServiceReply, type ServiceRow } from "@/types/service";
 import type { DemoRole } from "@/types/api";
 import { useDemoRole } from "./demo-shell";
 import { SearchPhoto } from "./search-photo";
@@ -18,12 +18,22 @@ type Turn = ServiceReply & { question?: string; id?: number };
 
 function Conversation({role, start}: {role: DemoRole; start?: string}) {
   const admin = role === "admin";
-  const first = admin ? (start==="overdue"?"逾期工单":"今日简报") : start === "lost" ? "车辆去向" : start === "progress" ? "上报进度" : "挪车提醒";
+  const first = admin ? (start==="overdue"?"逾期工单":"治理报告") : start === "lost" ? "查找车辆" : start === "progress" ? "上报进度" : "挪车提醒";
   const [turns,setTurns] = useState<Turn[]>([]);
   const [busy,setBusy] = useState(true);
-  const [expanded,setExpanded]=useState(false);
-  const primary=admin?["今日简报","逾期工单","重点巡查","发布公告"]:["车辆去向","照片找车","违停上报","上报进度"];
-  const shortcuts=expanded?[...primary,...(admin?staff:student).filter(t=>!primary.includes(t))]:primary;
+  const groups = admin ? [
+    ["工单跟进","逾期工单","公示到期"],
+    ["巡查建议","重复违停"],
+    ["迁移管理"],
+    ["治理报告","本周报告","治理月报"],
+  ] : [
+    ["查找车辆"],
+    ["我的车辆","挪车提醒"],
+    ["违停上报","上报进度"],
+    ["停车推荐"],
+  ];
+  const current = turns.length ? turns.at(-1)?.question ?? first : "";
+  const related = groups.find(group=>group.includes(current));
   const [input,setInput] = useState("");
   const [done,setDone] = useState<string[]>([]);
   const [feedback,setFeedback] = useState("");
@@ -74,15 +84,11 @@ function Conversation({role, start}: {role: DemoRole; start?: string}) {
   return <main id="campus-content" tabIndex={-1} className="campus-width">
     <div className="mx-auto flex min-h-[calc(100dvh-9rem)] max-w-3xl flex-col gap-4 py-4">
       <header className="flex items-center justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="campus-page-title">小智</h1>
-          <p className="campus-page-desc">车辆、上报、迁移与治理报告，随时问小智</p>
-        </div>
-        <button aria-expanded={expanded} className="ml-auto shrink-0 py-2 text-sm text-campus-muted" onClick={()=>setExpanded(!expanded)}>{expanded?"收起服务":"全部服务"}</button>
+        <h1 className="campus-page-title">小智</h1>
         <button disabled={busy} onClick={()=>{setTurns([]); setInput(""); setFeedback("");}} className="px-2 py-3 text-sm text-campus-brand">清空</button>
       </header>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {shortcuts.map(tool=><button key={tool} disabled={busy} onClick={()=>void ask(tool)}
+      <div role="group" aria-label="常用服务" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {groups.map(([tool])=><button key={tool} disabled={busy} onClick={()=>void ask(tool)}
           className="min-h-11 rounded-xl border border-campus-line bg-campus-panel text-sm font-medium text-campus-ink transition-colors hover:border-campus-brand hover:bg-campus-soft hover:text-campus-brand disabled:opacity-60">{tool}</button>)}
       </div>
       <ol role="log" aria-label="小智服务" className="grow space-y-5 text-sm leading-6 [overflow-wrap:anywhere]">
@@ -90,6 +96,12 @@ function Conversation({role, start}: {role: DemoRole; start?: string}) {
           {turn.question && <p className="mb-3 ml-auto w-fit max-w-[86%] rounded-2xl rounded-tr-sm bg-campus-brand px-4 py-2.5 text-campus-on-accent shadow-xs">{turn.question}</p>}
           <section className="campus-panel max-w-xl divide-y divide-campus-line px-4">
             <p className="py-3 font-semibold">{turn.text}</p>
+            {i===turns.length-1 && related && related.length>1 && (
+              <div className="flex flex-wrap gap-x-5">
+                {related.slice(1).filter(label=>label!==current).map(label=>
+                  <button key={label} disabled={busy} className="min-h-11 font-medium text-campus-brand" onClick={()=>void ask(label)}>{label} ›</button>)}
+              </div>
+            )}
             {turn.rows.map((row,n)=>{
               if(!admin && row.href==="/moves?photo=1") return <SearchPhoto key={n} inline/>;
               const content = <span className="min-w-0"><strong className="block">{row.title}</strong>

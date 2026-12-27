@@ -378,6 +378,12 @@ try {
   const context = (await service(studentA,"昨天在弘文楼找不到车")).filters;
   const followup = async(message,filters)=> fetch(BASE+"/api/agent/service",{method:"POST",
     headers:{cookie:studentA,"content-type":"application/json"},body:JSON.stringify({message,filters})}).then(r=>r.json());
+  const lookup = await service(studentA,"查找车辆");
+  assert(lookup.rows[0].href==="/moves?photo=1" && lookup.rows[1].href==="/moves","combined search");
+  assert((await followup("昨天停在弘文楼",lookup.filters)).rows.some(r=>r.href==="/moves/"+saved.id),"location after lookup");
+  assert((await followup("东区哪里可以停车",lookup.filters)).rows.some(r=>r.href==="/bikes?tab=zones"),"switch from lookup to parking");
+  const pendingTickets = await service(admin,"工单跟进");
+  assert(pendingTickets.text.startsWith("待处理") && pendingTickets.rows.every(r=>r.detail.includes("待处理")),"pending only");
   const east = await followup("那东区呢",context);
   const afternoon = await followup("有没有下午三点以后的",east.filters);
   assert(afternoon.filters.zone==="东区" && !afternoon.filters.place && afternoon.filters.hour===15 && afternoon.filters.from===context.from,"context retained");
