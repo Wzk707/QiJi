@@ -29,6 +29,9 @@ export function OperationsDesk(props:Props) {
   </main>;
 }
 
+// Next can replace history.state while navigating. Keep only an opaque key in the URL.
+const fleetVisits=new Map<string,{query:string;scope:string;y:number}>();
+
 function Desk({view,suggested,previous}:Props) {
   const [data,setData] = useState<Operations>();
   const [loaded,setLoaded] = useState(-1);
@@ -37,22 +40,20 @@ function Desk({view,suggested,previous}:Props) {
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState("");
   const [error,setError] = useState("");
-  // Keep the search private to this history entry, including across a router remount.
-  const [saved]=useState(()=>view==="fleet" && typeof window!=="undefined" ? window.history.state?.fleetList as
-    {query:string; scope:string; y:number}|undefined : undefined);
-  const [query,setQuery] = useState(saved?.query??"");
   const params=useSearchParams();
+  const saved=view==="fleet"?fleetVisits.get(params.get("visit")??""):undefined;
+  const [query,setQuery] = useState(saved?.query??"");
   const [filter,setFilter] = useState(suggested.length?"建议":params.get("mine")==="1"?"我领取的":"未领取");
   const [scope,setScope]=useState(saved?.scope??params.get("filter")??"all");
   const focused=params.get("bike");
   const ready=!!data;
   useEffect(()=>{
     if(view!=="fleet" || focused || !ready) return;
-    const entry=history.state?.fleetList;
+    const entry=saved;
     if(!entry) return;
     const frame=requestAnimationFrame(()=>window.scrollTo(0,entry.y));
     return ()=>cancelAnimationFrame(frame);
-  },[view,focused,ready]);
+  },[view,focused,ready,saved]);
   const recent=new Map<string,number>();
   if(data && view==="fleet") for(const t of data.tickets){
     const age=data.now-Date.parse(t.createdAt);
@@ -60,16 +61,23 @@ function Desk({view,suggested,previous}:Props) {
       recent.set(t.linkedBikeId,(recent.get(t.linkedBikeId)??0)+1);
   }
   function toggleBike(id?:string){
-    if(!id && history.state?.fromFleet){ history.back(); return; }
     const url=new URL(location.href);
-    if(id) url.searchParams.set("bike",id);
-    else url.searchParams.delete("bike");
-    if(id) {
-      history.replaceState({fleetList:{query,scope,y:window.scrollY}},"",location.href);
-      history.pushState({fromFleet:true},"",url);
-      window.scrollTo(0,0);
+    if(!id){
+      if(saved) history.back();
+      else {
+        url.searchParams.delete("bike");
+        history.replaceState(null,"",url);
+      }
+      return;
     }
-    else history.replaceState(null,"",url);
+    const visit=crypto.getRandomValues(new Uint32Array(3)).join("-");
+    fleetVisits.set(visit,{query,scope,y:window.scrollY});
+    if(fleetVisits.size>20) fleetVisits.delete(fleetVisits.keys().next().value!);
+    url.searchParams.set("visit",visit);
+    history.replaceState(null,"",url);
+    url.searchParams.set("bike",id);
+    history.pushState(null,"",url);
+    window.scrollTo(0,0);
   }
   const [selected,setSelected] = useState<string[]>(suggested);
   useEffect(()=>{

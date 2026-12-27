@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 
 import type { DemoRole } from "@/types/api";
@@ -208,7 +208,11 @@ export function DemoShell({ children, demoMode = true }: { children: ReactNode; 
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
+  const router=useRouter();
   function switchRole(next: DemoRole) {
+    if(next!=="admin" && location.pathname==="/manage"){
+      router.replace(new URLSearchParams(location.search).get("view")==="fleet"?"/archive":"/");
+    }
     setStoredRole(next);
     setToast(`已切换至「${roleNames[next]}」视角`);
     window.clearTimeout(toastTimer.current);

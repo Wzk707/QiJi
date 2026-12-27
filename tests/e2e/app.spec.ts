@@ -80,7 +80,9 @@ test.describe("骑迹核心 UI", () => {
     await expect(page).toHaveURL(/view=patrol/);
     await expect(active).toHaveText("治理");
     await nav.getByText("档案").click();
-    const search=page.getByRole("searchbox");
+    // Both patrol and fleet have a searchbox. Wait for the fleet view to mount.
+    await expect(page.getByRole("heading",{name:"全校车辆档案"})).toBeVisible();
+    const search=page.getByPlaceholder("搜索车型、车主、学号或登记编号");
     await search.fill("捷安特");
     await page.getByRole("button",{name:/捷安特/}).first().click();
     await expect(page.getByText("最近动态")).toBeVisible();
@@ -93,6 +95,46 @@ test.describe("骑迹核心 UI", () => {
     await page.getByRole("link",{name:"治理月报"}).click();
     await expect(page.getByRole("button",{name:"导出 PDF"})).toBeVisible();
     await expect(active).toHaveText("管理");
+  });
+
+  test("切换身份后车主操作仅保留在学生档案", async ({page})=>{
+    await page.goto("/archive");
+    const ownerActions=page.getByRole("button",{name:/我已挪走|确认已挪车|登记车辆|二维码贴纸/});
+    await expect(page.getByRole("button",{name:"我已挪走"}).first()).toBeVisible();
+    await switchRole(page,"管理员视角");
+    await expect(page).toHaveURL(/manage[?]view=fleet/);
+    await expect(page.getByRole("heading",{name:"全校车辆档案"})).toBeVisible();
+    await expect(ownerActions).toHaveCount(0);
+    await page.goto("/archive");
+    await expect(page).toHaveURL(/manage[?]view=fleet/);
+    await expect(ownerActions).toHaveCount(0);
+    await switchRole(page,"学生视角");
+    await expect(page).toHaveURL(/archive$/);
+    await expect(page.getByRole("button",{name:"我已挪走"}).first()).toBeVisible();
+  });
+
+  test("小智照片找车在对话内选图、取消和重新查找", async ({page})=>{
+    let searches=0;
+    page.on("request",r=>{if(r.url().endsWith("/api/relocations/search")) searches++;});
+    await page.goto("/agent");
+    await page.getByRole("button",{name:"照片找车",exact:true}).click();
+    const choose=page.getByRole("button",{name:"选择照片",exact:true});
+    const open=async()=>{
+      const event=page.waitForEvent("filechooser");
+      await choose.click();
+      return event;
+    };
+    await (await open()).setFiles([]);
+    await expect(page).toHaveURL(/agent$/);
+    await expect(choose).toBeVisible();
+    expect(searches).toBe(0);
+    const buffer=await page.locator("h1").screenshot();
+    const response=page.waitForResponse(r=>r.url().endsWith("/api/relocations/search"));
+    await (await open()).setFiles({name:"bike.png",mimeType:"image/png",buffer});
+    expect((await response).status()).toBe(200);
+    await expect(page.getByRole("log").getByRole("button",{name:"重新选择照片"})).toBeVisible();
+    await expect(page).toHaveURL(/agent$/);
+    expect(searches).toBe(1);
   });
 
   test("管理员视角可进入工作台车辆档案与治理月报", async ({ page }) => {
