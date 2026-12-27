@@ -3,6 +3,7 @@
 import { governanceReport } from "@/lib/governance-report";
 import type { ReactNode } from "react";
 import { ManagementLayout } from "./management-layout";
+import { BikeScanner } from "./bike-scanner";
 import Link from "next/link";
 import type { ParkingZoneStat, PublicViolation, PublicZombie } from "@/types/bike";
 import { LatestMoves } from "./moves";
@@ -131,36 +132,37 @@ export function HomeWorkbench({
       )}
 
       {!isAdmin&&alertCount>0&&<Link href="/me" className="block rounded-xl bg-campus-soft p-4 text-sm font-bold text-campus-brand">你有 {alertCount} 条迁移提醒 · 查看详情 ›</Link>}
-      {/* 3 Clean Editorial Quick Actions (Unified Single Card, Fine Forest-Green Icons) */}
       <section aria-label="核心服务">
-        <div className="campus-panel grid grid-cols-3 divide-x divide-campus-line overflow-hidden">
-          <Link href={isAdmin ? "/moves?new=1" : "/archive"} className="flex min-w-0 flex-col items-center gap-1.5 px-2 py-3.5 text-center transition-colors hover:bg-campus-bg sm:flex-row sm:justify-center sm:gap-2.5 sm:px-4 sm:py-4 sm:text-left">
+        <div className={`campus-panel grid divide-x divide-campus-line overflow-hidden ${isAdmin?"grid-cols-3":"grid-cols-4"}`}>
+          <Link href={isAdmin ? "/moves?new=1" : "/archive"} className="flex min-w-0 flex-col items-center gap-1.5 px-1 py-3.5 text-center transition-colors hover:bg-campus-bg lg:flex-row lg:justify-center lg:gap-2.5 lg:px-4 lg:py-4 lg:text-left">
             <span className="shrink-0 text-campus-brand" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8.5 10h7M8.5 14h4.5" /></svg>
             </span>
             <span className="min-w-0">
               <strong className="block truncate text-xs font-bold text-campus-ink sm:text-sm">{isAdmin ? "批量迁移" : "车辆登记"}</strong>
-              <span className="hidden truncate text-xs text-campus-muted sm:block">{isAdmin ? "关联工单并发布" : "二维码挪车贴纸"}</span>
+              <span className="hidden truncate text-xs text-campus-muted lg:block">{isAdmin ? "关联工单并发布" : "二维码挪车贴纸"}</span>
             </span>
           </Link>
 
-          <Link href={isAdmin?"/bikes":"/bikes?report=1"} className="flex min-w-0 flex-col items-center gap-1.5 px-2 py-3.5 text-center transition-colors hover:bg-campus-bg sm:flex-row sm:justify-center sm:gap-2.5 sm:px-4 sm:py-4 sm:text-left">
+          {!isAdmin && <BikeScanner />}
+
+          <Link href={isAdmin?"/bikes":"/bikes?report=1"} className="flex min-w-0 flex-col items-center gap-1.5 px-1 py-3.5 text-center transition-colors hover:bg-campus-bg lg:flex-row lg:justify-center lg:gap-2.5 lg:px-4 lg:py-4 lg:text-left">
             <span className="shrink-0 text-campus-brand" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></svg>
             </span>
             <span className="min-w-0">
-              <strong className="block truncate text-xs font-bold text-campus-ink sm:text-sm">{isAdmin?"处理违停":"拍违停上报"}</strong>
-              <span className="hidden truncate text-xs text-campus-muted sm:block">{isAdmin?"核查待办工单":"上传现场照片"}</span>
+              <strong className="block truncate text-xs font-bold text-campus-ink sm:text-sm">{isAdmin?"处理违停":"违停上报"}</strong>
+              <span className="hidden truncate text-xs text-campus-muted lg:block">{isAdmin?"核查待办工单":"上传现场照片"}</span>
             </span>
           </Link>
 
-          <Link href="/bikes?tab=zombies" className="flex min-w-0 flex-col items-center gap-1.5 px-2 py-3.5 text-center transition-colors hover:bg-campus-bg sm:flex-row sm:justify-center sm:gap-2.5 sm:px-4 sm:py-4 sm:text-left">
+          <Link href="/bikes?tab=zombies" className="flex min-w-0 flex-col items-center gap-1.5 px-1 py-3.5 text-center transition-colors hover:bg-campus-bg lg:flex-row lg:justify-center lg:gap-2.5 lg:px-4 lg:py-4 lg:text-left">
             <span className="shrink-0 text-campus-brand" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>
             </span>
             <span className="min-w-0">
               <strong className="block truncate text-xs font-bold text-campus-ink sm:text-sm">{isAdmin ? "僵尸车清理" : "僵尸车上报"}</strong>
-              <span className="hidden truncate text-xs text-campus-muted sm:block">公示与暂存</span>
+              <span className="hidden truncate text-xs text-campus-muted lg:block">公示与暂存</span>
             </span>
           </Link>
         </div>
