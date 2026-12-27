@@ -112,7 +112,9 @@ function getOrOpenSqlite(): SqliteEngine | undefined {
   if (!storage.sqlite) {
     try {
       storage.sqlite = new SqliteEngine(config.file);
-    } catch {
+    } catch (error) {
+      // Migration/integrity/schema failures must surface; only true file I/O failures degrade to memory.
+      if (!isStorageIoError(error)) throw error;
       switchToMemory("SQLite");
       return undefined;
     }
@@ -246,7 +248,8 @@ async function save(database: Database): Promise<void> {
     if (!engine) return;
     try {
       engine.writeSnapshot(database);
-    } catch {
+    } catch (error) {
+      if (!isStorageIoError(error)) throw error;
       switchToMemory("SQLite");
     }
     return;
@@ -254,7 +257,8 @@ async function save(database: Database): Promise<void> {
 
   try {
     await writeJson(config.file, database);
-  } catch {
+  } catch (error) {
+    if (!isStorageIoError(error)) throw error;
     switchToMemory("JSON");
   }
 }
@@ -281,7 +285,8 @@ async function load(): Promise<Database> {
         storage.snapshot = structuredClone(database);
       }
       return database;
-    } catch {
+    } catch (error) {
+      if (!isStorageIoError(error)) throw error;
       switchToMemory("SQLite");
       const database = restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
       return database;
@@ -307,7 +312,16 @@ async function load(): Promise<Database> {
     return database;
   } catch (error) {
     storage.fileStamp = undefined;
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") switchToMemory("JSON");
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") {
+      const database = restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
+      if (!storage.snapshot) await save(database);
+      return database;
+    }
+    // Only real file I/O failures degrade to memory; corrupt/invalid JSON must surface instead of
+    // silently running on a throwaway in-memory copy of the data.
+    if (!isStorageIoError(error)) throw error;
+    switchToMemory("JSON");
     const database = restoreClaimState(structuredClone(storage.snapshot ?? await initialDatabase()));
     if (!storage.snapshot) await save(database);
     return database;
@@ -354,10 +368,11 @@ export interface UpdateDatabaseOptions<T> {
 function isStorageIoError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   const code = (error as NodeJS.ErrnoException).code;
-  if (typeof code === "string" && /^(?:ERR_SQLITE_|SQLITE_|EACCES|EROFS|ENOSPC|EIO|ENOENT|EPERM|EMFILE)/i.test(code)) {
+  if (typeof code === "string" && /^(?:ERR_SQLITE_(?:BUSY|LOCKED|IOERR|FULL|READONLY|CANTOPEN|PERM|PROTOCOL|NOTADB)|EACCES|EROFS|ENOSPC|EIO|ENOENT|EPERM|EMFILE|EBUSY|ETXTBSY)$/i.test(code)) {
     return true;
   }
-  return /sqlite|database is locked|readonly database|disk i\/o|no space left/i.test(error.message);
+  // Do not treat generic SQLite constraint/schema/corruption errors as recoverable I/O failures.
+  return /sqlite_(?:busy|locked|ioerr|full|readonly|cantopen|perm|protocol|notadb)|database is locked|database table is locked|attempt to write a readonly database|readonly database|disk i\/o error|database or disk is full|unable to open database file|no space left on device/i.test(error.message);
 }
 
 export function updateDatabase<T>(

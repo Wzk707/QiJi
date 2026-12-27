@@ -46,8 +46,8 @@ flowchart TD
 优先级：`CAMPUS_STORAGE_ENGINE=json` 强制 JSON；否则 `=sqlite`、设置 `CAMPUS_SQLITE_FILE` 或 `CAMPUS_DATA_FILE` 以 `.sqlite/.sqlite3/.db` 结尾时尝试 SQLite，且要求 `node:sqlite` 可用，否则退回 JSON。
 
 - 默认数据目录：本地 `data/`（Vercel 为 `tmpdir()/zhixun-campus`）；默认文件 `data/campus.sqlite` / `data/campus.json`。
-- **SQLite**：`busy_timeout=5000`、`journal_mode=WAL`、`synchronous=NORMAL`、`foreign_keys=ON`；启动按 `schema_migrations` 执行迁移，已有迁移先 `quick_check`；写操作使用 `BEGIN IMMEDIATE` 单写事务，事务内重读最新快照；业务回调异常原样抛出回滚，不会误降级，仅在 SQLite/文件 I/O 故障时 `switchToMemory()`。
-- **JSON**：临时文件 + 原子替换，文件权限 `0600`；读写失败降级为进程内存。
+- **SQLite**：`busy_timeout=5000`、`journal_mode=WAL`、`synchronous=NORMAL`、`foreign_keys=ON`；启动按 `schema_migrations` 执行迁移，已有迁移先 `quick_check`；写操作使用 `BEGIN IMMEDIATE` 单写事务，事务内重读最新快照；`writeSnapshotLocked` 按行对比基线快照，只对新增/变更/删除的行执行 upsert 或 delete（不再整表 DELETE 后全量重写）；`readSnapshot` 基于 `PRAGMA data_version` 缓存从数据库重读并归一化的快照（返回 `structuredClone` 隔离副本，本连接任意事务提交或回滚后失效）；业务回调异常原样抛出回滚，不会误降级，仅在 SQLite/文件 I/O 故障时 `switchToMemory()`。
+- **JSON**：临时文件 + 原子替换，文件权限 `0600`；仅文件 I/O 失败时降级为进程内存，JSON 解析/格式错误会显式抛出而不会静默切到内存副本。
 - **空 SQLite 初始化**：优先导入同目录兼容 JSON（`version=1`、`items`/`claims` 为数组且 `items.length>0`），否则使用 `seed.ts` 种子；同时同步 `seed-embeddings.json` 缓存。
 - **历史兼容**：`restoreClaimState()` 仍处理旧 64 位会话/actor ID、旧 `automatic` claims 与 `verifying` 状态；`agentTasks` 最多保留 50 条、`claimNotices` 最多 200 条。
 - `storageMode()` 返回 `file | memory`；诊断接口可看到 `engine`、`schemaVersion`、`journalMode`。
