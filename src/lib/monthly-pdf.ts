@@ -37,7 +37,7 @@ function singlePage(canvas:HTMLCanvasElement) {
   return new Blob(pdf,{type:"application/pdf"});
 }
 
-export function exportMonthlyPdf(d:MonthlyData) {
+export function exportMonthlyPdf(d:MonthlyData, preview=false) {
   const canvas=document.createElement("canvas");
   canvas.width=595*3;
   canvas.height=842*3;
@@ -84,6 +84,10 @@ export function exportMonthlyPdf(d:MonthlyData) {
   rect(42,776,511,1,"#d5dfd9");
   text("截至 "+d.cutoff+"    ·    结案率按当月新增工单的当前状态计算",42,797,9,muted);
   text("1 / 1",527,797,9,muted);
+  if(preview) {
+    const file=new File([singlePage(canvas)],"骑迹-治理月报-"+d.month+".pdf",{type:"application/pdf"});
+    return {file,image:canvas.toDataURL("image/jpeg",0.95)};
+  }
   const url=URL.createObjectURL(singlePage(canvas));
   const link=document.createElement("a");
   link.href=url;

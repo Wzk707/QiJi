@@ -3,6 +3,7 @@
 import { campusApi } from "@/lib/api-client";
 import { BikePhoto } from "./bike-photo";
 import { BikeHistory } from "./bike-history";
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { exportMonthlyPdf } from "@/lib/monthly-pdf";
@@ -95,7 +96,7 @@ function Desk({view,suggested,previous}:Props) {
     {error && <p role="alert" className="text-campus-terra">{error}</p>}
     {message && <p role="status" className="text-campus-brand">{message}</p>}
     {!data && !error && <p role="status">正在加载…</p>}
-    {data && view==="report" && <Report data={data} previous={previous}/>}
+    {data && view==="report" && <Report key={String(previous)+":"+data.now} data={data} previous={previous}/>}
     {data && view==="fleet" && <>
       {search}
       <section className="campus-panel divide-y divide-campus-line px-4 text-sm">
@@ -187,6 +188,7 @@ function Desk({view,suggested,previous}:Props) {
 }
 
 function Report({data,previous}:{data:Operations;previous:boolean}) {
+  const [preview,setPreview]=useState<ReturnType<typeof exportMonthlyPdf>>();
   const [exportHint,setExportHint]=useState("");
   const report=governanceReport(data.tickets,data.now,previous);
   const prior=governanceReport(data.tickets,data.now,true);
@@ -199,19 +201,39 @@ function Report({data,previous}:{data:Operations;previous:boolean}) {
       <Link className={action+" flex items-center"} href={"/manage?view=report&period="+(previous?"current":"previous")}>{previous?"查看本月":"查看上月"} ›</Link>
       <button className="campus-button" type="button" onClick={()=>{
         try {
-          exportMonthlyPdf({
+          const result=exportMonthlyPdf({
             month:report.title, total:volume, closed:report.closed, repeated:report.repeated.length,
             prior:previous?undefined:priorVolume, cutoff:time(new Date(data.now).toISOString()),
             feedback:patrols.length, batches:moves.length, moved:moves.reduce((n,m)=>n+m.count,0),
             rows:report.places.slice(0,10).map(g=>({name:report.label(g[0]),count:g.length})),
-          });
-          setExportHint("若未下载，请用系统浏览器打开月报后导出。");
+          }, /MicroMessenger/i.test(navigator.userAgent));
+          setPreview(result);
+          setExportHint(result?"":"若未下载，请用系统浏览器打开月报后导出。");
         } catch {
           setExportHint("导出失败，请换用系统浏览器重试。");
         }
       }}>导出 PDF</button>
     </div>
-    {exportHint && <p role="status" className="text-sm text-campus-muted print:hidden">{exportHint}</p>}
+    {preview && <section className="space-y-3 print:hidden">
+      <div className="flex flex-wrap items-center gap-3">
+        {navigator.canShare?.({files:[preview.file]}) && <button className={action} onClick={async()=>{
+          try { await navigator.share({files:[preview.file]}); }
+          catch(e){ if(!(e instanceof Error && e.name==="AbortError")) setExportHint("分享失败，请复制月报链接。"); }
+        }}>分享 PDF</button>}
+        <button type="button" className={action} onClick={async()=>{
+          const link=location.origin+"/manage?view=report&period="+(previous?"previous":"current");
+          try {
+            await navigator.clipboard.writeText(link);
+            setExportHint("已复制月报链接，请粘贴到浏览器地址栏。");
+          } catch { setExportHint(link); }
+        }}>复制月报链接</button>
+        <button type="button" className={action+" ml-auto"} onClick={()=>{setPreview(undefined);setExportHint("");}}>收起</button>
+      </div>
+      <p className="text-sm text-campus-muted">长按图片保存。下载 PDF 可复制链接到浏览器，切换管理员视角后导出。</p>
+      {exportHint && <p role="status" className="break-all select-text text-sm">{exportHint}</p>}
+      <Image unoptimized src={preview.image} width={1785} height={2526} alt="治理月报图片" className="w-full rounded-lg"/>
+    </section>}
+    {!preview && exportHint && <p role="status" className="text-sm text-campus-muted print:hidden">{exportHint}</p>}
     <section className="governance-report campus-panel space-y-4 p-5 text-sm leading-7">
       <h2 className="font-bold">PTU 校园自行车管理平台</h2>
       <p>{report.summary}</p>
