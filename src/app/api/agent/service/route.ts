@@ -174,7 +174,11 @@ export function POST(request: Request) {
     if(tool==="上报进度"){
       const reports = violations.flatMap(v=>[v,...(v.reports??[])].filter(r=>r.reporterId===user.session+":loser" || r.reporterId===user.session+":finder")
         .map(r=>({title:r.locationLabel,detail:stamp(r.createdAt)+" · "+r.violationType+" · "+(r.id!==v.id?"已合并 · ":"")+status[v.status]+(v.resolutionNote?" · "+v.resolutionNote:""),href:"/bikes#"+v.id})));
-      const cases = [...new Map(reports.map(r=>[r.href,r])).values()];
+      const seen = new Map<string, ServiceRow>();
+      for (const r of reports) {
+        if (!seen.has(r.href)) seen.set(r.href, r);
+      }
+      const cases = [...seen.values()];
       return reply("你提交了 "+reports.length+" 条上报，涉及 "+cases.length+" 张工单。",cases);
     }
     if(tool==="违停上报"){

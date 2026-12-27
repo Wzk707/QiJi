@@ -90,6 +90,12 @@
   transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
 }
 
+.campus-panel:target,
+.campus-panel[data-active="true"] {
+  border-color: var(--color-campus-brand);
+  box-shadow: 0 0 0 2px var(--color-campus-brand), var(--shadow-card);
+}
+
 .campus-page-title {
   font-size: clamp(1.45rem, 1.2rem + 1vw, 1.95rem);
   font-weight: 760;

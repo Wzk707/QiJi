@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { GovernanceNav } from "./management-layout";
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { campusApi, getErrorMessage } from "@/lib/api-client";
 import { BikePhoto } from "./bike-photo";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -20,6 +20,13 @@ import { useDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
 
 type Tab = "violations" | "zombies" | "zones";
+
+function subscribeHash(onStoreChange: () => void) {
+  window.addEventListener("hashchange", onStoreChange);
+  return () => window.removeEventListener("hashchange", onStoreChange);
+}
+const getHashSnapshot = () => window.location.hash.slice(1);
+const getHashServerSnapshot = () => "";
 
 const VIOLATION_STATUS_META: Record<PublicViolation["status"], { label: string; cls: string }> = {
   pending: { label: "待处理", cls: "bg-campus-terra-soft text-campus-terra border-campus-terra-line" },
@@ -81,9 +88,10 @@ export function BikesHub({ location, since, filter, initialTab = "violations", d
   const [zPhoto, setZPhoto] = useState<string>();
   const zFileRef = useRef<HTMLInputElement>(null);
 
+  const activeHash = useSyncExternalStore(subscribeHash, getHashSnapshot, getHashServerSnapshot);
   useEffect(() => {
-    if (!loading && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView({block:"center"});
-  }, [loading]);
+    if (!loading && activeHash) document.getElementById(activeHash)?.scrollIntoView({block:"center"});
+  }, [loading, activeHash, tab]);
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -357,8 +365,8 @@ export function BikesHub({ location, since, filter, initialTab = "violations", d
             </div>
 
             {role === "admin" && !scope && pairs.map(pair => {
-              const first = violations.find(v => v.id === pair.primary);
-              const second = violations.find(v => v.id === pair.duplicate);
+              const first = filtered.find(v => v.id === pair.primary);
+              const second = filtered.find(v => v.id === pair.duplicate);
               if (!first || !second) return null;
               return <section key={pair.duplicate} className="campus-panel space-y-3 p-4">
                 <h3 className="font-bold">疑似重复 · {first.violationType}</h3>
@@ -423,7 +431,7 @@ export function BikesHub({ location, since, filter, initialTab = "violations", d
             )}
 
             <ul className="space-y-2.5">
-              {!filtered.length && <li className="py-8 text-center text-sm text-campus-muted">{role==="admin"?(scope?"当前筛选无工单":"暂无违停工单"):"暂无违停上报"}</li>}
+              {!filtered.length && <li className="py-8 text-center text-sm text-campus-muted">{role==="admin"?(scope||selectedPlace?"当前筛选无工单":"暂无违停工单"):"暂无违停上报"}</li>}
               {filtered.map((v) => {
                 const meta = VIOLATION_STATUS_META[v.status];
                 const selectingNotify = notifyDraft?.violationId === v.id;
@@ -652,7 +660,7 @@ export function BikesHub({ location, since, filter, initialTab = "violations", d
                     ? "bg-campus-terra-soft text-campus-terra border-campus-terra-line"
                     : "bg-campus-soft text-campus-brand border-campus-line";
                 return (
-                  <li id={zone.id} key={zone.id} className="target:ring-2 target:ring-campus-brand campus-panel flex flex-col justify-between gap-2.5 p-4">
+                  <li id={zone.id} key={zone.id} data-active={activeHash === zone.id ? "true" : undefined} className="campus-panel flex flex-col justify-between gap-2.5 p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <span className="text-[11px] font-semibold text-campus-brand">{zone.zone} · {zone.location}</span>
