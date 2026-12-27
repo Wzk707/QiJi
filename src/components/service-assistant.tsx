@@ -69,8 +69,11 @@ function Conversation({role, start}: {role: DemoRole; start?: string}) {
 
   return <main id="campus-content" tabIndex={-1} className="campus-width">
     <div className="mx-auto flex min-h-[calc(100dvh-9rem)] max-w-3xl flex-col gap-4 py-4">
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">小智</h1>
+      <header className="flex items-center justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="campus-page-title">小智</h1>
+          <p className="campus-page-desc">车辆、上报、迁移与治理报告，随时问小智</p>
+        </div>
         <button aria-expanded={expanded} className="ml-auto shrink-0 py-2 text-sm text-campus-muted" onClick={()=>setExpanded(!expanded)}>{expanded?"收起服务":"全部服务"}</button>
         <button disabled={busy} onClick={()=>{setTurns([]); setInput(""); setFeedback("");}} className="px-2 py-3 text-sm text-campus-brand">清空</button>
       </header>

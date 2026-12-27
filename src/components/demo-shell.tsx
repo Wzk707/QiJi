@@ -253,7 +253,7 @@ export function DemoShell({ children, demoMode = true }: { children: ReactNode; 
               </span>
               <span className="flex items-center gap-2">
                 <span className="brand-title text-[17px] font-bold tracking-tight text-campus-ink">骑迹</span>
-                <span className="h-3.5 w-px bg-campus-line" aria-hidden="true" />
+                <span className="brand-divider h-3.5 w-px bg-campus-line" aria-hidden="true" />
                 <span className="brand-sub text-xs font-medium text-campus-muted">PTU 校园骑行</span>
               </span>
             </Link>

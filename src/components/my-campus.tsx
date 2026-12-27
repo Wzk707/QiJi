@@ -61,8 +61,9 @@ function MyCampusView({ role }: { role: DemoRole }) {
       {/* Warm Editorial Profile Header Band with Discreet Role Switcher */}
       <section className="navy-band py-4 sm:py-5" aria-label="账户与视角">
         <div className="campus-width flex items-center justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-campus-ink">{roleTitles[role]}</h1>
+          <div className="min-w-0 space-y-1">
+            <h1 className="campus-page-title">{roleTitles[role]}</h1>
+            {role === "admin" && <p className="campus-page-desc">管理入口、站内通知与系统运行状态</p>}
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -83,7 +84,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
           ]:[
             ["我的车辆","/archive",counts?.bikeCount],["待挪车","/archive",counts?.pendingMoves],
             ["上报进度","/agent?service=progress",counts?.reportCount],["车辆去向","/agent?service=lost"]
-          ]).map(([label,href,count])=><Link key={label} href={String(href)} className="flex justify-between py-4">{label}<span className="text-campus-brand">{count} ›</span></Link>)}
+          ]).map(([label,href,count])=><Link key={label} href={String(href)} className="flex justify-between py-4 transition-colors hover:text-campus-brand">{label}<span className="text-campus-brand">{count} ›</span></Link>)}
         </div>
         {role==="admin"?<LatestMoves/>:<section className="campus-panel divide-y divide-campus-line px-4">
           <h2 className="py-3 font-bold">我的迁移提醒</h2>

@@ -55,8 +55,11 @@ export function Moves({notices,place,compose,photo}:{notices:Relocation[];place?
   const visible = notices.filter(n=>(!zone||campusPlace(n.placeId)?.zone===zone)&&(!origin||n.placeId===origin)
     &&(!date||campusDate(n.movedAt).startsWith(date))&&n.destination.includes(dest.trim()));
   return <main id="campus-content" className="campus-width space-y-4 py-4">
-    <header className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-xl font-bold">车辆迁移公告</h1>
+    <header className="flex flex-wrap items-end justify-between gap-3 pt-1">
+      <div className="space-y-1">
+        <h1 className="campus-page-title">车辆迁移公告</h1>
+        <p className="campus-page-desc">按地点、日期或现场照片，快速查找集中迁移车辆的暂存去向</p>
+      </div>
       {(admin||notices.length>0||photo)&&<Link className="campus-button text-sm" href={compose||photo?"/moves":admin?"/moves?new=1":"/moves?photo=1"}>
         {compose||photo?"全部公告":admin?"发布公告":"用照片找车"}</Link>}
     </header>

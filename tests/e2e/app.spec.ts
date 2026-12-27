@@ -17,7 +17,7 @@ test.describe("骑迹核心 UI", () => {
     await expect(page).toHaveTitle(/骑迹/);
     await expect(page.locator("header.app-header")).toBeVisible();
     await expect(page.locator("#demo-role")).toContainText("学生视角");
-    await expect(page.getByRole("heading", { level: 1, name: "骑行服务" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "骑行服务" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /车辆登记/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "扫码挪车" })).toBeVisible();
     await expect(page.getByRole("link", { name: /违停上报/ })).toBeVisible();
@@ -43,12 +43,13 @@ test.describe("骑迹核心 UI", () => {
     await expect(page.getByRole("navigation", { name: "主要导航" }).getByRole("link", { name: "管理台" })).toBeVisible();
 
     await switchRole(page, "学生视角");
-    await expect(page.getByRole("heading", { level: 1, name: "骑行服务" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "骑行服务" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /车辆登记/ })).toBeVisible();
   });
 
   test("学生可进入上报、迁移公告与小智页面", async ({ page }) => {
     await page.goto("/bikes");
-    await expect(page.getByRole("heading", { level: 1, name: "校园上报" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "校园上报" })).toHaveCount(0);
     await expect(page.getByRole("tab", { name: /违停上报/ })).toBeVisible();
     await expect(page.getByRole("tab", { name: /僵尸车上报/ })).toBeVisible();
     await expect(page.getByRole("tab", { name: "停放指引" })).toBeVisible();
@@ -98,6 +99,31 @@ test.describe("骑迹核心 UI", () => {
 
     await mobileNav.getByRole("link", { name: "上报" }).click();
     await expect(page).toHaveURL(/\/bikes$/);
-    await expect(page.getByRole("heading", { level: 1, name: "校园上报" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "校园上报" })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: /违停上报/ })).toBeVisible();
+  });
+
+  test("窄屏页面无横向溢出且悬浮岛完整可见", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 780 });
+
+    for (const path of ["/", "/bikes", "/moves", "/agent", "/archive", "/me"]) {
+      await page.goto(path);
+      const island = page.locator("nav.app-nav--mobile");
+      await expect(island, `${path} 应显示底部悬浮岛`).toBeVisible();
+      await expect(page.locator("#demo-role"), `${path} 应显示顶部视角切换`).toBeVisible();
+
+      const layout = await page.evaluate(() => {
+        const nav = document.querySelector("nav.app-nav--mobile")?.getBoundingClientRect();
+        return {
+          clientWidth: document.documentElement.clientWidth,
+          scrollWidth: document.documentElement.scrollWidth,
+          navLeft: nav?.left ?? -1,
+          navRight: nav?.right ?? -1,
+        };
+      });
+      expect(layout.scrollWidth, `${path} 不应出现横向滚动`).toBeLessThanOrEqual(layout.clientWidth);
+      expect(layout.navLeft, `${path} 悬浮岛左侧不应超出视口`).toBeGreaterThanOrEqual(0);
+      expect(layout.navRight, `${path} 悬浮岛右侧不应超出视口`).toBeLessThanOrEqual(layout.clientWidth);
+    }
   });
 });

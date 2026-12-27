@@ -226,10 +226,15 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
   return (
     <main id="campus-content" tabIndex={-1}>
       <div className="border-b border-campus-line bg-campus-panel">
-        <div className="campus-width flex items-center justify-between gap-3 pt-3.5 pb-2">
-          <h1 className="text-lg font-bold tracking-tight text-campus-ink sm:text-xl">{role==="admin"?"停放治理":"校园上报"}</h1>
-        </div>
-        <div className="campus-width">
+        {role === "admin" && (
+          <div className="campus-width flex items-end justify-between gap-3 pt-4 pb-2 sm:pt-5">
+            <div className="space-y-1">
+              <h1 className="campus-page-title">停放治理</h1>
+              <p className="campus-page-desc">核实违停工单、推进僵尸车清理，查看全校停放区治理数据</p>
+            </div>
+          </div>
+        )}
+        <div className={`campus-width${role === "admin" ? "" : " pt-2"}`}>
           <div className="grid grid-cols-3 text-center text-xs font-semibold sm:inline-grid sm:w-auto sm:gap-6 sm:text-left" role="tablist" aria-label="治理模块">
             <button
               type="button"

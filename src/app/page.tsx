@@ -41,7 +41,6 @@ export default async function Home() {
       now={now}
       alertCount={ownerKey?moveAlerts(studentBikes,relocations).length:0}
       demoMode={demoMode}
-      registeredCount={bikes.length}
       myPendingMoveRequests={myPendingMoveRequests}
       campusPendingMoveRequests={campusPendingMoveRequests}
       zones={zones}

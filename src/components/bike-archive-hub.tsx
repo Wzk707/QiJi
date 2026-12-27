@@ -139,9 +139,12 @@ export function BikeArchiveHub() {
     <main id="campus-content" tabIndex={-1}>
       <section className="navy-band py-3.5 sm:py-4" aria-label="车辆电子档案">
         <div className="campus-width flex items-center justify-between gap-3">
-          <h1 className="text-lg font-bold tracking-tight text-campus-ink sm:text-xl">
-            {role === "admin" ? "全校车辆档案" : "我的车辆档案"}
-          </h1>
+          <div className="min-w-0 space-y-1">
+            <h1 className="campus-page-title">
+              {role === "admin" ? "全校车辆档案" : "我的车辆档案"}
+            </h1>
+            {role === "admin" && <p className="campus-page-desc">查看全校登记车辆、单车历程与档案信息</p>}
+          </div>
           <button
             type="button"
             className={showAdd ? "campus-button campus-button--secondary min-h-9 px-3.5 text-xs" : "campus-button min-h-9 px-3.5 text-xs"}
@@ -259,12 +262,12 @@ export function BikeArchiveHub() {
                   <div className="flex flex-wrap items-center gap-2 border-t border-campus-line/70 pt-2.5">
                     <button
                       type="button"
-                      className="campus-button campus-button--secondary min-h-8 px-3 text-xs"
+                      className="campus-button min-h-9 px-3.5 text-xs"
                       onClick={() => setQrOpenId(qrOpen ? undefined : bike.id)}
                     >
                       {qrOpen ? "收起二维码" : "二维码贴纸"}
                     </button>
-                    {role !== "admin" && <Link href="/agent?service=lost" className="campus-button campus-button--secondary min-h-8 px-3 text-xs">查迁移</Link>}
+                    {role !== "admin" && <Link href="/agent?service=lost" className="campus-button min-h-9 px-3.5 text-xs">查迁移</Link>}
                     {!bike.id.startsWith("demo-") && (
                       <button
                         type="button"
