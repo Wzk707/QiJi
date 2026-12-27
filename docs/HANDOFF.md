@@ -26,7 +26,7 @@
 ## 2. 本轮会话完成的功能与文档
 
 - **文档**：重写开源风格 `README.md`；新增本文件、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/DEPLOYMENT.md`、`docs/TESTING.md`、`docs/UI_GUIDELINES.md`、`docs/README.md`；重写 `BACKEND_HANDOFF.md`；更新 `AGENTS.md` 与 README 链接。
-- **遗留清理**：删除旧项目无引用组件/接口与样式；`api-client.ts`、`types/api.ts`、`types/claim.ts`、`discovery.ts` 清理旧导出；旧文档仅作为 legacy 保留，不再作为当前依据。
+- **遗留清理**：删除旧项目无引用组件/接口与样式；`api-client.ts`、`types/api.ts`、`types/claim.ts`、`discovery.ts` 清理旧导出；已清理旧文档和静态演示图片。
 - **测试体系**：接入 Vitest（功能/组件）与 Playwright（真实浏览器 UI），新增 `tests/unit`、`tests/ui`、`tests/e2e` 与 npm 测试脚本，并同步 README / `docs/TESTING.md`。
 - **UI / 交互**：深色 `#17161E` + `#CCF1F9` 配色；顶部栏全局视角切换与自定义下拉菜单；移动端毛玻璃悬浮岛底部导航与滑动指示胶囊；页面标题层级与移动端适配；精简掉学生端「骑行服务」「校园上报」标题、多余说明与顶部 `PTU ·` 小标签；档案页二维码/查迁移与登记车辆统一按钮；管理员首页移除「已登记车辆」列，待处理违停数字保持亮红；僵尸车排序与「上报已清理」；全站原生 `window.confirm` / `window.prompt` 替换为自定义 `ConfirmDialog`。
 - **注意**：若 `git status` 显示上述改动尚未提交，请先向用户确认后再提交或继续开发；提交前遵守 [AGENTS.md](../AGENTS.md) 门禁。
@@ -53,8 +53,8 @@ src/types/               api、bike、relocation、operations、service、agent�
 tests/                   unit/、ui/、e2e/
 scripts/                 smoke-api、test-enterprise、eval-ai-matching、verify-live、
                          deploy-check、db-backup、migrate-json-to-sqlite、rehearse、...
-docs/                    当前交接文档 + legacy 旧项目文档（见 docs/README.md）
-public/                  Qiji 图片资源（旧项目图片仍在，当前未被引用）
+docs/                    当前交接文档（见 docs/README.md）
+public/                  骑迹静态资源目录
 data/                    .gitignore 忽略；本地 SQLite/JSON 运行数据，勿提交
 ```
 
@@ -112,19 +112,18 @@ npm run eval:ai
 - 直接跑 `npm run test:ui` 前如 `npm run dev` 正在运行，先停止 3000 端口进程；测试脚本自身会自动清理并创建 `data/test-e2e.sqlite`。
 - `test:api` / `test:enterprise` 运行生产构建产物，修改源码后需重新 `build`；`verify:live` 为只读验收，需目标站点已启动。
 
-## 8. 文档地图与旧文档说明
+## 8. 文档地图
 
 - **当前有效文档**（见 [docs/README.md](README.md)）：
   - `README.md`：开源项目主页、功能、技术栈、脚本、部署概览。
   - `AGENTS.md`：协作规范、业务红线、工程门禁（修改代码前必读）。
   - `docs/HANDOFF.md`（本文件）：下一会话交接入口。
   - `docs/ARCHITECTURE.md`：架构、数据层、状态机、AI、目录与模块职责。
-  - `docs/API.md`：当前 API 分组、鉴权与错误约定（替代旧 `docs/api-contract.md`）。
+  - `docs/API.md`：当前 API 分组、鉴权与错误约定。
   - `docs/DEPLOYMENT.md`：部署、环境、进程守护、备份恢复与上线验收。
   - `docs/TESTING.md`：测试体系、命令、配置、覆盖与新增测试约定。
   - `docs/UI_GUIDELINES.md`：当前深色主题 Token、组件、页面与移动端规范。
   - `BACKEND_HANDOFF.md`：后端接口/存储/鉴权/脚本速查（重写版）。
-- **Legacy 旧项目文档**（位于 `docs/` 根下，仍保留但内容属于上一代项目，**不要作为当前实现依据**）：`docs/api-contract.md`、`docs/handoff-architecture.md`、`docs/handoff-rules.md`、`docs/需求文档.md`、`docs/开发与接口文档.md`、`docs/企业级架构设计与改造方案.md`、`docs/改造报告与答辩技术亮点.md`、`docs/演示动线与团队分工.md`、`docs/阿里云部署与更新指南.md`、`docs/claude-*.md`。详见 [docs/README.md](README.md)。
 
 ## 9. 已知技术债与下一步建议（按优先级）
 
@@ -132,9 +131,8 @@ npm run eval:ai
 2. **旧接口兼容边界**：`/api/claims` 与 `/api/claims/[id]` 为 410 历史兼容；其中 `[id]` 路由只导出 `PATCH`，实际 `GET` 可能返回 405，README 描述“统一 410”待校正；`/api/items`、`/api/items/[id]` 仍被 `verify:live`、`eval:ai`、`seed.ts`、迁移校验依赖，不能直接删除。`/api/agent`、`/api/ai/analyze-image`、`/api/ai/match` 当前 UI 无调用，属于保留/待接回能力。
 3. **旧数据/类型兼容**：`src/types/claim.ts`、`store.ts` 根结构 `items + claims`、`seed.ts` 的 `seedItems()` 仍承担旧兼容与演示数据，清理前必须同步迁移/验收脚本和测试。
 4. **正式模式前端角色暴露风险**：学生/管理员 UI 主要由客户端 `sessionStorage` + API 鉴权控制；正式模式下若客户端残留 admin，可能先渲染管理 UI 再收到 403，需实测并考虑服务端驱动角色或前端凭据门禁。
-5. **遗留资源与旧标识**：`package.json` 的 `name` 仍为 `zhixun-campus`；旧 `docs/claude-*.md` 与旧项目文档仍在仓库；`public/images` 旧图片未被当前代码引用；内部少量旧兼容字符串（如旧 schema CHECK、安全拦截词）保留时需注意命名合规不影响公开页面。
-6. **测试/开发体验**：`test:ui` 与本地 dev server 的 Next 16 dev 锁冲突，目前靠“先停 dev”规避；可考虑改造 Playwright webServer 或脚本自动检测端口占用。
-7. **进一步 UI/体验**：当前全站已统一深色极简与悬浮岛，可继续补充空状态插图/骨架屏统一、车辆注销二次确认接入 `ConfirmDialog`、管理端月报打印样式在真实打印机上的验证，以及 320px 之外更多页面（`/manage`、`/stats`）的窄屏回归。
+5. **测试/开发体验**：`test:ui` 与本地 dev server 的 Next 16 dev 锁冲突，目前靠“先停 dev”规避；可考虑改造 Playwright webServer 或脚本自动检测端口占用。
+6. **进一步 UI/体验**：当前全站已统一深色极简与悬浮岛，可继续补充空状态插图/骨架屏统一、车辆注销二次确认接入 `ConfirmDialog`、管理端月报打印样式在真实打印机上的验证，以及 320px 之外更多页面（`/manage`、`/stats`）的窄屏回归。
 
 ## 10. 交接前最后检查
 

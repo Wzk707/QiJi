@@ -446,9 +446,9 @@ npm run db:backup -- restore --offline-confirmed --from backups/campus-backup-<�
 ├── .env.example                 # 环境变量样例（敏感项均为空）
 ├── vitest.config.mts            # Vitest 功能 / 组件测试配置
 ├── playwright.config.ts         # Playwright 浏览器 UI 测试配置
-├── docs/                        # 交接、架构、API、测试、UI、部署文档（含 legacy 旧文档）
+├── docs/                        # 交接、架构、API、测试、UI、部署文档
 ├── tests/                       # unit / ui / e2e 自动化测试
-├── public/images/demo/          # 静态图片资源（部分属于旧项目遗留）
+├── public/                      # 静态资源目录
 ├── scripts/                     # 冒烟、企业级自测、迁移、备份、评估与验收脚本
 └── src/
     ├── app/
@@ -561,7 +561,7 @@ git commit -m "feat: 简明描述改动内容与原因"
 - [docs/UI_GUIDELINES.md](docs/UI_GUIDELINES.md)：深色主题 Token、组件与移动端 UI 规范
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)：部署、备份恢复与上线验收手册
 - [BACKEND_HANDOFF.md](BACKEND_HANDOFF.md)：后端接口与存储速查
-- [docs/README.md](docs/README.md)：文档索引与 legacy 旧文档说明
+- [docs/README.md](docs/README.md)：文档索引
 
 **致谢**：感谢 Next.js、React、Tailwind CSS、SQLite、sharp、qrcode、jsqr 等开源项目，以及智谱开放平台与阿里云百炼提供的模型能力。
 

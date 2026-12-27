@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const tempDir = mkdtempSync(join(tmpdir(), "zhixun-enterprise-"));
+const tempDir = mkdtempSync(join(tmpdir(), "qiji-enterprise-"));
 const sqliteFile = join(tempDir, "campus.sqlite");
 const syntheticJson = join(tempDir, "synthetic-campus.json");
 const mutatedJson = join(tempDir, "mutated-campus.json");

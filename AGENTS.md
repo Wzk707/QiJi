@@ -1,8 +1,8 @@
 # 骑迹 · PTU 校园自行车管理平台（协作规范）
 
-> **交接入口**：[docs/HANDOFF.md](docs/HANDOFF.md)（先读）· [docs/README.md](docs/README.md)（文档索引与 legacy 文档说明）  
+> **交接入口**：[docs/HANDOFF.md](docs/HANDOFF.md)（先读）· [docs/README.md](docs/README.md)（文档索引）
 > **配套文档**：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/API.md](docs/API.md) · [docs/TESTING.md](docs/TESTING.md) · [docs/UI_GUIDELINES.md](docs/UI_GUIDELINES.md) · [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) · [BACKEND_HANDOFF.md](BACKEND_HANDOFF.md)  
-> **当前分支**：`wzk`（跟踪 `origin/wzk`，远端 `https://github.com/Wzk707/QiJi.git`）；旧 `docs/` 根下未列入当前索引的文档属于上代项目 legacy 资料，勿作为实现依据。
+> **当前分支**：`wzk`（跟踪 `origin/wzk`，远端 `https://github.com/Wzk707/QiJi.git`）。
 
 ## 一、产品定位与核心主线
 - **产品名称**：骑迹（PTU 校园自行车管理平台）

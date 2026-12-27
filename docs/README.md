@@ -1,7 +1,6 @@
 # 骑迹 · 文档索引
 
 > 当前仓库：**骑迹 · PTU 校园自行车管理平台**（分支 `wzk`，远端 `https://github.com/Wzk707/QiJi.git`）。  
-> 本目录同时保留了上一代项目的旧文档；**当前开发只以下方「当前有效文档」为准**。
 
 ## 推荐阅读顺序（下一个会话）
 
@@ -27,19 +26,6 @@
 | [UI_GUIDELINES.md](UI_GUIDELINES.md) | 颜色 Token、排版、组件、页面与移动端规范、严禁事项 | 改 `globals.css`/组件时同步 |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | 首次部署、更新回滚、反向代理、备份恢复、验收清单 | 改部署脚本/环境变量时同步 |
 | [../BACKEND_HANDOFF.md](../BACKEND_HANDOFF.md) | 后端速查（存储/鉴权/业务规则/脚本） | 与 ARCHITECTURE/API 保持一致 |
-
-## 上代项目遗留文档（仅保留历史，不准确）
-
-以下文件来自旧项目，描述的是旧数据模型、旧接口、旧页面与旧部署流程，**不要作为当前实现依据**；其中部分接口已删除或返回 410，部分页面已重定向：
-
-- [api-contract.md](api-contract.md)：旧接口契约（已过时；当前见 [API.md](API.md)）
-- [handoff-architecture.md](handoff-architecture.md)：旧架构交接（已过时；当前见 [ARCHITECTURE.md](ARCHITECTURE.md)）
-- [handoff-rules.md](handoff-rules.md)：旧项目重构规则（已过时）
-- [需求文档.md](需求文档.md)、[开发与接口文档.md](开发与接口文档.md)、[企业级架构设计与改造方案.md](企业级架构设计与改造方案.md)、[改造报告与答辩技术亮点.md](改造报告与答辩技术亮点.md)、[演示动线与团队分工.md](演示动线与团队分工.md)：旧项目需求/设计/汇报文档
-- [阿里云部署与更新指南.md](阿里云部署与更新指南.md)：旧部署手册（部分通用步骤可参考；当前见 [DEPLOYMENT.md](DEPLOYMENT.md)）
-- [claude-acceptance-fixes-2026-12-21.md](claude-acceptance-fixes-2026-12-21.md)、[claude-acceptance-fixes-round3-2026-12-21.md](claude-acceptance-fixes-round3-2026-12-21.md)、[claude-boundary-review-2026-12-20.md](claude-boundary-review-2026-12-20.md)：旧项目阶段验收记录
-
-> 后续如清理旧文档，请同步检查 `README.md`、`AGENTS.md` 及其他文档中的链接，避免出现死链。
 
 ## 文档维护约定
 

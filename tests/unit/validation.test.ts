@@ -45,7 +45,7 @@ describe("API 请求校验", () => {
 
   it("接受 HTTPS、站内路径与 Data URL 图片，拒绝危险或相对地址", () => {
     expect(publicImage("https://example.com/a.jpg")).toBe("https://example.com/a.jpg");
-    expect(publicImage("/images/demo/found-bottle.webp")).toBe("/images/demo/found-bottle.webp");
+    expect(publicImage("/images/demo/bike.webp")).toBe("/images/demo/bike.webp");
     expect(publicImage(`data:image/png;base64,${pngBase64}`)).toBe(`data:image/png;base64,${pngBase64}`);
     expect(() => publicImage("javascript:alert(1)")).toThrowError(/图片地址/);
     expect(() => publicImage("http://example.com/a.jpg")).toThrowError(/图片地址/);

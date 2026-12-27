@@ -207,7 +207,7 @@ function main() {
   const raw = readFileSync(fromPath, "utf8");
   const source: Database = JSON.parse(raw);
   if (source?.version !== 1 || !Array.isArray(source.items) || !Array.isArray(source.claims)) {
-    console.error("[迁移失败] 源 JSON 格式不符合智寻校园数据库契约（version=1）。");
+    console.error("[迁移失败] 源 JSON 格式不符合骑迹数据库契约（version=1）。");
     process.exitCode = 1;
     return;
   }

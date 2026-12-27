@@ -46,4 +46,4 @@
 
 - 常用：`npm run typecheck`、`npm run lint`、`npm test`、`npm run test:ui`（先停 dev）、`npm run build`、`npm run test:api`、`npm run test:enterprise`、`npm run eval:ai`、`npm run check:deploy`、`npm run verify:live -- <URL>`、`npm run demo:rehearse`、`npm run package:source`。
 - 详细测试矩阵与隔离库说明见 [docs/TESTING.md](docs/TESTING.md)。
-- 已知开发注意事项：`test:ui` 与本地 `npm run dev` 共享 Next 16 dev 锁，跑 UI 测试前先停 dev；Playwright 在 Windows 默认用 Edge channel；旧 `docs/` 下除新文档外均为 legacy 文档，不要参考其接口描述。
+- 已知开发注意事项：`test:ui` 与本地 `npm run dev` 共享 Next 16 dev 锁，跑 UI 测试前先停 dev；Playwright 在 Windows 默认用 Edge channel。
