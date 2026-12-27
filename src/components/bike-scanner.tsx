@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-type Detector = { detect(source: HTMLVideoElement): Promise<{rawValue:string}[]> };
+type Detector = { detect(source: HTMLCanvasElement): Promise<{rawValue:string}[]> };
 
 function nativeScanner():Detector | undefined {
   const DetectorClass = (window as Window & {
@@ -86,7 +86,7 @@ export function BikeScanner() {
         source=image;
       } else {
         if(!navigator.mediaDevices?.getUserMedia) throw Error();
-        const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+        const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:960},height:{ideal:720},frameRate:{ideal:24,max:30}},audio:false});
         const stop=()=>stream.getTracks().forEach(t=>t.stop());
         if(signal.aborted){stop();return;}
         signal.addEventListener("abort",()=>{
@@ -98,7 +98,7 @@ export function BikeScanner() {
         source=preview;
       }
       if(signal.aborted) return;
-      if(!photo){setLive(true);setMessage("将车身二维码对准镜头");}
+      if(!photo){setLive(true);setMessage("将车身二维码放入框内");}
       const canvas=document.createElement("canvas");
       const ctx=canvas.getContext("2d",{willReadFrequently:true});
       if(!ctx) throw Error();
@@ -112,29 +112,27 @@ export function BikeScanner() {
         if(!camera || camera.currentTime!==lastTime){
           lastTime=camera?.currentTime??-1;
           frame++;
+          // Keep a small, stable buffer while the camera renders at its own frame rate.
+          const w=source instanceof HTMLVideoElement?source.videoWidth:source.naturalWidth;
+          const h=source instanceof HTMLVideoElement?source.videoHeight:source.naturalHeight;
+          if(!w||!h) throw Error();
+          const side=Math.min(w,h)*0.9;
+          const sw=camera?side:w;
+          const sh=camera?side:h;
+          const scale=Math.min(1,(photo?1800:352)/Math.max(sw,sh));
+          const width=Math.max(1,Math.round(sw*scale)),height=Math.max(1,Math.round(sh*scale));
+          if(canvas.width!==width) canvas.width=width;
+          if(canvas.height!==height) canvas.height=height;
+          ctx.drawImage(source,(w-sw)/2,(h-sh)/2,sw,sh,0,0,width,height);
           if(native && camera){
             try {
-              const codes=await native.detect(camera);
+              const codes=await native.detect(canvas);
               raw=codes.find(c=>bikePath(c.rawValue))?.rawValue ?? codes[0]?.rawValue ?? "";
             } catch { native=undefined; }
           }
-          // Alternate a smaller central crop with full-frame passes for off-centre stickers.
           if(!signal.aborted && !raw && (!native || frame%8===0)){
             background??=scannerWorker(signal);
-            const w=source instanceof HTMLVideoElement?source.videoWidth:source.naturalWidth;
-            const h=source instanceof HTMLVideoElement?source.videoHeight:source.naturalHeight;
-            if(!w||!h) throw Error();
-            const crop=!!camera && frame%3!==0;
-            const sw=crop?Math.min(w,h):w;
-            const sh=crop?sw:h;
-            const scale=Math.min(1,(photo?1800:crop?512:960)/Math.max(sw,sh));
-            const width=Math.max(1,Math.round(sw*scale)),height=Math.max(1,Math.round(sh*scale));
-            if(canvas.width!==width) canvas.width=width;
-            if(canvas.height!==height) canvas.height=height;
-            function draw() {
-              ctx!.drawImage(source,(w-sw)/2,(h-sh)/2,sw,sh,0,0,width,height);
-              return ctx!.getImageData(0,0,width,height);
-            }
+            const draw=()=>ctx.getImageData(0,0,width,height);
             const result=background ? await background(draw()) : null;
             if(result===null && !signal.aborted){
               const {default:decode}=await import("jsqr");
@@ -159,7 +157,10 @@ export function BikeScanner() {
           setMessage("未识别到二维码，请重试或选择清晰的照片");
           break;
         }
-        await new Promise(resolve=>window.setTimeout(resolve,Math.max(12,65-(performance.now()-started))));
+        // Leave time for preview and input even when decoding is slow.
+        const cost=performance.now()-started;
+        const rest=Math.max(145-cost,Math.min(240,cost*2));
+        await new Promise(resolve=>window.setTimeout(resolve,rest));
       }
     } catch {
       if(!signal.aborted) setMessage(photo?"图片无法识别，请换一张照片":"相机不可用，请检查相机权限或从相册选择");
@@ -179,23 +180,29 @@ export function BikeScanner() {
       </span>
     </button>
     <dialog ref={dialog} aria-label="扫码挪车" onClose={()=>current.current?.abort()}
-      className="m-auto w-[min(92vw,25rem)] rounded-2xl bg-white p-4 text-campus-ink backdrop:bg-black/45">
-      <div className="flex items-center justify-between">
-        <h2 className="font-bold">扫码挪车</h2>
-        <button type="button" className="min-h-11 px-2 text-sm font-semibold text-campus-brand" onClick={()=>dialog.current?.close()}>关闭</button>
-      </div>
-      <video ref={video} muted playsInline autoPlay className={live?"max-h-[52dvh] w-full rounded-xl bg-black":"absolute size-px opacity-0"} />
-      <p role="status" className="py-4 text-center text-sm text-campus-muted">{message}</p>
+      className="bike-viewfinder">
+      <video ref={video} muted playsInline autoPlay className={live?"":"invisible"} />
+      <header>
+        <button type="button" aria-label="关闭" onClick={()=>dialog.current?.close()}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+        <h2>扫码挪车</h2>
+      </header>
+      <div className="bike-target" aria-hidden="true"><i/><i/><i/><i/></div>
+      <p role="status">{message}</p>
       <input hidden ref={file} type="file" accept="image/*" onChange={e=>{
         const photo=e.target.files?.[0];
         e.target.value="";
         if(photo) void scan(photo);
       }}/>
-      <div className="flex gap-3">
-        {!live && <button type="button" className="campus-button campus-button--secondary flex-1" onClick={()=>void scan()}>重试相机</button>}
-        <button type="button" className="campus-button flex-1" onClick={()=>{
+      <div className="bike-scan-actions">
+        {!live && <button type="button"  onClick={()=>void scan()}>重试相机</button>}
+        <button type="button"  onClick={()=>{
           current.current?.abort();setLive(false);setMessage("请选择车辆二维码图片");file.current?.click();
-        }}>从相册选择</button>
+        }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m4 18 5-5 3 3 4-5 5 6"/>
+          </svg>从相册选择</button>
       </div>
     </dialog>
   </>;
