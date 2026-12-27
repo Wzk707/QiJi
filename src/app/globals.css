@@ -1346,6 +1346,7 @@ dialog.photo-lightbox::backdrop {
 @media print {
   body:has(.governance-report) :is(.app-header,.app-nav,.skip-link,.role-toast,nav) { display:none !important; }
   body:has(.governance-report) :is(.campus-width,.campus-panel) { width:100%; box-shadow:none; border:none; padding:0; }
+  .governance-report > div { break-inside:avoid; }
   body:has(.governance-report) { background:white; print-color-adjust:exact; }
 }
 

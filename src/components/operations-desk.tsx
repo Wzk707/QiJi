@@ -28,7 +28,9 @@ export function OperationsDesk(props:Props) {
 
 function Desk({view,suggested,previous}:Props) {
   const [data,setData] = useState<Operations>();
+  const [loaded,setLoaded] = useState(-1);
   const [revision,refresh] = useState(0);
+  const refreshing=loaded!==revision;
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState("");
   const [error,setError] = useState("");
@@ -42,7 +44,8 @@ function Desk({view,suggested,previous}:Props) {
       setData(snapshot);
       setError("");
       setSelected(ids=>ids.filter(id=>snapshot.tickets.some(t=>t.id===id && t.status!=="resolved" && (t.history.at(-1)?.action!=="claim" || expiredClaim(t.history.at(-1),snapshot.now)))));
-    }).catch(e=>{ if(!controller.signal.aborted) setError(e.message); });
+    }).catch(e=>{ if(!controller.signal.aborted) setError(e.message); })
+      .finally(()=>{ if(!controller.signal.aborted) setLoaded(revision); });
     return ()=>controller.abort();
   },[revision]);
 
@@ -80,7 +83,13 @@ function Desk({view,suggested,previous}:Props) {
   return <>
     <header className="flex items-center justify-between">
       <h1 className="text-xl font-bold">{titles[view]}</h1>
-      <button className={action+" print:hidden"} disabled={busy} onClick={()=>refresh(n=>n+1)}>刷新</button>
+      <button type="button" aria-label="刷新" aria-busy={refreshing} title="刷新"
+        className="inline-flex size-10 items-center justify-center rounded-full border border-campus-line bg-white text-campus-brand active:bg-campus-soft disabled:opacity-60 print:hidden"
+        disabled={busy || refreshing} onClick={()=>refresh(n=>n+1)}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={refreshing?"motion-safe:animate-spin":""}>
+          <path d="M20 11a8 8 0 1 0-2 6.5M20 5v6h-6"/>
+        </svg>
+      </button>
     </header>
     {error && <p role="alert" className="text-campus-terra">{error}</p>}
     {message && <p role="status" className="text-campus-brand">{message}</p>}
@@ -177,6 +186,7 @@ function Desk({view,suggested,previous}:Props) {
 }
 
 function Report({data,previous}:{data:Operations;previous:boolean}) {
+  const [printHelp,setPrintHelp]=useState(false);
   const report=governanceReport(data.tickets,data.now,previous);
   const prior=governanceReport(data.tickets,data.now,true);
   const volume=report.places.reduce((n,g)=>n+g.length,0);
@@ -186,8 +196,12 @@ function Report({data,previous}:{data:Operations;previous:boolean}) {
   return <>
     <div className="flex items-center justify-between print:hidden">
       <Link className={action+" flex items-center"} href={"/manage?view=report&period="+(previous?"current":"previous")}>{previous?"查看本月":"查看上月"} ›</Link>
-      <button className="campus-button" onClick={()=>window.print()}>打印 / 保存 PDF</button>
+      <button className="campus-button" type="button" onClick={()=>{
+        setPrintHelp(true);
+        if(typeof window.print==="function") window.print();
+      }}>打印月报</button>
     </div>
+    {printHelp && <p role="status" className="text-sm text-campus-muted print:hidden">在打印窗口选择“另存为 PDF”。若未弹出窗口，请用系统浏览器打开月报。</p>}
     <section className="governance-report campus-panel space-y-4 p-5 text-sm leading-7">
       <h2 className="font-bold">PTU 校园自行车管理平台</h2>
       <p>{report.summary}</p>
