@@ -1,0 +1,103 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function switchRole(page: Page, next: "学生视角" | "管理员视角") {
+  const trigger = page.locator("#demo-role");
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+  await expect(page.locator("#role-switcher-menu")).toBeVisible();
+  await page.getByRole("option", { name: new RegExp(next) }).click();
+  await expect(trigger).toContainText(next);
+  await expect(page.locator("#role-switcher-menu")).toHaveCount(0);
+}
+
+test.describe("骑迹核心 UI", () => {
+  test("学生首页展示顶部视角切换与核心服务入口", async ({ page }) => {
+    await page.goto("/");
+
+    await expect(page).toHaveTitle(/骑迹/);
+    await expect(page.locator("header.app-header")).toBeVisible();
+    await expect(page.locator("#demo-role")).toContainText("学生视角");
+    await expect(page.getByRole("heading", { level: 1, name: "骑行服务" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /车辆登记/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "扫码挪车" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /违停上报/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /僵尸车上报/ })).toBeVisible();
+    await expect(page.locator("main #demo-role")).toHaveCount(0);
+  });
+
+  test("顶栏自定义下拉框可切换学生与管理员视角", async ({ page }) => {
+    await page.goto("/");
+
+    const trigger = page.locator("#demo-role");
+    await trigger.click();
+    const options = page.getByRole("option");
+    await expect(options).toHaveCount(2);
+    await expect(options.nth(0)).toHaveAttribute("aria-selected", "true");
+    await expect(options.nth(1)).toContainText("管理员视角");
+
+    await page.getByRole("option", { name: /管理员视角/ }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "治理工作台" })).toBeVisible();
+    await expect(trigger).toContainText("管理员视角");
+    await expect(page.locator(".role-toast")).toContainText("管理员");
+    await expect(page.getByRole("navigation", { name: "主要导航" }).getByRole("link", { name: "治理" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "主要导航" }).getByRole("link", { name: "管理台" })).toBeVisible();
+
+    await switchRole(page, "学生视角");
+    await expect(page.getByRole("heading", { level: 1, name: "骑行服务" })).toBeVisible();
+  });
+
+  test("学生可进入上报、迁移公告与小智页面", async ({ page }) => {
+    await page.goto("/bikes");
+    await expect(page.getByRole("heading", { level: 1, name: "校园上报" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /违停上报/ })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /僵尸车上报/ })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "停放指引" })).toBeVisible();
+    await page.getByRole("button", { name: "+ 违停随手拍" }).click();
+    await expect(page.getByRole("button", { name: "收起" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /提交/ })).toBeVisible();
+
+    await page.goto("/moves");
+    await expect(page.getByRole("heading", { level: 1, name: "车辆迁移公告" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "暂无迁移公告" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "查看挪车提醒 ›" })).toBeVisible();
+
+    await page.goto("/agent");
+    await expect(page.getByRole("heading", { level: 1, name: "小智" })).toBeVisible();
+    await expect(page.getByLabel("咨询小智")).toBeVisible();
+  });
+
+  test("管理员视角可进入工作台车辆档案与治理月报", async ({ page }) => {
+    await page.goto("/");
+    await switchRole(page, "管理员视角");
+
+    await page.goto("/manage?view=fleet");
+    await expect(page.getByRole("heading", { level: 1, name: "全校车辆档案" })).toBeVisible();
+    await expect(page.getByRole("searchbox", { name: "搜索" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /登记车辆/ })).toBeVisible();
+
+    await page.goto("/manage?view=report");
+    await expect(page.getByRole("heading", { level: 1, name: "治理月报" })).toBeVisible();
+
+    await page.goto("/bikes");
+    await expect(page.getByRole("heading", { level: 1, name: "停放治理" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /僵尸车清理/ })).toBeVisible();
+
+    await page.goto("/moves");
+    await expect(page.getByRole("heading", { level: 1, name: "车辆迁移公告" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "发布公告" })).toBeVisible();
+  });
+
+  test("移动端顶部切换器与底部导航正常工作", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+
+    await expect(page.locator("#demo-role")).toBeVisible();
+    const mobileNav = page.locator("nav.app-nav--mobile");
+    await expect(mobileNav).toBeVisible();
+    await expect(page.locator("nav.app-nav--desktop")).toBeHidden();
+
+    await mobileNav.getByRole("link", { name: "上报" }).click();
+    await expect(page).toHaveURL(/\/bikes$/);
+    await expect(page.getByRole("heading", { level: 1, name: "校园上报" })).toBeVisible();
+  });
+});

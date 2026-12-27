@@ -61,7 +61,7 @@ function RoleIcon({ admin }: { admin: boolean }) {
     : <svg {...props}><circle cx="12" cy="8.2" r="3.3" /><path d="M5.2 19.5c1.4-3.1 3.8-4.7 6.8-4.7s5.4 1.6 6.8 4.7" /></svg>;
 }
 
-function RoleSwitcher({ role, onSwitch }: { role: DemoRole; onSwitch: (next: DemoRole) => void }) {
+export function RoleSwitcher({ role, onSwitch }: { role: DemoRole; onSwitch: (next: DemoRole) => void }) {
   const current = role === "admin" ? "admin" : "loser";
   const currentIndex = current === "admin" ? 1 : 0;
   const currentOption = roleOptions[currentIndex];

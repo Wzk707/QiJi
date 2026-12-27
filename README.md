@@ -312,6 +312,11 @@ npm run start
 | `npm run start` | 启动生产服务 | 需先执行 `build` |
 | `npm run lint` | ESLint 全仓检查 | 否 |
 | `npm run typecheck` | `tsc --noEmit` 类型检查 | 否 |
+| `npm test` | 运行 Vitest 功能与组件测试（业务逻辑 + jsdom 组件交互） | 否 |
+| `npm run test:functional` | 仅运行 `tests/unit` 功能测试 | 否 |
+| `npm run test:components` | 仅运行 `tests/ui` 组件测试（Testing Library + jsdom） | 否 |
+| `npm run test:ui` | 运行 Playwright 浏览器 UI/E2E 测试（自动启动 3100 端口与隔离测试库） | 否；非 Windows 环境需配置 `PW_CHANNEL` 或安装 Playwright 浏览器 |
+| `npm run test:all` | 依次运行 Vitest 与 Playwright UI 测试 | 否 |
 | `npm run test:api` | 核心治理业务、权限与无 Key 降级接口回归 | 否；需先 `build` |
 | `npm run test:enterprise` | SQLite WAL、幂等、租约、Outbox、迁移深校验与热备自测 | 否；需先 `build` |
 | `npm run eval:ai` | 离线检索评估（`--json` 输出 JSON，`--live` 调用真实百炼） | 默认否；`--live` 需 `DASHSCOPE_API_KEY` |
@@ -332,6 +337,8 @@ npm run start
 ```bash
 npm run typecheck
 npm run lint
+npm test
+npm run test:ui
 npm run build
 npm run test:api
 npm run test:enterprise
@@ -340,6 +347,8 @@ npm run check:deploy
 npm run verify:live -- https://zx.xcxcl.top
 ```
 
+- `npm test` 使用 Vitest：`tests/unit` 覆盖治理报表、停放区统计、AI 特征与向量校准、公开字段白名单、重复工单判定、请求校验与会话哈希；`tests/ui` 使用 Testing Library + jsdom 覆盖顶部视角切换组件的点击、键盘与外部点击交互。
+- `npm run test:ui` 使用 Playwright（`tests/e2e`）在真实浏览器中验证首页、视角切换、上报/迁移/小智页面、管理员工作台与移动端导航；会自动清理并启动独立的 `data/test-e2e.sqlite` 测试库，不影响本地数据。
 - `test:api`、`test:enterprise` 与 `demo:rehearse` 会启动构建产物，因此需先执行 `npm run build`。
 - 测试脚本使用系统临时目录与独立数据库，并主动清空 AI Key，不会污染 `data/` 目录。
 - `eval:ai` 默认完全离线、零外部调用；只有显式追加 `--live` 才会请求真实百炼接口。
