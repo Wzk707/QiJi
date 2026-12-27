@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SearchPhoto } from "./search-photo";
+import { GovernanceNav } from "./management-layout";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDemoRole } from "./demo-shell";
@@ -56,6 +58,7 @@ export function Moves({notices,place,compose,photo}:{notices:Relocation[];place?
   const visible = notices.filter(n=>(!zone||campusPlace(n.placeId)?.zone===zone)&&(!origin||n.placeId===origin)
     &&(!date||campusDate(n.movedAt).startsWith(date))&&n.destination.includes(dest.trim()));
   return <main id="campus-content" className="campus-width space-y-4 py-4">
+    {admin && <GovernanceNav current="moves"/>}
     <header className="flex flex-wrap items-end justify-between gap-3 pt-1">
       <div className="space-y-1">
         <h1 className="campus-page-title">车辆迁移公告</h1>
@@ -82,31 +85,6 @@ export function Moves({notices,place,compose,photo}:{notices:Relocation[];place?
       <section className="campus-panel px-4"><Rows list={visible}/></section>
     </>}
   </main>;
-}
-
-function SearchPhoto() {
-  const [result,setResult] = useState<Awaited<ReturnType<typeof campusApi.searchRelocation>>>();
-  const [message,setMessage] = useState("");
-  const [busy,setBusy] = useState(false);
-  async function search(file:File) {
-    setBusy(true); setResult(undefined); setMessage("正在对比近 90 天现场照片…");
-    try {
-      const data = await campusApi.searchRelocation(await preparePhoto(file));
-      setResult(data);
-      setMessage(data.online?"已检索 "+data.indexed+" / "+data.total+" 批。请核对车辆细节。":
-        "当前仅支持相同照片，可按地点和日期查询。");
-    } catch(e){setMessage(getErrorMessage(e));}finally{setBusy(false);}
-  }
-  return <section className="campus-panel space-y-4 p-4">
-    <label className="block font-semibold">上传自行车照片<input type="file" disabled={busy} className="mt-3 block w-full text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-campus-soft file:px-3.5 file:py-2.5 file:font-semibold file:text-campus-brand" accept={supportedPhotos.join(",")} onChange={e=>{
-      const file=e.target.files?.[0];e.target.value="";if(file)void search(file);
-    }}/></label>
-    <p role="status" className="text-sm text-campus-muted">{message}</p>
-    {result?.results.map(r=><Link className="block border-t border-campus-line py-3 font-semibold [overflow-wrap:anywhere]" key={r.id} href={"/moves/"+r.id+"#scene-"+r.index}>
-      {r.ended?"已结束 · ":r.updatedAt?"已更正 · ":""}{source(r)}{!r.ended&&" → "+r.destination}<span className="block text-sm text-campus-brand">{campusDate(r.movedAt).slice(0,10)} · 查看相似现场 ›</span>
-    </Link>)}
-    {result&&!result.results.length&&<Link className="block text-campus-brand" href="/moves">未找到相似照片，按地点查询 ›</Link>}
-  </section>;
 }
 
 function Composer({notices}:{notices:Relocation[]}) {

@@ -18,7 +18,7 @@ export function GET(request: Request): Promise<Response> {
       const user=await actor(request);
       const mine=violations.flatMap(v=>[v,...(v.reports??[])]
         .filter(r=>r.reporterId===user.session+":loser" || r.reporterId===user.session+":finder")
-        .slice(0,1).map(r=>publicViolation({...r,id:v.id,status:v.status,resolvedAt:v.resolvedAt,notifiedAt:v.notifiedAt})));
+        .slice(0,1).map(r=>publicViolation({...r,id:v.id,status:v.status,resolvedAt:v.resolvedAt,notifiedAt:v.notifiedAt,resolutionNote:v.resolutionNote})));
       return json({violations:mine});
     }
     return json({ violations: violations.map(publicViolation) });

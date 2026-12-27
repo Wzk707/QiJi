@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { campusApi, getErrorMessage } from "@/lib/api-client";
@@ -16,13 +17,24 @@ import { ConfirmDialog } from "./confirm-dialog";
 import { useDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
 
-export function BikeArchiveHub() {
+export function BikeArchiveHub({register=false}:{register?:boolean}) {
   const role = useDemoRole();
+  const router = useRouter();
+  useEffect(()=>{
+    if(role==="admin") router.replace("/manage?view=fleet");
+  },[role,router]);
+  if(role==="admin") return <main id="campus-content" className="campus-width py-5">
+    <Link href="/manage?view=fleet">进入全校车辆档案 ›</Link>
+  </main>;
+  return <OwnerArchive key={role} role={role} register={register}/>;
+}
+
+function OwnerArchive({role,register}:{register:boolean;role:"loser"|"finder"}) {
   const [bikes, setBikes] = useState<OwnerBikeProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [showAdd, setShowAdd] = useState(false);
+  const [showAdd, setShowAdd] = useState(register);
   const [qrOpenId, setQrOpenId] = useState<string>();
   const [busyId, setBusyId] = useState<string>();
   const [moveTarget, setMoveTarget] = useState<{ bikeId: string; messageId: string }>();
@@ -142,9 +154,9 @@ export function BikeArchiveHub() {
         <div className="campus-width flex items-center justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <h1 className="campus-page-title">
-              {role === "admin" ? "全校车辆档案" : "我的车辆档案"}
+              我的车辆档案
             </h1>
-            {role === "admin" && <p className="campus-page-desc">查看全校登记车辆、单车历程与档案信息</p>}
+
           </div>
           <button
             type="button"
@@ -268,7 +280,7 @@ export function BikeArchiveHub() {
                     >
                       {qrOpen ? "收起二维码" : "二维码贴纸"}
                     </button>
-                    {role !== "admin" && <Link href="/agent?service=lost" className="campus-button min-h-9 px-3.5 text-xs">查迁移</Link>}
+                    <Link href="/agent?service=lost" className="campus-button min-h-9 px-3.5 text-xs">查迁移</Link>
                     {!bike.id.startsWith("demo-") && (
                       <button
                         type="button"

@@ -9,7 +9,7 @@ export function StatsAdminLink() {
 
   return (
     <Link href="/me" className="text-xs font-semibold text-campus-brand hover:underline">
-      进入管理台 ›
+      进入管理 ›
     </Link>
   );
 }

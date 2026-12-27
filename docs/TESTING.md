@@ -1,6 +1,6 @@
 # 测试交接文档（docs/TESTING.md）
 
-> 适用仓库：`D:\codes\ZhiXunXiaoYvan`（分支 `wzk`，Next.js 16 + React 19 + Vitest 5 + Playwright 1.66）。
+> 适用项目：骑迹（Next.js 16 + React 19 + Vitest 5 + Playwright 1.66）。
 > 原则：测试不依赖真实 API Key、不污染 `data/` 正式数据；仅 `eval:ai --live` 会调用真实百炼接口。
 
 ## 1. 测试体系总览
@@ -28,7 +28,7 @@
 | `npm run test:ui` | 清理 E2E 数据后运行 Playwright（先 `scripts/clean-e2e-data.mjs`） | 否（自动起 dev server） | `data/test-e2e.sqlite` + `data/test-e2e.json` | 否（显式置空 Key/Token） |
 | `npm run test:all` | 依次执行 `npm test` 与 `npm run test:ui` | 否 | 同上 | 否 |
 | `npm run test:api` | 执行 `scripts/smoke-api.mjs` | **是** | `os.tmpdir()` 下 `qiji-smoke-*`，自动删除 | 否（清空 Key） |
-| `npm run test:enterprise` | 执行 `scripts/test-enterprise.mjs` | **是** | `os.tmpdir()` 下 `zhixun-enterprise-*`，自动删除 | 否（清空 Key） |
+| `npm run test:enterprise` | 执行 `scripts/test-enterprise.mjs` | **是** | `os.tmpdir()` 下 `qiji-enterprise-*`，自动删除 | 否（清空 Key） |
 | `npm run eval:ai` | 离线检索评估；支持 `--json`、`--live` | 否 | 默认删除 `DASHSCOPE_API_KEY`，零外网调用；可选读取 `data/seed-embeddings.json` | 默认否；`--live` 需 `DASHSCOPE_API_KEY` |
 | `npm run verify:live -- <根地址>` | 只读验收（GET、不带 Cookie、不调模型）；默认 `http://127.0.0.1:3000` | 需目标服务已构建并运行 | 只读，不写数据 | 否 |
 | `npm run check:deploy` | 上线前环境自检 | 否 | 只探测数据目录与数据库 | 不调用模型，但要求 `.env.local` 中双 Key 已配置 |

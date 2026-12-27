@@ -11,7 +11,7 @@ import { LatestMoves } from "./moves";
 const roleTitles: Record<DemoRole, string> = {
   loser: "我的",
   finder: "我的",
-  admin: "管理台",
+  admin: "管理",
 };
 
 const AUDIT_ACTION_LABELS: Record<string, string> = {
@@ -63,7 +63,7 @@ function MyCampusView({ role }: { role: DemoRole }) {
         <div className="campus-width flex items-center justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <h1 className="campus-page-title">{roleTitles[role]}</h1>
-            {role === "admin" && <p className="campus-page-desc">管理入口、站内通知与系统运行状态</p>}
+            {role === "admin" && <p className="campus-page-desc">数据分析与系统维护</p>}
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -78,14 +78,20 @@ function MyCampusView({ role }: { role: DemoRole }) {
       </section>
       <div className="campus-width space-y-4 py-5">
         {error&&<p role="alert" className="text-[#ff9aa2]">{error}</p>}
-        <div className="campus-panel divide-y divide-campus-line px-4 text-sm font-semibold">
-          {(role==="admin"?[
-            ["发布迁移公告","/moves?new=1"],["违停与僵尸车","/bikes"],["决策看板","/stats"],["今日简报","/agent"]
-          ]:[
+        {role==="admin" ? [
+          {title:"数据分析", links:[["决策看板","/stats"],["治理月报","/manage?view=report"],["近 30 天重复违停车辆","/manage?view=fleet&filter=repeat"]]},
+          {title:"业务管理", links:[["停放区概览","/bikes?tab=zones"],["迁移公告管理","/moves"]]},
+        ].map(group=><section key={group.title} className="space-y-2">
+          <h2 className="text-sm font-semibold text-campus-muted">{group.title}</h2>
+          <div className="campus-panel divide-y divide-campus-line px-4 text-sm font-semibold">
+            {group.links.map(([label,href])=><Link key={href} href={href} className="flex justify-between py-4 hover:text-campus-brand">{label}<span aria-hidden="true">›</span></Link>)}
+          </div>
+        </section>) : <div className="campus-panel divide-y divide-campus-line px-4 text-sm font-semibold">
+          {([
             ["我的车辆","/archive",counts?.bikeCount],["待挪车","/archive",counts?.pendingMoves],
             ["上报进度","/agent?service=progress",counts?.reportCount],["车辆去向","/agent?service=lost"]
           ]).map(([label,href,count])=><Link key={label} href={String(href)} className="flex justify-between py-4 transition-colors hover:text-campus-brand">{label}<span className="text-campus-brand">{count} ›</span></Link>)}
-        </div>
+        </div>}
         {role==="admin"?<LatestMoves/>:<section className="campus-panel divide-y divide-campus-line px-4">
           <h2 className="py-3 font-bold">我的迁移提醒</h2>
           {counts?.alerts.map((a,i)=><Link key={i} href={a.href??"/archive"} className="block py-3 text-sm [overflow-wrap:anywhere]"><strong>{a.title}</strong><p>{a.detail}</p></Link>)}
