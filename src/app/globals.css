@@ -184,36 +184,157 @@ select.campus-control {
   border-block-end: 1px solid var(--color-campus-line);
 }
 
-.navy-role-pill {
+.role-switcher {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.role-switcher__trigger {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  min-height: 2.1rem;
-  padding: 0.15rem 0.65rem;
-  border-radius: 999px;
+  gap: 0.38rem;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.62rem 0.25rem 0.6rem;
   border: 1px solid var(--color-campus-line);
-  background: var(--color-campus-bg);
-  color: var(--color-campus-ink);
-  transition: background-color 140ms ease, border-color 140ms ease;
-}
-
-.navy-role-pill:hover { background: #f2ede4; border-color: #d6cdbd; }
-.navy-role-pill:focus-within { outline: 2px solid var(--color-campus-brand); outline-offset: 2px; }
-
-.navy-role-select {
-  border: 0;
-  background: transparent;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fffdfa 0%, #f5f1e8 100%);
   color: var(--color-campus-ink);
   font-size: 0.8rem;
-  font-weight: 600;
-  padding: 0.2rem 0.1rem;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgb(31 36 33 / 5%);
   cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
-.navy-role-select option {
-  color: var(--color-campus-ink);
+
+.role-switcher__trigger:hover {
+  border-color: #d3cabb;
+  background: #f4efe5;
+}
+
+.role-switcher__trigger[aria-expanded="true"] {
+  border-color: var(--color-campus-brand);
+  background: var(--color-campus-soft);
+  box-shadow: 0 0 0 3px rgb(30 77 59 / 9%);
+}
+
+.role-switcher__icon {
+  display: inline-flex;
+  color: var(--color-campus-brand);
+}
+
+.role-switcher__chevron {
+  color: var(--color-campus-muted);
+  transition: transform 160ms ease;
+}
+
+.role-switcher__chevron--open { transform: rotate(180deg); }
+
+.role-switcher__menu {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  right: 0;
+  z-index: 30;
+  width: 13rem;
+  padding: 0.3rem;
+  border: 1px solid var(--color-campus-line);
+  border-radius: 0.9rem;
   background: #ffffff;
+  box-shadow: 0 18px 38px -14px rgb(30 47 39 / 26%), 0 2px 6px rgb(31 36 33 / 6%);
+  animation: role-menu-in 140ms ease-out;
 }
-.navy-role-select:focus-visible { outline: none; }
+
+@keyframes role-menu-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.role-switcher__option {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.5rem 0.55rem;
+  border: 0;
+  border-radius: 0.62rem;
+  background: transparent;
+  color: var(--color-campus-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.role-switcher__option:hover,
+.role-switcher__option:focus-visible {
+  background: #f5f2eb;
+  outline: none;
+}
+
+.role-switcher__option--selected {
+  background: var(--color-campus-soft);
+}
+
+.role-switcher__option--selected:hover,
+.role-switcher__option--selected:focus-visible {
+  background: #e5efe9;
+}
+
+.role-switcher__option:focus-visible {
+  box-shadow: inset 0 0 0 1.5px rgb(30 77 59 / 45%);
+}
+
+.role-switcher__option-icon {
+  display: grid;
+  place-items: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  flex-shrink: 0;
+  border-radius: 0.55rem;
+  background: #f4f0e8;
+  color: var(--color-campus-muted);
+}
+
+.role-switcher__option--selected .role-switcher__option-icon {
+  background: #ffffff;
+  color: var(--color-campus-brand);
+  box-shadow: 0 1px 2px rgb(30 77 59 / 10%);
+}
+
+.role-switcher__option-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.role-switcher__option-label {
+  font-size: 0.8rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.role-switcher__option-hint {
+  color: var(--color-campus-muted);
+  font-size: 0.66rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.role-switcher__option--selected .role-switcher__option-label {
+  color: var(--color-campus-brand);
+}
+
+.role-switcher__check {
+  flex-shrink: 0;
+  color: var(--color-campus-brand);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .role-switcher__menu { animation: none; }
+  .role-switcher__chevron { transition: none; }
+}
 
 .app-nav {
   display: flex;

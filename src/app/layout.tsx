@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { isDemoModeEnabled } from "@/app/api/_session";
 import { DemoShell } from "@/components/demo-shell";
 import "./globals.css";
 
@@ -13,7 +14,7 @@ export const viewport: Viewport = { viewportFit: "cover", themeColor: "#faf8f5" 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="zh-CN">
-      <body className="antialiased"><DemoShell>{children}</DemoShell></body>
+      <body className="antialiased"><DemoShell demoMode={isDemoModeEnabled()}>{children}</DemoShell></body>
     </html>
   );
 }

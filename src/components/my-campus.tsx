@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import { campusApi, getErrorMessage } from "@/lib/api-client";
 import type { AdminDiagnostics, DemoRole, HealthStatus } from "@/types/api";
-import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
+import { useDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
 import { LatestMoves } from "./moves";
 
@@ -27,11 +27,10 @@ const AUDIT_ROLE_LABELS: Record<string, string> = {
 export function MyCampusPage({ demoMode = true }: { demoMode?: boolean }) {
   const role = useDemoRole();
   const effectiveRole: DemoRole = !demoMode && role === "admin" ? "loser" : role;
-  return <MyCampusView key={effectiveRole} role={effectiveRole} demoMode={demoMode} />;
+  return <MyCampusView key={effectiveRole} role={effectiveRole} />;
 }
 
-function MyCampusView({ role, demoMode }: { role: DemoRole; demoMode: boolean }) {
-  const switchRole = useSwitchDemoRole();
+function MyCampusView({ role }: { role: DemoRole }) {
   const [health, setHealth] = useState<HealthStatus>();
   const [diagnostics, setDiagnostics] = useState<AdminDiagnostics>();
   const [error,setError] = useState("");
@@ -66,20 +65,6 @@ function MyCampusView({ role, demoMode }: { role: DemoRole; demoMode: boolean })
             <h1 className="text-xl font-bold tracking-tight text-campus-ink">{roleTitles[role]}</h1>
           </div>
           <div className="flex items-center gap-2">
-            {demoMode && (
-              <div className="navy-role-pill">
-                <select
-                  id="demo-role"
-                  aria-label="切换视角"
-                  className="navy-role-select"
-                  value={role === "admin" ? "admin" : "loser"}
-                  onChange={(event) => switchRole(event.target.value as DemoRole)}
-                >
-                  <option value="loser">学生视角</option>
-                  <option value="admin">管理员视角</option>
-                </select>
-              </div>
-            )}
             <button
               type="button"
               className="campus-button campus-button--secondary min-h-9 px-3 text-xs"

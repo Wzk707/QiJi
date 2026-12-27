@@ -7,7 +7,7 @@ import { BikeScanner } from "./bike-scanner";
 import Link from "next/link";
 import type { ParkingZoneStat, PublicViolation, PublicZombie } from "@/types/bike";
 import { LatestMoves } from "./moves";
-import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
+import { useDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
 
 function StudentLayout({children}:{children:ReactNode}) { return <>{children}</>; }
@@ -47,7 +47,6 @@ export function HomeWorkbench({
   zombies,
 }: HomeWorkbenchProps) {
   const role = useDemoRole();
-  const switchRole = useSwitchDemoRole();
   const isAdmin = demoMode && role === "admin";
 
   const report = governanceReport(violations, now);
@@ -67,22 +66,7 @@ export function HomeWorkbench({
       {/* Editorial Top Summary Bar (No Heavy Dark Slab) */}
       <section className="space-y-3" aria-label={isAdmin ? "治理概览" : "骑行服务"}>
         <div className="flex items-center justify-between gap-3">
-          <div>
-            <h1 className="text-lg font-bold tracking-tight text-campus-ink sm:text-xl">{isAdmin?"治理工作台":"骑行服务"}</h1>
-          </div>
-          {demoMode && (
-            <div className="navy-role-pill">
-              <select
-                aria-label="切换视角"
-                className="navy-role-select"
-                value={isAdmin ? "admin" : "loser"}
-                onChange={(e) => switchRole(e.target.value as "loser" | "admin")}
-              >
-                <option value="loser">学生视角</option>
-                <option value="admin">管理员视角</option>
-              </select>
-            </div>
-          )}
+          <h1 className="text-lg font-bold tracking-tight text-campus-ink sm:text-xl">{isAdmin?"治理工作台":"骑行服务"}</h1>
         </div>
 
         {isAdmin && <dl className="campus-panel grid grid-cols-3 divide-x divide-campus-line py-3.5 text-center sm:py-4">
