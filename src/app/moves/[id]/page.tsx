@@ -13,7 +13,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}) {
   return <main id="campus-content" className="campus-width space-y-4 py-5">
     <Link href="/moves" className="text-sm font-semibold text-campus-brand">‹ 全部迁移公告</Link>
     <article className="campus-panel mt-4 space-y-4 p-5 [overflow-wrap:anywhere]">
-      <h1 className="text-xl font-bold">{source(batch)}车辆迁移公告</h1>
+      <h1 className="campus-page-title">{source(batch)}车辆迁移公告</h1>
       <p className="text-sm text-campus-muted">PTU 校园管理部门 · {campusDate(batch.publishedAt).replace("T"," ")} 发布</p>
       <ManageBatch batch={summary(batch)}/>
       {batch.updatedAt&&<p className="font-semibold text-campus-terra">{batch.ended?"公告已结束":"公告已更正"} · {campusDate(batch.updatedAt).replace("T"," ")}</p>}

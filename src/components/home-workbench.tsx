@@ -7,7 +7,7 @@ import { BikeScanner } from "./bike-scanner";
 import Link from "next/link";
 import type { ParkingZoneStat, PublicViolation, PublicZombie } from "@/types/bike";
 import { LatestMoves } from "./moves";
-import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
+import { useDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
 
 function StudentLayout({children}:{children:ReactNode}) { return <>{children}</>; }
@@ -16,7 +16,6 @@ interface HomeWorkbenchProps {
   now: number;
   alertCount:number;
   demoMode?: boolean;
-  registeredCount: number;
   myPendingMoveRequests: number;
   campusPendingMoveRequests: number;
   zones: ParkingZoneStat[];
@@ -26,20 +25,19 @@ interface HomeWorkbenchProps {
 
 const VIOLATION_BADGE: Record<PublicViolation["status"], { label: string; cls: string }> = {
   pending: { label: "待处理", cls: "bg-campus-terra-soft text-campus-terra" },
-  notified: { label: "已通知挪车", cls: "bg-amber-50 text-amber-800" },
+  notified: { label: "已通知挪车", cls: "bg-campus-terra-soft text-campus-terra" },
   resolved: { label: "已结案", cls: "bg-campus-soft text-campus-brand" },
 };
 
 const ZOMBIE_BADGE: Record<PublicZombie["stage"], { label: string; cls: string }> = {
-  reported: { label: "待核查", cls: "bg-[#f2ede4] text-campus-muted" },
-  public_notice: { label: "公示中", cls: "bg-amber-50 text-amber-800" },
+  reported: { label: "待核查", cls: "bg-campus-terra-soft/60 text-campus-muted" },
+  public_notice: { label: "公示中", cls: "bg-campus-terra-soft text-campus-terra" },
   impounded: { label: "已暂存", cls: "bg-campus-soft text-campus-brand" },
   cleared: { label: "已清理", cls: "bg-campus-soft text-campus-brand" },
 };
 
 export function HomeWorkbench({
   demoMode = true,
-  registeredCount,
   myPendingMoveRequests,
   campusPendingMoveRequests,
   now, alertCount, zones,
@@ -47,7 +45,6 @@ export function HomeWorkbench({
   zombies,
 }: HomeWorkbenchProps) {
   const role = useDemoRole();
-  const switchRole = useSwitchDemoRole();
   const isAdmin = demoMode && role === "admin";
 
   const report = governanceReport(violations, now);
@@ -65,44 +62,25 @@ export function HomeWorkbench({
     <main id="campus-content" tabIndex={-1} className="campus-width space-y-5 py-4 pb-12 sm:py-6">
       <Layout current="home">
       {/* Editorial Top Summary Bar (No Heavy Dark Slab) */}
-      <section className="space-y-3" aria-label={isAdmin ? "治理概览" : "骑行服务"}>
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h1 className="text-lg font-bold tracking-tight text-campus-ink sm:text-xl">{isAdmin?"治理工作台":"骑行服务"}</h1>
+      <section className="space-y-4" aria-label={isAdmin ? "治理概览" : "首页服务"}>
+        {isAdmin && <div className="flex items-end justify-between gap-3">
+          <div className="space-y-1">
+            <h1 className="campus-page-title">治理工作台</h1>
           </div>
-          {demoMode && (
-            <div className="navy-role-pill">
-              <select
-                aria-label="切换视角"
-                className="navy-role-select"
-                value={isAdmin ? "admin" : "loser"}
-                onChange={(e) => switchRole(e.target.value as "loser" | "admin")}
-              >
-                <option value="loser">学生视角</option>
-                <option value="admin">管理员视角</option>
-              </select>
-            </div>
-          )}
-        </div>
+        </div>}
 
-        {isAdmin && <dl className="campus-panel grid grid-cols-3 divide-x divide-campus-line py-3.5 text-center sm:py-4">
-          <div className="px-2">
-            <dd className="text-xl font-bold tracking-tight text-campus-ink tabular-nums sm:text-2xl">
-              {registeredCount}<span className="ml-0.5 text-xs font-medium text-campus-muted">辆</span>
-            </dd>
-            <dt className="mt-0.5 text-xs text-campus-muted">已登记车辆</dt>
-          </div>
-          <div className="px-2">
-            <dd className="text-xl font-bold tracking-tight text-campus-terra tabular-nums sm:text-2xl">
+        {isAdmin && <dl className="campus-panel grid grid-cols-2 divide-x divide-campus-line/80 py-4 text-center sm:py-5">
+          <div className="px-2 sm:px-4">
+            <dd className="text-2xl font-extrabold tracking-tight text-campus-danger tabular-nums sm:text-3xl">
               {openViolations.length}<span className="ml-0.5 text-xs font-medium text-campus-muted">条</span>
             </dd>
-            <dt className="mt-0.5 text-xs text-campus-muted">待处理违停</dt>
+            <dt className="mt-1 text-[11px] font-medium tracking-wide text-campus-muted">待处理违停</dt>
           </div>
-          <div className="px-2">
-            <dd className="text-xl font-bold tracking-tight text-campus-brand tabular-nums sm:text-2xl">
+          <div className="px-2 sm:px-4">
+            <dd className="text-2xl font-extrabold tracking-tight text-campus-brand tabular-nums sm:text-3xl">
               {activeZombies.length}<span className="ml-0.5 text-xs font-medium text-campus-muted">辆</span>
             </dd>
-            <dt className="mt-0.5 text-xs text-campus-muted">待清理僵尸车</dt>
+            <dt className="mt-1 text-[11px] font-medium tracking-wide text-campus-muted">待清理僵尸车</dt>
           </div>
         </dl>}
       </section>
@@ -111,7 +89,7 @@ export function HomeWorkbench({
       {!isAdmin && myPendingMoveRequests > 0 && (
         <Link
           href="/archive"
-          className="flex items-center justify-between gap-3 rounded-xl border border-campus-terra-line bg-campus-terra-soft px-4 py-3 text-xs font-semibold text-campus-terra transition-colors hover:bg-[#fae6d7]"
+          className="flex items-center justify-between gap-3 rounded-xl border border-campus-terra-line bg-campus-terra-soft px-4 py-3 text-xs font-semibold text-campus-terra transition-colors hover:bg-campus-terra-line/40"
         >
           <span className="flex min-w-0 items-center gap-2">
             <span className="size-2 shrink-0 rounded-full bg-campus-terra" aria-hidden="true" />
@@ -124,7 +102,7 @@ export function HomeWorkbench({
       {isAdmin && (
         <Link
           href="/stats"
-          className="flex items-center justify-between gap-3 rounded-xl border border-campus-line bg-campus-soft px-4 py-3 text-xs font-semibold text-campus-brand transition-colors hover:bg-[#e3eee7]"
+          className="flex items-center justify-between gap-3 rounded-xl border border-campus-line bg-campus-soft px-4 py-3 text-xs font-semibold text-campus-brand transition-colors hover:bg-campus-mist/30"
         >
           <span className="truncate">全校待响应挪车 {campusPendingMoveRequests} 条</span>
           <span className="shrink-0">决策看板 ›</span>
@@ -134,7 +112,7 @@ export function HomeWorkbench({
       {!isAdmin&&alertCount>0&&<Link href="/me" className="block rounded-xl bg-campus-soft p-4 text-sm font-bold text-campus-brand">你有 {alertCount} 条迁移提醒 · 查看详情 ›</Link>}
       <section aria-label="核心服务">
         <div className={`campus-panel grid divide-x divide-campus-line overflow-hidden ${isAdmin?"grid-cols-3":"grid-cols-4"}`}>
-          <Link href={isAdmin ? "/moves?new=1" : "/archive"} className="flex min-w-0 flex-col items-center gap-1.5 px-1 py-3.5 text-center transition-colors hover:bg-campus-bg lg:flex-row lg:justify-center lg:gap-2.5 lg:px-4 lg:py-4 lg:text-left">
+          <Link href={isAdmin ? "/moves?new=1" : "/archive"} className="flex min-w-0 flex-col items-center gap-1.5 px-1 py-3.5 text-center transition-colors hover:bg-campus-panel-soft lg:flex-row lg:justify-center lg:gap-2.5 lg:px-4 lg:py-4 lg:text-left">
             <span className="shrink-0 text-campus-brand" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8.5 10h7M8.5 14h4.5" /></svg>
             </span>
@@ -146,7 +124,7 @@ export function HomeWorkbench({
 
           {!isAdmin && <BikeScanner />}
 
-          <Link href={isAdmin?"/bikes":"/bikes?report=1"} className="flex min-w-0 flex-col items-center gap-1.5 px-1 py-3.5 text-center transition-colors hover:bg-campus-bg lg:flex-row lg:justify-center lg:gap-2.5 lg:px-4 lg:py-4 lg:text-left">
+          <Link href={isAdmin?"/bikes":"/bikes?report=1"} className="flex min-w-0 flex-col items-center gap-1.5 px-1 py-3.5 text-center transition-colors hover:bg-campus-panel-soft lg:flex-row lg:justify-center lg:gap-2.5 lg:px-4 lg:py-4 lg:text-left">
             <span className="shrink-0 text-campus-brand" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></svg>
             </span>
@@ -156,7 +134,7 @@ export function HomeWorkbench({
             </span>
           </Link>
 
-          <Link href="/bikes?tab=zombies" className="flex min-w-0 flex-col items-center gap-1.5 px-1 py-3.5 text-center transition-colors hover:bg-campus-bg lg:flex-row lg:justify-center lg:gap-2.5 lg:px-4 lg:py-4 lg:text-left">
+          <Link href="/bikes?tab=zombies" className="flex min-w-0 flex-col items-center gap-1.5 px-1 py-3.5 text-center transition-colors hover:bg-campus-panel-soft lg:flex-row lg:justify-center lg:gap-2.5 lg:px-4 lg:py-4 lg:text-left">
             <span className="shrink-0 text-campus-brand" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>
             </span>

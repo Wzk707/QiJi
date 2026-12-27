@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { campusApi, getErrorMessage } from "@/lib/api-client";
 import { BikePhoto } from "./bike-photo";
+import { ConfirmDialog } from "./confirm-dialog";
 import { preparePhoto, supportedPhotos } from "@/lib/item-photo";
 import {
   CAMPUS_PLACES, CAMPUS_ZONES,
@@ -21,14 +22,14 @@ type Tab = "violations" | "zombies" | "zones";
 
 const VIOLATION_STATUS_META: Record<PublicViolation["status"], { label: string; cls: string }> = {
   pending: { label: "待处理", cls: "bg-campus-terra-soft text-campus-terra border-campus-terra-line" },
-  notified: { label: "已通知挪车", cls: "bg-amber-50 text-amber-800 border-amber-200" },
+  notified: { label: "已通知挪车", cls: "bg-campus-terra-soft text-campus-terra border-campus-terra-line" },
   resolved: { label: "已结案", cls: "bg-campus-soft text-campus-brand border-campus-line" },
 };
 
 const ZOMBIE_STAGE_META: Record<ZombieStage, { label: string; next?: ZombieStage; nextLabel?: string; cls: string }> = {
-  reported: { label: "待核查", next: "public_notice", nextLabel: "开始 7 天公示", cls: "bg-[#f2ede4] text-campus-muted border-campus-line" },
-  public_notice: { label: "公示中", next: "impounded", nextLabel: "移至暂存区", cls: "bg-amber-50 text-amber-800 border-amber-200" },
-  impounded: { label: "已暂存待领", next: "cleared", nextLabel: "完成清理归档", cls: "bg-campus-soft text-campus-brand border-campus-line" },
+  reported: { label: "待核查", next: "public_notice", nextLabel: "开始 7 天公示", cls: "bg-campus-terra-soft/60 text-campus-muted border-campus-line" },
+  public_notice: { label: "公示中", next: "impounded", nextLabel: "移至暂存区", cls: "bg-campus-terra-soft text-campus-terra border-campus-terra-line" },
+  impounded: { label: "已暂存待领", next: "cleared", nextLabel: "上报已清理", cls: "bg-campus-soft text-campus-brand border-campus-line" },
   cleared: { label: "已清理归档", cls: "bg-campus-soft text-campus-brand border-campus-line" },
 };
 
@@ -50,6 +51,11 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busyId, setBusyId] = useState<string>();
+  const [confirmState, setConfirmState] = useState<
+    | { kind: "zombie"; id: string; stage: ZombieStage; title: string; description: string; confirmLabel: string; needsReason: boolean }
+    | { kind: "merge"; id: string; duplicateId: string; title: string; description: string; confirmLabel: string }
+  >();
+  const [confirmReason, setConfirmReason] = useState("");
   const [refresh, setRefresh] = useState(0);
 
   // Violation form
@@ -193,22 +199,16 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
     }
   }
 
-  async function advanceZombie(id: string, stage: ZombieStage) {
+  async function advanceZombie(id: string, stage: ZombieStage, reason?: string) {
     if (busyId) return;
     setBusyId(id);
     setError("");
     setNotice("");
     try {
-      const record=zombies.find(z=>z.id===id);
-      let reason:string|undefined;
-      if(stage==="impounded" && !(Date.parse(record?.noticeUntil??"")<=clock)){
-        const answer=window.prompt("公示未到期或缺少截止日期。确需提前暂存，请填写原因（将留档）");
-        if(answer===null) return;
-        reason=answer.trim();
-        if(!reason){setError("提前暂存必须填写原因");return;}
-      } else if(!window.confirm("确认"+ZOMBIE_STAGE_META[record!.stage].nextLabel+"？")) return;
-      await campusApi.updateZombie(id, stage,reason);
-      setNotice(`已更新状态为「${ZOMBIE_STAGE_META[stage].label}」。`);
+      await campusApi.updateZombie(id, stage, reason);
+      setNotice(stage === "cleared"
+        ? "已上报清理，该僵尸车已标记为已清理归档。"
+        : `已更新状态为「${ZOMBIE_STAGE_META[stage].label}」。`);
       setRefresh((n) => n + 1);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -217,19 +217,61 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
     }
   }
 
+  function requestAdvanceZombie(id: string, stage: ZombieStage) {
+    if (busyId) return;
+    const record = zombies.find((z) => z.id === id);
+    const nextLabel = record ? ZOMBIE_STAGE_META[record.stage].nextLabel ?? "确认推进" : "确认推进";
+    if (!record) return;
+    const needsReason = stage === "impounded" && !(Date.parse(record.noticeUntil ?? "") <= clock);
+    setConfirmReason("");
+    setConfirmState({
+      kind: "zombie",
+      id,
+      stage,
+      title: needsReason ? "提前暂存确认" : stage === "cleared" ? "上报已清理" : nextLabel,
+      description: needsReason
+        ? "公示期尚未到期或缺少截止日期。确需提前暂存，请填写原因，记录将留档保存。"
+        : stage === "cleared"
+          ? "确认已完成僵尸车清理？上报后数据库会将该车辆标记为已清理归档，状态不可回退。"
+          : `确认将僵尸车推进至「${ZOMBIE_STAGE_META[stage].label}」阶段吗？`,
+      confirmLabel: needsReason ? "确认提前暂存" : nextLabel,
+      needsReason,
+    });
+  }
+
+  function handleConfirm() {
+    const current = confirmState;
+    if (!current || busyId) return;
+    if (current.kind === "merge") {
+      setConfirmState(undefined);
+      void updateViolation(current.id, "merge", undefined, current.duplicateId);
+      return;
+    }
+    if (current.needsReason && !confirmReason.trim()) return;
+    setConfirmState(undefined);
+    void advanceZombie(current.id, current.stage, current.needsReason ? confirmReason.trim() : undefined);
+  }
+
   const openViolations = violations.filter((v) => v.status !== "resolved").length;
   const activeZombies = zombies.filter((z) => z.stage !== "cleared").length;
+  const orderedZombies = [...zombies].sort((a, b) =>
+    Number(a.stage === "cleared") - Number(b.stage === "cleared"));
   const visibleZones = zoneFilter === "全部" ? zones : zones.filter((z) => z.zone === zoneFilter);
 
   const zPlaces = CAMPUS_PLACES.filter((p) => p.zone === zZone);
 
   return (
     <main id="campus-content" tabIndex={-1}>
-      <div className="border-b border-campus-line bg-white">
-        <div className="campus-width flex items-center justify-between gap-3 pt-3.5 pb-2">
-          <h1 className="text-lg font-bold tracking-tight text-campus-ink sm:text-xl">{role==="admin"?"停放治理":"校园上报"}</h1>
-        </div>
-        <div className="campus-width">
+      <div className="border-b border-campus-line bg-campus-panel">
+        {role === "admin" && (
+          <div className="campus-width flex items-end justify-between gap-3 pt-4 pb-2 sm:pt-5">
+            <div className="space-y-1">
+              <h1 className="campus-page-title">停放治理</h1>
+              <p className="campus-page-desc">核实违停工单、推进僵尸车清理，查看全校停放区治理数据</p>
+            </div>
+          </div>
+        )}
+        <div className={`campus-width${role === "admin" ? "" : " pt-2"}`}>
           <div className="grid grid-cols-3 text-center text-xs font-semibold sm:inline-grid sm:w-auto sm:gap-6 sm:text-left" role="tablist" aria-label="治理模块">
             <button
               type="button"
@@ -267,7 +309,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
           <span>车辆迁移公告</span>
           <span className="text-xs font-semibold text-campus-brand">{role==="admin"?"发布公告":"查询去向"} ›</span>
         </Link>
-        {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">{error}</p>}
+        {error && <p role="alert" className="rounded-xl border border-[#6b2f38] bg-[#2b1a20] px-3.5 py-2.5 text-xs font-medium text-[#ff9aa2]">{error}</p>}
         {notice && <p role="status" className="rounded-xl border border-campus-line bg-campus-soft px-3.5 py-2.5 text-xs font-medium text-campus-brand">{notice}</p>}
 
         {loading && (
@@ -309,7 +351,12 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                 <div className="flex flex-wrap justify-end gap-2">
                   <button className="campus-button campus-button--secondary" disabled={!!busyId} onClick={() => void updateViolation(first.id,"separate",undefined,second.id)}>分别处理</button>
                   <button className="campus-button" disabled={!!busyId} onClick={() => {
-                    if (window.confirm("确认同一事件？两份记录将合并处理。")) void updateViolation(first.id,"merge",undefined,second.id);
+                    if (busyId) return;
+                    setConfirmState({
+                      kind: "merge", id: first.id, duplicateId: second.id,
+                      title: "合并工单", confirmLabel: "确认合并",
+                      description: "确认两条上报属于同一事件？合并后两份记录将统一处理，并保留上报次数。",
+                    });
                   }}>合并工单</button>
                 </div>
               </section>;
@@ -328,7 +375,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                   <legend className="mb-2 text-xs font-semibold text-campus-muted">违规情况</legend>
                   {VIOLATION_TYPES.map(t => (
                     <button key={t} type="button" aria-pressed={vType === t} onClick={() => setVType(t)}
-                      className="min-h-11 rounded-xl border border-campus-line bg-white text-sm font-semibold text-campus-ink transition-colors hover:bg-campus-bg aria-pressed:border-campus-brand aria-pressed:bg-campus-soft aria-pressed:text-campus-brand">{t}</button>
+                      className="min-h-11 rounded-xl border border-campus-line bg-campus-panel-soft text-sm font-semibold text-campus-ink transition-colors hover:bg-campus-bg aria-pressed:border-campus-brand aria-pressed:bg-campus-soft aria-pressed:text-campus-brand">{t}</button>
                   ))}
                 </fieldset>
                 <label htmlFor="report-place" className="grid min-w-0 gap-1 text-xs font-semibold text-campus-muted">
@@ -364,13 +411,13 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-campus-ink">{v.violationType}{(v.reportCount ?? 1) > 1 && " · " + v.reportCount + " 份上报"}</span>
+                          <span className="rounded bg-campus-soft px-2 py-0.5 text-[11px] font-bold text-campus-ink">{v.violationType}{(v.reportCount ?? 1) > 1 && " · " + v.reportCount + " 份上报"}</span>
                           <span className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${meta.cls}`}>{meta.label}</span>
                           <time className="text-[11px] text-campus-muted tabular-nums" dateTime={v.createdAt}>{formatCampusDate(v.createdAt)}</time>
                         </div>
                         <p className="break-words text-sm font-bold text-campus-ink">{v.locationLabel}</p>
-                        {v.description && <p className="break-words text-xs text-slate-600">{v.description}</p>}
-                        {v.resolutionNote && <p className="break-words text-xs font-medium text-emerald-700">处理结果：{v.resolutionNote}</p>}
+                        {v.description && <p className="break-words text-xs text-campus-muted">{v.description}</p>}
+                        {v.resolutionNote && <p className="break-words text-xs font-medium text-campus-brand">处理结果：{v.resolutionNote}</p>}
                       </div>
                       {v.imageUrl && (
                         <BikePhoto src={v.imageUrl} alt="现场图" width={72} height={54} compact className="h-14 w-18 shrink-0 rounded-lg border border-campus-line object-cover" />
@@ -378,13 +425,13 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                     </div>
 
                     {role === "admin" && v.status !== "resolved" && (
-                      <div className="min-w-0 space-y-2 border-t border-slate-100 pt-2.5">
+                      <div className="min-w-0 space-y-2 border-t border-campus-line/70 pt-2.5">
                         {selectingNotify ? (
-                          <div className="min-w-0 space-y-2 overflow-hidden rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs">
-                            <p className="break-words font-semibold text-amber-950">请先核对车辆外观或二维码</p>
+                          <div className="min-w-0 space-y-2 overflow-hidden rounded-lg border border-campus-terra-line bg-campus-terra-soft/70 p-3 text-xs">
+                            <p className="break-words font-semibold text-campus-terra">请先核对车辆外观或二维码</p>
                             <select
                               aria-label="选择核实车辆"
-                              className="campus-control w-full max-w-full min-w-0 bg-white text-xs"
+                              className="campus-control w-full max-w-full min-w-0 bg-campus-panel-soft text-xs"
                               value={notifyDraft.bikeId}
                               onChange={(e) => setNotifyDraft({ violationId: v.id, bikeId: e.target.value })}
                             >
@@ -505,8 +552,8 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
             )}
 
             <ul className="space-y-2.5">
-              {!zombies.length && <li className="py-6 text-center text-sm text-campus-muted">暂无记录</li>}
-              {zombies.map((z) => {
+              {!orderedZombies.length && <li className="py-6 text-center text-sm text-campus-muted">暂无记录</li>}
+              {orderedZombies.map((z) => {
                 const meta = ZOMBIE_STAGE_META[z.stage];
                 const remaining=Math.ceil((Date.parse(z.noticeUntil??"")-clock)/86400000);
                 const early=z.stage==="public_notice" && !(remaining<=0);
@@ -517,14 +564,14 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${meta.cls}`}>{meta.label}</span>
                           {z.stage === "public_notice" && z.noticeUntil && (
-                            <span className="text-[11px] font-medium text-amber-800">
+                            <span className="text-[11px] font-medium text-campus-terra">
                               公示截止 {formatCampusDate(z.noticeUntil)} · {remaining>0?"剩余 "+remaining+" 天":"已到期"}
                             </span>
                           )}
                         </div>
                         <h3 className="break-words text-sm font-bold text-campus-ink">{z.title}</h3>
                         <p className="break-words text-xs text-campus-muted">{z.locationLabel}</p>
-                        {z.description && <p className="break-words text-xs text-slate-600">{z.description}</p>}
+                        {z.description && <p className="break-words text-xs text-campus-muted">{z.description}</p>}
                       </div>
                       {z.imageUrl && (
                         <BikePhoto src={z.imageUrl} alt={z.title} width={72} height={54} compact className="h-14 w-18 shrink-0 rounded-lg border border-campus-line object-cover" />
@@ -532,7 +579,7 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                     </div>
 
                     {role==="admin" && z.early && <p className="break-words text-xs text-campus-muted">提前暂存 · {formatCampusDate(z.early.at)} · {z.early.staff} · {z.early.reason}</p>}
-                    {role==="admin" && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs">
+                    {role==="admin" && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-campus-line/70 pt-2.5 text-xs">
                       <div className="flex items-center gap-1.5 text-[11px] text-campus-muted">
                         <span className={z.stage === "reported" ? "font-bold text-campus-brand" : ""}>排查</span>
                         <span>→</span>
@@ -540,14 +587,14 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                         <span>→</span>
                         <span className={z.stage === "impounded" ? "font-bold text-campus-brand" : ""}>暂存</span>
                         <span>→</span>
-                        <span className={z.stage === "cleared" ? "font-bold text-emerald-700" : ""}>清理</span>
+                        <span className={z.stage === "cleared" ? "font-bold text-campus-brand" : ""}>清理</span>
                       </div>
                       {role === "admin" && meta.next && (
                         <button
                           type="button"
                           className="campus-button campus-button--primary-blue min-h-8 px-3 text-xs"
                           disabled={busyId === z.id}
-                          onClick={() => void advanceZombie(z.id, meta.next!)}
+                          onClick={() => requestAdvanceZombie(z.id, meta.next!)}
                         >
                           {busyId === z.id ? "更新中…" : early ? "提前暂存" : meta.nextLabel}
                         </button>
@@ -581,8 +628,8 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
               {visibleZones.map((zone) => {
                 const badgeClass =
                   zone.pendingViolationsCount > 0
-                    ? "bg-amber-50 text-amber-800 border-amber-200"
-                    : "bg-emerald-50 text-emerald-700 border-emerald-200";
+                    ? "bg-campus-terra-soft text-campus-terra border-campus-terra-line"
+                    : "bg-campus-soft text-campus-brand border-campus-line";
                 return (
                   <li id={zone.id} key={zone.id} className="campus-panel flex flex-col justify-between gap-2.5 p-4">
                     <div className="flex items-start justify-between gap-2">
@@ -594,14 +641,14 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
                         {zone.pendingViolationsCount > 0 ? `违停 ${zone.pendingViolationsCount}` : "无未结违停"}
                       </span>}
                     </div>
-                    {role==="admin" && <dl className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 px-3 py-2 text-center text-xs tabular-nums">
+                    {role==="admin" && <dl className="grid grid-cols-2 gap-2 rounded-lg bg-campus-soft/50 px-3 py-2 text-center text-xs tabular-nums">
                       <div>
                         <dt className="text-[11px] text-campus-muted">累计违停</dt>
                         <dd className="font-bold text-campus-navy">{zone.totalViolationsCount} 单</dd>
                       </div>
                       <div>
                         <dt className="text-[11px] text-campus-muted">待处理违停</dt>
-                        <dd className="font-bold text-campus-navy">{zone.pendingViolationsCount} 条</dd>
+                        <dd className="font-bold text-campus-danger">{zone.pendingViolationsCount} 条</dd>
                       </div>
                     </dl>}
                     <div className="flex items-center justify-between pt-0.5 text-xs">
@@ -628,6 +675,29 @@ export function BikesHub({ initialTab = "violations", draft }: { initialTab?: Ta
           </section>
         )}
       </div>
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title ?? ""}
+        description={confirmState?.description}
+        confirmLabel={confirmState?.confirmLabel}
+        busy={Boolean(confirmState && confirmState.kind === "zombie" && busyId === confirmState.id)}
+        confirmDisabled={Boolean(confirmState?.kind === "zombie" && confirmState.needsReason && !confirmReason.trim())}
+        onCancel={() => setConfirmState(undefined)}
+        onConfirm={handleConfirm}
+      >
+        {confirmState?.kind === "zombie" && confirmState.needsReason && (
+          <label className="confirm-dialog__field">
+            提前暂存原因
+            <textarea
+              className="campus-control font-normal"
+              maxLength={180}
+              value={confirmReason}
+              onChange={(event) => setConfirmReason(event.target.value)}
+              placeholder="请填写提前暂存原因（必填，将留档保存）"
+            />
+          </label>
+        )}
+      </ConfirmDialog>
     </main>
   );
 }

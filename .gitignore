@@ -15,5 +15,8 @@ data/*.sqlite*
 .env*
 !.env.example
 *.log
+/test-results/
+/playwright-report/
+/coverage/
 .DS_Store
 Thumbs.db

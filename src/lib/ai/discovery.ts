@@ -194,10 +194,6 @@ export function matchRecords(targetType: PostType, clues: Clues, records: Stored
   return rank(clues, records.filter(({ item }) => item.type === targetType && item.status !== "resolved" && item.status !== "claimed"), embedding);
 }
 
-export function matchFoundRecords(clues: Clues, records: StoredItem[], embedding?: number[]) {
-  return matchRecords("found", clues, records, embedding);
-}
-
 export async function searchMatches(
   description: string,
   image: string | undefined,

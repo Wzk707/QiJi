@@ -20,6 +20,7 @@ interface SeedPost {
   privateTime?: string;
 }
 
+// 历史命名：posts / seedItems() 实际为当前车辆与寻车示例数据，/api/items 与评估脚本仍依赖，勿按旧项目代码删除。
 // Bicycles only (PTU campus restricts e-bikes). Varied brands, colors, zones and timestamps.
 const posts: SeedPost[] = [
   {

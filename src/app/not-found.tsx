@@ -7,7 +7,7 @@ export default function NotFound() {
         <span className="mx-auto inline-grid size-12 place-items-center rounded-2xl bg-campus-soft text-lg font-extrabold text-campus-brand">
           404
         </span>
-        <h1 className="text-xl font-bold">页面不存在或已下架</h1>
+        <h1 className="campus-page-title">页面不存在或已下架</h1>
         <p className="text-sm text-campus-muted">
           这条失物记录可能已被发布者下架，或访问链接有误。
         </p>

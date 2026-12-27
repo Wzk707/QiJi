@@ -1,71 +1,49 @@
-# 智寻校园后端交接清单
+# 骑迹 · 后端交接速查（BACKEND_HANDOFF）
 
-## 本地启动
+> 当前分支：`wzk`（`origin/wzk` / `https://github.com/Wzk707/QiJi.git`）  
+> 更完整内容见：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/API.md](docs/API.md) · [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) · [docs/TESTING.md](docs/TESTING.md)  
+> 旧版本文档已失效，本文件已重写为当前「骑迹 · PTU 校园自行车管理平台」后端交接。
 
-在项目根目录使用 Node.js 20.9 或更新版本运行以下命令。
+## 1. 运行与入口
 
-```powershell
-npm ci
-npm run dev
-```
+- 启动：`npm ci` → `npm run dev`（默认 `http://localhost:3000`）；生产：`npm run build && npm run start`。
+- Node.js：`>=20.9`，推荐 24.x（`node:sqlite` 需要）；Next.js 16 Route Handlers + React 19 + TypeScript 5.9。
+- 环境变量：以 `.env.example` 为准；本地 `.env.local` **仅服务器读取，禁止提交/打印**。当前本地实际配置为 `CAMPUS_STORAGE_ENGINE=sqlite`（`data/campus.sqlite`），未配置智谱/百炼 Key，AI 自动降级。
+- 健康检查：`GET /api/health`（`ok/storageMode/zhipuConfigured/dashscopeConfigured/itemsCount...`）；详细存储引擎与审计看 `GET /api/admin/diagnostics`（管理员）。
 
-打开 [本地物品广场](http://localhost:3000/) 或 [物品列表接口](http://localhost:3000/api/items)。首次读取会生成 18 条校园模拟记录，包含雨伞、蓝牙耳机、校园卡套、保温杯、活页本、帽子和钥匙等可配对记录。预置记录的 `isDemo` 为 `true`。请在公开演示中使用模拟联系方式和测试图片。
+## 2. 数据存储
 
-[发布物品页](http://localhost:3000/publish) 支持上传照片并填写 AI 草稿。选择常用地标或大致地点后，可补充楼层、门口和发生时间。拾主可另填交接地点。
+- 选择逻辑 `src/lib/db/store.ts`：
+  - `CAMPUS_STORAGE_ENGINE=json` 强制 JSON；
+  - `sqlite`（或设置 `CAMPUS_SQLITE_FILE` / `.sqlite` 后缀路径）启用 SQLite WAL（`BEGIN IMMEDIATE` 单写事务、外键、`busy_timeout=5000`、`synchronous=NORMAL`）；需要 `node:sqlite`；
+  - 存储不可写/IO 错误才降级进程内存；业务异常回滚不降级。
+- 当前 SQLite Schema 版本 **12**，共 **16 张表**：`schema_migrations`、`items`、`claims`、`point_ledger`、`agent_tasks`、`agent_photo_drafts`、`claim_notices`、`idempotency_keys`、`background_jobs`、`audit_logs`、`bikes`、`parking_violations`、`shared_bikes`、`borrow_records`、`zombie_bikes`、`relocations`。
+- 主要业务表：`bikes`（车辆档案/车架号/二维码留言）、`parking_violations`（违停工单/巡查/证据）、`zombie_bikes`（四阶段+提前暂存）、`relocations`（迁移公告及修正历史）；`items/claims` 为旧兼容数据模型，仍被部分接口、评估与迁移校验使用。
+- 备份/迁移：`npm run db:migrate`、`npm run db:backup`（备份 `backup` / 离线恢复 `restore --offline-confirmed`）、`npm run embedding:backfill`。
 
-## 环境变量
+## 3. 鉴权与安全边界
 
-可将 [.env.example](.env.example) 复制为 `.env.local`。无 Key 时可直接运行。
+- 会话：`POST /api/session` 建立随机 `campus_demo` HttpOnly Cookie（64 hex）。
+- 角色：`x-demo-role: loser | finder | admin`（UI 使用 `loser/admin`；`finder` 旧兼容）。
+- 正式模式：`CAMPUS_DEMO_MODE=false` 时管理员请求需 `x-admin-token` 或 `x-campus-reset-token`，与 `CAMPUS_ADMIN_TOKEN || CAMPUS_RESET_TOKEN` 常量时间比对；`/api/admin/reset` 始终校验管理员凭据。
+- 公开字段白名单：车辆公开页仅返回 `id, brand, vehicleType, color, imageUrl, createdAt`；绝不公开 `frameNumber/contactInfo/secretHint/privatePlace/privateTime/reporterId/ownerId/embedding/photoVector/sceneVector/vectors/earlyTransfer`。违停/僵尸车/迁移摘要分别由 `publicViolation/publicZombie/summary` 过滤。
+- 限流/校验/幂等/审计/Outbox 见 `src/lib/domain/*` 与 `src/app/api/_*.ts`。
 
-| 变量 | 用途 |
-| --- | --- |
-| `ZHIPU_API_KEY` | 智谱 API Key。留空时全部 AI 功能走本地规则。 |
-| `AI_BASE_URL` | OpenAI 兼容基础地址，默认为智谱 v4 地址。也可填写完整的 `/chat/completions` 地址。 |
-| `AI_VISION_MODEL` | 图片识别模型，默认 `glm-4v-flash`。 |
-| `AI_TEXT_MODEL` | 文本模型，默认 `glm-4-flash`。 |
-| `CAMPUS_DATA_FILE` | 可选的 JSON 路径。默认使用 `data/campus.json`，Vercel 默认使用实例临时目录。 |
+## 4. 核心业务规则
 
-文本模型调用最多等待 4 秒，图片识别最多等待 8 秒。无 Key、超时、请求失败、响应格式异常均走本地规则，并返回 `usedMock: true`。仅有图片时，离线模式会返回可编辑草稿。有描述时会提取名称、颜色和标签。按智谱账号实际支持的模型调整模型名。如果配置的视觉模型拒绝 Base64 Data URL，可选用明确支持该格式的模型。 [智谱对话补全接口](https://docs.bigmodel.cn/api-reference/模型-api/对话补全)
+- **违停工单**：`pending → notified → resolved`；通知必须先绑定核实车辆，已通知后同车幂等、换车 409；管理员结案时关联未响应提醒标 `admin_closed`；车主确认只关精确关联的 `notified` 工单。疑似重复按同地点/同类型/≤10 分钟判定，有巡查历史不可合并。
+- **僵尸车**：严守 `reported → public_notice → impounded → cleared`；`public_notice` 写入 7 天公示截止；未到期提前暂存必须填 `reason` 并写 `earlyTransfer`；`cleared` 终态不可回退。管理端 `impounded` 操作「上报已清理」调用 `PATCH /api/zombies/[id] { stage: "cleared" }` 并持久化。列表未清理在前、`cleared` 最后。
+- **迁移公告**：发布校验照片 1–3 张、已发生时间、数量等；可同时结案同地点未结违停工单；`PATCH` 需版本号 `revision` 做乐观并发控制；撤回/结束/更正的可见性与提醒规则见 `docs/ARCHITECTURE.md`；照片检索仅近 90 天未结束/未撤回公告。
+- **旧兼容接口**：`GET/POST /api/claims` 返回 410，`PATCH /api/claims/[id]` 返回 410（`GET` 该路径为 405）；`/api/items*` 仍被 `verify:live`、`eval:ai`、种子与迁移校验依赖，删除前必须同步清理脚本与旧类型。
 
-磁盘不可用时自动转为当前进程的内存存储。实例临时文件和进程内存会随实例重启而丢失，也不会跨实例共享。需要保存公开演示期间的写入时，使用单实例及可写持久卷。
+## 5. AI 接入现状
 
-## 已完成接口
+- 智谱：`ZHIPU_API_KEY` → `src/lib/ai/provider.ts`；`/api/agent/service` 先规则匹配，只有规则全未命中时才调用模型从白名单选工具，结果由本地数据模板生成；`/api/agent` 多轮 AI 对话链路存在但当前 UI 未使用；`/api/ai/analyze-image`、`/api/ai/match` 当前也无页面直接调用。
+- 百炼：`DASHSCOPE_API_KEY` → `src/lib/ai/embedding.ts`，用于违停相似/车辆照片/迁移公告检索/相似车辆提醒与 seed 向量缓存；失败/无 Key 退回标签/规则/完全同图。
+- 当前本地 Key 未配置，`/api/health` 显示 `zhipuConfigured:false`、`dashscopeConfigured:false`。要实现真正自由对话的小智需后续改造（见 `docs/HANDOFF.md` 第 9 节）。
 
-| 方法与路径 | 前端接入要点 |
-| --- | --- |
-| `GET /api/items` | 可传 `type`、`location`、`category`、`status`、`q`，省略参数表示不限。 |
-| `POST /api/items` | 发布后返回公开 `item`，HTTP 201。 |
-| `GET /api/items/[id]` | 返回公开详情，`canVerify` 标明是否配置核验线索，结合 `status` 决定是否显示认领按钮。 |
-| `PATCH /api/items/[id]` | 状态按 `open → verifying → resolved` 推进，`verifying → open` 可退回。确认或退回会同步更新待处理申请。 |
-| `POST /api/claims` | 自动核验传 `itemId`、演示名称 `claimantName` 和 `answers`。人工复核改传 `method: "manual"` 和 `evidence`。新建返回 201，当前申请人的已有待审记录返回 200。 |
-| `GET /api/claims?itemId=…` | 查询指定物品的认领记录，按最新提交顺序返回。拾主或管理员演示视角可查看人工补充说明。 |
-| `GET /api/claims/[id]` | 读取认领回执状态，回执内容不包含人工说明或联系方式。 |
-| `PATCH /api/claims/[id]` | 拾主或管理员演示视角传 `{ action: "confirm" }` 确认现场交接，或传 `{ action: "reject" }` 退回一条申请。 |
-| `GET /api/stats` | `resolveRate` 为 0–1，分布按枚举键返回数量，`averageMatchDurationMs` 单位为毫秒。 |
-| `POST /api/admin/reset` | 发送 `x-demo-role: admin`，无需请求体。恢复 18 条预置记录，并清空发布修改和认领记录。 |
-| `POST /api/ai/analyze-image` | 支持 `description` 或 `imageBase64`，也可同时传。图片可传裸 Base64 或 Data URL。 |
-| `POST /api/ai/match` | 传 `itemId`，获取最多 5 条反方向候选。分数为 0–100 的整数，候选不足时返回实际数量。 |
-| `POST /api/ai/verify` | 先传 `{ action: "generate", itemId }`，再传 `{ action: "check", itemId, answers }`。通过后解锁已填写的联系方式，提交认领后物品进入 `verifying`。 |
+## 6. 脚本与验证
 
-请求和响应以 [共享 TypeScript 契约](src/types/api.ts) 和 [开发与接口文档](docs/开发与接口文档.md) 为准。业务错误读取 `error.message`。`x-demo-role` 是公开演示的角色标识。
-
-## 答辩联调
-
-1. 在广场搜索「昨天在图书馆丢的黑色伞」。打开「遗失黑色自动折叠伞」，匹配结果应包含「黑色折叠晴雨伞」。
-2. 在 `demo-found-umbrella` 发起核验。先用错误答案体验不解锁，再用模拟答案 `红色五角星贴纸` 体验通过。
-3. 表单沿用刚才的答案提交认领。切换到拾主视角后，在该条待处理申请上确认交接。
-4. 打开「米白色棒球帽」，用「米白色」答题可体验公开信息提示。若记得刺绣的位置和样子，可补充后重试；如果记不清，点「申请人工复核」，说明丢失时间、地点或其他可辨认的细节。切到拾主视角，可查看说明并确认当面交接或退回。请使用模拟说明，避免填写证件号、个人联系方式等信息。
-5. 用统计接口检查已找回数量，再用管理员重置接口恢复演示数据。核验判定一直在服务端执行，模型只参与题目措辞和反馈选取。隐藏答案、核验作答、人工说明和联系方式不发给模型。
-
-```powershell
-npx tsc --noEmit
-npm run lint
-npm run build
-npm run test:api
-```
-
-自测会临时启动生产服务并使用独立数据文件，覆盖发布、详情、筛选、认领、统计、重置及三类 AI 的无 Key 兜底。
-
-## 交付源码包
-
-提交最终代码后，在项目根目录运行 `npm run package:source`。ZIP 生成在项目目录的上一级，文件名带当前提交编号。命令打包已提交的文件，并检查本地环境配置、运行数据和已知智谱密钥，生成的源码包只附带密钥栏留空的 `.env.example`。老师可直接启动无 Key 演示。
+- 常用：`npm run typecheck`、`npm run lint`、`npm test`、`npm run test:ui`（先停 dev）、`npm run build`、`npm run test:api`、`npm run test:enterprise`、`npm run eval:ai`、`npm run check:deploy`、`npm run verify:live -- <URL>`、`npm run demo:rehearse`、`npm run package:source`。
+- 详细测试矩阵与隔离库说明见 [docs/TESTING.md](docs/TESTING.md)。
+- 已知开发注意事项：`test:ui` 与本地 `npm run dev` 共享 Next 16 dev 锁，跑 UI 测试前先停 dev；Playwright 在 Windows 默认用 Edge channel；旧 `docs/` 下除新文档外均为 legacy 文档，不要参考其接口描述。

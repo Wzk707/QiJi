@@ -15,9 +15,14 @@ import { ManagementLayout } from "./management-layout";
 
 type Props = {view:"fleet"|"patrol"|"report"; suggested:string[]; previous:boolean};
 const titles = { fleet:"全校车辆档案", patrol:"巡查任务", report:"治理月报" };
+const descriptions = {
+  fleet: "搜索登记车辆，展开查看单车完整治理历程",
+  patrol: "领取巡查任务、回填现场反馈并跟踪处理进度",
+  report: "按月汇总违停治理指标，支持导出 A4 PDF 月报",
+};
 const verbs = {claim:"领取巡查",release:"退回队列",finish:"现场反馈"};
 const time = (at:string) => new Date(at).toLocaleString("zh-CN",{ timeZone:"Asia/Shanghai", dateStyle:"short", timeStyle:"short" });
-const field = "min-h-11 w-full rounded-xl border border-campus-line bg-white px-3 text-sm";
+const field = "min-h-11 w-full rounded-xl border border-campus-line bg-campus-panel-soft px-3 text-sm";
 const action = "min-h-11 font-semibold text-campus-brand hover:underline";
 
 export function OperationsDesk(props:Props) {
@@ -83,10 +88,13 @@ function Desk({view,suggested,previous}:Props) {
     return filter==="未领取" ? !last || last.action==="release" || expiredClaim(last,data.now) : t.mine && last?.action==="claim";
   }).sort((a,b)=>filter==="建议"?suggested.indexOf(a.id)-suggested.indexOf(b.id):Date.parse(a.createdAt)-Date.parse(b.createdAt)) ?? [];
   return <>
-    <header className="flex items-center justify-between">
-      <h1 className="text-xl font-bold">{titles[view]}</h1>
+    <header className="flex items-end justify-between gap-3">
+      <div className="space-y-1">
+        <h1 className="campus-page-title">{titles[view]}</h1>
+        <p className="campus-page-desc">{descriptions[view]}</p>
+      </div>
       <button type="button" aria-label="刷新" aria-busy={refreshing} title="刷新"
-        className="inline-flex size-10 items-center justify-center rounded-full border border-campus-line bg-white text-campus-brand active:bg-campus-soft disabled:opacity-60 print:hidden"
+        className="inline-flex size-10 items-center justify-center rounded-full border border-campus-line bg-campus-panel text-campus-brand active:bg-campus-soft disabled:opacity-60 print:hidden"
         disabled={busy || refreshing} onClick={()=>refresh(n=>n+1)}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={refreshing?"motion-safe:animate-spin":""}>
           <path d="M20 11a8 8 0 1 0-2 6.5M20 5v6h-6"/>

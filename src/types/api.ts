@@ -184,24 +184,6 @@ export interface StoredItem {
   firstMatchedAt?: string;
 }
 
-export interface CreateItemInput {
-  type: PostType;
-  title: string;
-  description: string;
-  category: ItemCategory;
-  location: CampusLocation;
-  campusPlaceId?: CampusPlaceId;
-  locationDetail?: string;
-  occurredAt?: string;
-  color?: string;
-  tags?: string[];
-  imageUrl?: string;
-  secretHint?: string;
-  contactInfo?: string;
-  privatePlace?: string;
-  privateTime?: string;
-}
-
 export interface ItemsQuery {
   type?: PostType;
   location?: CampusLocation;
@@ -220,15 +202,6 @@ export interface ItemResponse {
   item: Item;
 }
 
-export interface UpdateItemInput {
-  status: ItemStatus;
-}
-
-export interface AnalyzeImageInput {
-  imageBase64?: string;
-  description?: string;
-}
-
 export interface AnalyzeImageResult {
   title: string;
   category: ItemCategory;
@@ -237,10 +210,6 @@ export interface AnalyzeImageResult {
   suggestedSecretHint: string;
   usedMock: boolean;
 }
-
-export type MatchInput =
-  | { itemId: string }
-  | { description?: string; imageBase64?: string; targetType?: PostType };
 
 export interface DiscoveryMatch {
   item: Item;
@@ -260,38 +229,12 @@ export interface MatchResult {
   targetType?: PostType;
 }
 
-export interface VerifyGenerateInput {
-  action: "generate";
-  itemId: string;
-}
-
-export interface VerifyGenerateResult {
-  questions: string[];
-  usedMock: boolean;
-}
-
-export interface VerifyCheckInput {
-  action: "check";
-  itemId: string;
-  answers: string[];
-}
-
-export type VerifyInput = VerifyGenerateInput | VerifyCheckInput;
-
-export interface VerifyCheckResult {
-  passed: boolean;
-  feedback: string;
-  contactInfo?: string;
-  itemStatus?: ItemStatus;
-  usedMock: boolean;
-}
-
+// 仅旧认领表与迁移校验使用，新功能勿依赖。
 export const CLAIM_STATUSES = ["pending", "approved", "rejected"] as const;
-export const MIN_CLAIM_EVIDENCE_LENGTH = 12;
 export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
 export type ClaimMethod = "automatic" | "manual";
-export type ClaimReviewerRole = Extract<DemoRole, "finder" | "admin">;
 
+// 仅旧认领表与迁移校验使用，新功能勿依赖。
 export interface Claim {
   id: string;
   itemId: string;
@@ -301,47 +244,6 @@ export interface Claim {
   method?: ClaimMethod;
   createdAt: string;
   updatedAt: string;
-}
-
-interface ClaimApplicant {
-  itemId: string;
-  claimantName: string;
-}
-
-export type CreateClaimInput = ClaimApplicant & (
-  | { method?: "automatic"; answers: string[] }
-  | { method: "manual"; evidence: string }
-);
-
-export interface ClaimStatusResponse {
-  claim: Claim;
-  itemStatus: ItemStatus;
-}
-
-export interface CreateClaimResponse {
-  claim: Claim;
-  passed: boolean;
-}
-
-export interface ClaimListResponse {
-  claims: Claim[];
-  total: number;
-}
-
-export interface ClaimForReview extends Claim {
-  evidence?: string;
-}
-
-export interface ClaimReviewListResponse {
-  claims: ClaimForReview[];
-  total: number;
-}
-
-export type ClaimReviewAction = "confirm" | "reject";
-
-export interface ClaimReviewResponse {
-  claim: Claim;
-  item: PublicItem;
 }
 
 export interface StatsSummary {

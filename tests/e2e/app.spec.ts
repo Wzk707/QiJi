@@ -1,0 +1,159 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function switchRole(page: Page, next: "学生视角" | "管理员视角") {
+  const trigger = page.locator("#demo-role");
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+  await expect(page.locator("#role-switcher-menu")).toBeVisible();
+  await page.getByRole("option", { name: new RegExp(next) }).click();
+  await expect(trigger).toContainText(next);
+  await expect(page.locator("#role-switcher-menu")).toHaveCount(0);
+}
+
+test.describe("骑迹核心 UI", () => {
+  test("学生首页展示顶部视角切换与核心服务入口", async ({ page }) => {
+    await page.goto("/");
+
+    await expect(page).toHaveTitle(/骑迹/);
+    await expect(page.locator("header.app-header")).toBeVisible();
+    await expect(page.locator("#demo-role")).toContainText("学生视角");
+    await expect(page.getByRole("heading", { level: 1, name: "骑行服务" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /车辆登记/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "扫码挪车" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /违停上报/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /僵尸车上报/ })).toBeVisible();
+    await expect(page.locator("main #demo-role")).toHaveCount(0);
+  });
+
+  test("顶栏自定义下拉框可切换学生与管理员视角", async ({ page }) => {
+    await page.goto("/");
+
+    const trigger = page.locator("#demo-role");
+    await trigger.click();
+    const options = page.getByRole("option");
+    await expect(options).toHaveCount(2);
+    await expect(options.nth(0)).toHaveAttribute("aria-selected", "true");
+    await expect(options.nth(1)).toContainText("管理员视角");
+
+    await page.getByRole("option", { name: /管理员视角/ }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "治理工作台" })).toBeVisible();
+    await expect(trigger).toContainText("管理员视角");
+    await expect(page.locator(".role-toast")).toContainText("管理员");
+    await expect(page.getByRole("navigation", { name: "主要导航" }).getByRole("link", { name: "治理" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "主要导航" }).getByRole("link", { name: "管理台" })).toBeVisible();
+
+    await switchRole(page, "学生视角");
+    await expect(page.getByRole("heading", { level: 1, name: "骑行服务" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /车辆登记/ })).toBeVisible();
+  });
+
+  test("学生可进入上报、迁移公告与小智页面", async ({ page }) => {
+    await page.goto("/bikes");
+    await expect(page.getByRole("heading", { level: 1, name: "校园上报" })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: /违停上报/ })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /僵尸车上报/ })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "停放指引" })).toBeVisible();
+    await page.getByRole("button", { name: "+ 违停随手拍" }).click();
+    await expect(page.getByRole("button", { name: "收起" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /提交/ })).toBeVisible();
+
+    await page.goto("/moves");
+    await expect(page.getByRole("heading", { level: 1, name: "车辆迁移公告" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "暂无迁移公告" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "查看挪车提醒 ›" })).toBeVisible();
+
+    await page.goto("/agent");
+    await expect(page.getByRole("heading", { level: 1, name: "小智" })).toBeVisible();
+    await expect(page.getByLabel("咨询小智")).toBeVisible();
+  });
+
+  test("管理员视角可进入工作台车辆档案与治理月报", async ({ page }) => {
+    await page.goto("/");
+    await switchRole(page, "管理员视角");
+
+    await page.goto("/manage?view=fleet");
+    await expect(page.getByRole("heading", { level: 1, name: "全校车辆档案" })).toBeVisible();
+    await expect(page.getByRole("searchbox", { name: "搜索" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /登记车辆/ })).toBeVisible();
+
+    await page.goto("/manage?view=report");
+    await expect(page.getByRole("heading", { level: 1, name: "治理月报" })).toBeVisible();
+
+    await page.goto("/bikes");
+    await expect(page.getByRole("heading", { level: 1, name: "停放治理" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /僵尸车清理/ })).toBeVisible();
+
+    await page.goto("/moves");
+    await expect(page.getByRole("heading", { level: 1, name: "车辆迁移公告" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "发布公告" })).toBeVisible();
+  });
+
+  test("管理员可上报僵尸车已清理并持久化为已清理", async ({ page }) => {
+    await page.goto("/");
+    await switchRole(page, "管理员视角");
+    await page.goto("/bikes?tab=zombies");
+
+    const reportCleared = page.getByRole("button", { name: "上报已清理" });
+    await expect(reportCleared).toBeVisible();
+    await reportCleared.click();
+
+    const dialog = page.getByRole("dialog", { name: "上报已清理" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("已清理归档");
+    await dialog.getByRole("button", { name: "上报已清理" }).click();
+
+    await expect(page.getByRole("status")).toContainText("已上报清理");
+    await expect(reportCleared).toHaveCount(0);
+
+    const zombieItems = page.locator('section[aria-label="僵尸车专项清理"] ul > li');
+    await expect(zombieItems).toHaveCount(3);
+    await expect(zombieItems.last()).toContainText("已清理归档");
+    await expect(zombieItems.last()).toContainText("酒红色折叠单车");
+
+    const stage = await page.evaluate(async () => {
+      const response = await fetch("/api/zombies?scope=admin", { headers: { "x-demo-role": "admin" } });
+      const data = await response.json() as { zombies: Array<{ id: string; stage: string }> };
+      return data.zombies.find((zombie) => zombie.id === "demo-zombie-03")?.stage;
+    });
+    expect(stage).toBe("cleared");
+  });
+
+  test("移动端顶部切换器与底部导航正常工作", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+
+    await expect(page.locator("#demo-role")).toBeVisible();
+    const mobileNav = page.locator("nav.app-nav--mobile");
+    await expect(mobileNav).toBeVisible();
+    await expect(page.locator("nav.app-nav--desktop")).toBeHidden();
+
+    await mobileNav.getByRole("link", { name: "上报" }).click();
+    await expect(page).toHaveURL(/\/bikes$/);
+    await expect(page.getByRole("heading", { level: 1, name: "校园上报" })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: /违停上报/ })).toBeVisible();
+  });
+
+  test("窄屏页面无横向溢出且悬浮岛完整可见", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 780 });
+
+    for (const path of ["/", "/bikes", "/moves", "/agent", "/archive", "/me"]) {
+      await page.goto(path);
+      const island = page.locator("nav.app-nav--mobile");
+      await expect(island, `${path} 应显示底部悬浮岛`).toBeVisible();
+      await expect(page.locator("#demo-role"), `${path} 应显示顶部视角切换`).toBeVisible();
+
+      const layout = await page.evaluate(() => {
+        const nav = document.querySelector("nav.app-nav--mobile")?.getBoundingClientRect();
+        return {
+          clientWidth: document.documentElement.clientWidth,
+          scrollWidth: document.documentElement.scrollWidth,
+          navLeft: nav?.left ?? -1,
+          navRight: nav?.right ?? -1,
+        };
+      });
+      expect(layout.scrollWidth, `${path} 不应出现横向滚动`).toBeLessThanOrEqual(layout.clientWidth);
+      expect(layout.navLeft, `${path} 悬浮岛左侧不应超出视口`).toBeGreaterThanOrEqual(0);
+      expect(layout.navRight, `${path} 悬浮岛右侧不应超出视口`).toBeLessThanOrEqual(layout.clientWidth);
+    }
+  });
+});

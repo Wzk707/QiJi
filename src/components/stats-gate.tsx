@@ -27,7 +27,7 @@ export function StatsAdminGate({
   return (
     <main id="campus-content" tabIndex={-1} className="campus-width py-10 sm:py-16">
       <section className="campus-panel mx-auto max-w-md space-y-4 p-6 text-center sm:p-8" aria-labelledby="stats-restricted-heading">
-        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-campus-navy" aria-hidden="true">
+        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-campus-soft text-campus-brand" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <rect x="4" y="11" width="16" height="9" rx="2" />
             <path d="M8 11V7a4 4 0 0 1 8 0v4" />

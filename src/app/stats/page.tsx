@@ -24,7 +24,7 @@ function ViolationHotspots({ entries }: { entries: CampusDashboard["violationHot
           {entries.map((entry, i) => (
             <li key={entry.label}>
               <div className="flex items-center justify-between gap-2 text-sm">
-                <span className={i === 0 ? "break-words font-semibold text-campus-ink" : "break-words font-medium text-slate-700"}>
+                <span className={i === 0 ? "break-words font-semibold text-campus-ink" : "break-words font-medium text-campus-muted"}>
                   {entry.label}
                 </span>
                 <strong className="shrink-0 font-bold text-campus-navy tabular-nums">{entry.count} 条</strong>
@@ -54,7 +54,7 @@ function ParkingOrderRanking({ entries }: { entries: CampusDashboard["parkingHea
           return (
             <li key={entry.id}>
               <div className="flex items-center justify-between gap-2 text-sm">
-                <span className={i === 0 ? "break-words font-semibold text-campus-ink" : "break-words font-medium text-slate-700"}>
+                <span className={i === 0 ? "break-words font-semibold text-campus-ink" : "break-words font-medium text-campus-muted"}>
                   {entry.zone} · {entry.name}
                 </span>
                 <strong className="shrink-0 font-bold text-campus-navy tabular-nums">
@@ -92,53 +92,53 @@ export default async function StatsPage() {
       <main id="campus-content" tabIndex={-1}>
         <section className="navy-band py-5 sm:py-6" aria-label="治理核心指标">
           <div className="campus-width space-y-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div className="flex flex-wrap items-baseline gap-2.5">
-                <h1 className="text-xl font-bold tracking-tight text-campus-ink sm:text-2xl">治理看板</h1>
-                <span className="text-xs text-campus-muted">{data.month} · PTU 校园自行车</span>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="space-y-1">
+                <h1 className="campus-page-title">治理看板</h1>
+                <p className="campus-page-desc">{data.month} · 违停治理核心指标、热点分布与近七日工单趋势</p>
               </div>
               <StatsAdminLink />
             </div>
 
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-6 sm:gap-4">
-              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+              <div className="campus-metric">
                 <dt className="text-xs text-campus-muted">车辆登记数</dt>
-                <dd className="mt-1 text-2xl font-bold tracking-tight text-campus-ink tabular-nums">
+                <dd className="mt-2 text-2xl font-extrabold tracking-tight text-campus-ink tabular-nums">
                   {data.registeredBikesCount}<span className="ml-0.5 text-xs font-medium text-campus-muted">辆</span>
                 </dd>
               </div>
-              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+              <div className="campus-metric">
                 <dt className="text-xs text-campus-muted">待处理违停</dt>
-                <dd className="mt-1 text-2xl font-bold tracking-tight text-campus-terra tabular-nums">
+                <dd className="mt-2 text-2xl font-extrabold tracking-tight text-campus-danger tabular-nums">
                   {data.pendingViolationsCount + data.notifiedViolationsCount}
                   <span className="ml-1 text-xs font-medium text-campus-muted">/ {data.totalViolationsCount}</span>
                 </dd>
               </div>
-              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+              <div className="campus-metric">
                 <dt className="text-xs text-campus-muted">违停结案率</dt>
-                <dd className="mt-1 text-2xl font-bold tracking-tight text-campus-brand tabular-nums">
+                <dd className="mt-2 text-2xl font-extrabold tracking-tight text-campus-brand tabular-nums">
                   {data.violationResolveRate === null ? "—" : `${data.violationResolveRate}%`}
                 </dd>
                 <p className="mt-0.5 text-[11px] text-campus-muted tabular-nums">
                   {data.totalViolationsCount > 0 ? `已结案 ${data.resolvedViolationsCount}/${data.totalViolationsCount}` : "暂无记录"}
                 </p>
               </div>
-              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+              <div className="campus-metric">
                 <dt className="text-xs text-campus-muted">挪车响应率</dt>
-                <dd className="mt-1 text-2xl font-bold tracking-tight text-campus-brand tabular-nums">
+                <dd className="mt-2 text-2xl font-extrabold tracking-tight text-campus-brand tabular-nums">
                   {data.moveResponseRate === null ? "—" : `${data.moveResponseRate}%`}
                 </dd>
                 <p className="mt-0.5 text-[11px] text-campus-muted tabular-nums">
                   {data.moveRequestTotal > 0 ? `已响应 ${data.moveRequestHandled}/${data.moveRequestTotal}` : "暂无记录"}
                 </p>
               </div>
-              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+              <div className="campus-metric">
                 <dt className="text-xs text-campus-muted">待清理僵尸车</dt>
-                <dd className="mt-1 text-2xl font-bold tracking-tight text-campus-ink tabular-nums">
+                <dd className="mt-2 text-2xl font-extrabold tracking-tight text-campus-ink tabular-nums">
                   {data.activeZombiesCount}<span className="ml-0.5 text-xs font-medium text-campus-muted">辆</span>
                 </dd>
               </div>
-              <div className="rounded-xl border border-campus-line bg-campus-bg/70 p-3">
+              <div className="campus-metric">
                 <dt className="text-xs text-campus-muted">累计迁移车次</dt>
                 <dd className="mt-1 text-2xl font-bold text-campus-brand tabular-nums"><Link href="/moves" className="hover:underline">{data.relocatedCount}</Link></dd>
               </div>

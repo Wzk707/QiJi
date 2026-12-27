@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDemoRole } from "./demo-shell";
 import { BikePhoto } from "./bike-photo";
+import { ConfirmDialog } from "./confirm-dialog";
 import { campusApi, getErrorMessage } from "@/lib/api-client";
 import { preparePhoto, supportedPhotos } from "@/lib/item-photo";
 import { CAMPUS_PLACES, CAMPUS_ZONES, campusPlace } from "@/types/api";
@@ -55,8 +56,11 @@ export function Moves({notices,place,compose,photo}:{notices:Relocation[];place?
   const visible = notices.filter(n=>(!zone||campusPlace(n.placeId)?.zone===zone)&&(!origin||n.placeId===origin)
     &&(!date||campusDate(n.movedAt).startsWith(date))&&n.destination.includes(dest.trim()));
   return <main id="campus-content" className="campus-width space-y-4 py-4">
-    <header className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-xl font-bold">车辆迁移公告</h1>
+    <header className="flex flex-wrap items-end justify-between gap-3 pt-1">
+      <div className="space-y-1">
+        <h1 className="campus-page-title">车辆迁移公告</h1>
+        <p className="campus-page-desc">按地点、日期或现场照片，快速查找集中迁移车辆的暂存去向</p>
+      </div>
       {(admin||notices.length>0||photo)&&<Link className="campus-button text-sm" href={compose||photo?"/moves":admin?"/moves?new=1":"/moves?photo=1"}>
         {compose||photo?"全部公告":admin?"发布公告":"用照片找车"}</Link>}
     </header>
@@ -173,7 +177,7 @@ function Composer({notices}:{notices:Relocation[]}) {
     </fieldset>}
     {draft&&<div className="space-y-2 [overflow-wrap:anywhere]"><h2 className="font-bold">公告预览</h2><p className="leading-7">{announcement(draft)}</p></div>}
     {images.map((group,i)=><div key={i}><label className="block font-semibold">{i?"迁移后":"迁移前"}现场照片
-      {!draft&&<input type="file" multiple disabled={busy} className="mt-2 block w-full file:mr-2 file:rounded-lg file:bg-blue-50 file:p-3" accept={supportedPhotos.join(",")} onChange={e=>{
+      {!draft&&<input type="file" multiple disabled={busy} className="mt-2 block w-full file:mr-2 file:rounded-lg file:bg-campus-soft file:p-3 file:text-campus-ink" accept={supportedPhotos.join(",")} onChange={e=>{
         const files=Array.from(e.target.files??[]);e.target.value="";void add(files,i);
       }}/>}</label>
       <div className="mt-2 grid grid-cols-3 gap-2">{group.map((src,n)=><div key={n}>
@@ -181,7 +185,7 @@ function Composer({notices}:{notices:Relocation[]}) {
         {!draft&&<button type="button" disabled={busy} className="py-2" onClick={()=>setImages(old=>old.map((a,j)=>j===i?a.filter((_,k)=>k!==n):a))}>移除</button>}
       </div>)}</div></div>)}
     <p className="text-campus-muted">每组 1–3 张。公开照片请避开人脸、车架号和联系方式。</p>
-    {error&&<p role="alert" className="text-red-700">{error}</p>}
+    {error&&<p role="alert" className="text-[#ff9aa2]">{error}</p>}
     {draft?<div className="flex justify-between"><button type="button" disabled={busy} onClick={()=>setDraft(undefined)}>返回修改</button>
       <button type="button" className="campus-button" disabled={busy} onClick={()=>void publish()}>{busy?"发布中…":"确认发布"}</button></div>:
       <button className="campus-button w-full" disabled={busy}>预览公告</button>}
@@ -194,8 +198,14 @@ export function ManageBatch({batch}:{batch:Relocation}){
   const [editing,setEditing]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
+  const [pendingChange,setPendingChange]=useState<{action:"correct"|"end"|"withdraw";form?:FormData}>();
+  const changeCopy={
+    correct:{title:"更正公告",description:"确认保存更正内容？公告将保留「已更正」记录，并向学生展示最新信息。",confirmLabel:"确认更正"},
+    end:{title:"结束批次",description:"确认结束本批次？结束后将停止取车提示，学生不能再按该公告前往取车。",confirmLabel:"确认结束"},
+    withdraw:{title:"撤回公告",description:"确认撤回公告？已处理工单不会自动重开，撤回后学生将不再看到该公告。",confirmLabel:"确认撤回"},
+  } as const;
   async function change(action:"correct"|"end"|"withdraw",form?:FormData){
-    if(busy||!window.confirm(action==="withdraw"?"确认撤回公告？已处理工单不会自动重开。":action==="end"?"确认结束本批次？将停止取车提示。":"确认更新公告并保留更正记录？"))return;
+    if(busy) return;
     setBusy(true);
     try{
       await campusApi.changeBatch({id:batch.id,action,revision:batch.updatedAt??batch.publishedAt,
@@ -207,18 +217,36 @@ export function ManageBatch({batch}:{batch:Relocation}){
     }catch(e){setError(getErrorMessage(e));}finally{setBusy(false);}
   }
   if(!admin)return null;
-  return <div className="space-y-3 border-y border-campus-line py-3 text-sm">
-    <div className="flex flex-wrap gap-4 font-semibold text-campus-brand">
-      {!batch.ended&&<><button disabled={busy} onClick={()=>setEditing(!editing)}>{editing?"取消":"更正公告"}</button>
-      <button disabled={busy} onClick={()=>void change("end")}>结束批次</button></>}
-      <button className="text-red-700" disabled={busy} onClick={()=>void change("withdraw")}>撤回公告</button>
+  const copy=pendingChange?changeCopy[pendingChange.action]:changeCopy.correct;
+  return <>
+    <div className="space-y-3 border-y border-campus-line py-3 text-sm">
+      <div className="flex flex-wrap gap-4 font-semibold text-campus-brand">
+        {!batch.ended&&<><button disabled={busy} onClick={()=>setEditing(!editing)}>{editing?"取消":"更正公告"}</button>
+        <button disabled={busy} onClick={()=>setPendingChange({action:"end"})}>结束批次</button></>}
+        <button className="text-[#ff9aa2]" disabled={busy} onClick={()=>setPendingChange({action:"withdraw"})}>撤回公告</button>
+      </div>
+      {editing&&<form className="grid gap-3" onSubmit={e=>{e.preventDefault();setPendingChange({action:"correct",form:new FormData(e.currentTarget)});}}>
+        <label>暂存地点<input name="destination" className="campus-control" required maxLength={80} defaultValue={batch.destination}/></label>
+        <label>迁移数量<input type="number" name="count" className="campus-control" required min={1} max={9999} defaultValue={batch.count}/></label>
+        <label>原因<input name="reason" className="campus-control" required maxLength={100} defaultValue={batch.reason}/></label>
+        <button className="campus-button" disabled={busy}>确认更正</button>
+      </form>}
+      {error&&<p role="alert">{error}</p>}
     </div>
-    {editing&&<form className="grid gap-3" onSubmit={e=>{e.preventDefault();void change("correct",new FormData(e.currentTarget));}}>
-      <label>暂存地点<input name="destination" className="campus-control" required maxLength={80} defaultValue={batch.destination}/></label>
-      <label>迁移数量<input type="number" name="count" className="campus-control" required min={1} max={9999} defaultValue={batch.count}/></label>
-      <label>原因<input name="reason" className="campus-control" required maxLength={100} defaultValue={batch.reason}/></label>
-      <button className="campus-button" disabled={busy}>确认更正</button>
-    </form>}
-    {error&&<p role="alert">{error}</p>}
-  </div>;
+    <ConfirmDialog
+      open={Boolean(pendingChange)}
+      title={copy.title}
+      description={copy.description}
+      confirmLabel={copy.confirmLabel}
+      tone={pendingChange?.action==="withdraw"?"danger":"primary"}
+      busy={busy}
+      onCancel={()=>{if(!busy)setPendingChange(undefined);}}
+      onConfirm={()=>{
+        const pending=pendingChange;
+        if(!pending||busy)return;
+        setPendingChange(undefined);
+        void change(pending.action,pending.form);
+      }}
+    />
+  </>;
 }

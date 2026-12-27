@@ -1,5 +1,9 @@
 # 骑迹 · PTU 校园自行车管理平台（协作规范）
 
+> **交接入口**：[docs/HANDOFF.md](docs/HANDOFF.md)（先读）· [docs/README.md](docs/README.md)（文档索引与 legacy 文档说明）  
+> **配套文档**：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/API.md](docs/API.md) · [docs/TESTING.md](docs/TESTING.md) · [docs/UI_GUIDELINES.md](docs/UI_GUIDELINES.md) · [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) · [BACKEND_HANDOFF.md](BACKEND_HANDOFF.md)  
+> **当前分支**：`wzk`（跟踪 `origin/wzk`，远端 `https://github.com/Wzk707/QiJi.git`）；旧 `docs/` 根下未列入当前索引的文档属于上代项目 legacy 资料，勿作为实现依据。
+
 ## 一、产品定位与核心主线
 - **产品名称**：骑迹（PTU 校园自行车管理平台）
 - **核心目标**：面向校内自行车登记、停放治理与查找，帮助学校掌握校内车辆和停放情况，缓解乱停乱放和找车难。
@@ -22,6 +26,18 @@
 任何代码改动提交前必须通过：
 - `npm run typecheck`
 - `npm run lint`
+- `npm test`（Vitest 功能/组件测试，`tests/unit` + `tests/ui`）
+- `npm run test:ui`（Playwright UI 测试；运行前先停止本机 `npm run dev`，避免 Next 16 dev 锁冲突；Windows 默认使用 Edge，其他平台设置 `PW_CHANNEL` 或安装 chromium）
 - `npm run build`
-- `npm run test:api`（隔离 SQLite、无真实 Key 环境）
+- `npm run test:api`（隔离 SQLite、无真实 Key 环境，需先 `build`）
+- `npm run test:enterprise`（需先 `build`）
+- `npm run eval:ai`（默认离线；`--live` 才需要真实百炼 Key）
 - 线上发布后执行只读验收：`npm run verify:live -- https://zx.xcxcl.top`
+
+## 四、前端与交互约定（摘要）
+- 当前主题：背景 `#17161E`，主强调色 `#CCF1F9`，危险/待处理数字 `#FF5A5F`；Token 统一维护在 `src/app/globals.css` 的 `@theme` 与 `docs/UI_GUIDELINES.md`。
+- 顶栏 `RoleSwitcher` 为自定义下拉菜单；移动端 `≤899px` 底部导航为悬浮岛（滑动指示胶囊）；`.app-header` **禁止**添加 `backdrop-filter` / `transform` / `filter`。
+- 全站禁止使用 `window.confirm` / `window.prompt` / `window.alert`，确认类交互统一使用 `ConfirmDialog`。
+- 学生端已移除「骑行服务」「校园上报」标题、多余说明与顶部 `PTU ·` 小标签；不要重新加回；管理员治理工作台已移除「已登记车辆」统计列。
+- 僵尸车管理端「上报已清理」对应 `PATCH /api/zombies/[id] { stage: "cleared" }` 并持久化；列表未清理在前、已清理归档最后。
+- 详细规范见 [docs/UI_GUIDELINES.md](docs/UI_GUIDELINES.md)，新增/修改组件与页面前先阅读。

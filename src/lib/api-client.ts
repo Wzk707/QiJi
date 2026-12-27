@@ -1,11 +1,9 @@
 import type { Operations, HistoryPage } from "@/types/operations";
 import type {
-  AdminDiagnostics, AnalyzeImageInput, AnalyzeImageResult, ApiErrorResponse, DemoRole, HealthStatus,
-  CreateItemInput, ItemResponse, ItemsQuery, ItemListResponse, MatchInput, MatchResult,
+  AdminDiagnostics, ApiErrorResponse, DemoRole, HealthStatus,
 } from "@/types/api";
 import type { AgentDraft, AgentHistoryEntry, AgentTask, AgentTurnResult } from "@/types/agent";
 import type { CreateBikeInput, CreateViolationInput, CreateZombieInput, OwnerBikeProfile, ParkingZoneStat, PublicBikeProfile, PublicViolation, PublicZombie, ViolationAnalysisResult, ZombieStage } from "@/types/bike";
-import type { ClaimInput, ClaimProgress, FinderInput } from "@/types/claim";
 
 export class CampusApiError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -47,17 +45,6 @@ async function request<T>(path: string, options?: RequestInit, retryable = false
 
 export function getErrorMessage(error: unknown): string {
   return error instanceof CampusApiError ? error.message : "加载失败，请稍后重试。";
-}
-
-export function itemHref(id: string): string {
-  return `/items/${encodeURIComponent(id)}`;
-}
-
-export function itemsQueryString(query: ItemsQuery): string {
-  const params = new URLSearchParams();
-  for (const [name, value] of Object.entries(query)) if (value) params.set(name, value);
-  const search = params.toString();
-  return search ? `?${search}` : "";
 }
 
 let session: Promise<unknown> | undefined;
@@ -111,44 +98,6 @@ export const campusApi = {
   },
   agentTask(id: string, signal?: AbortSignal) {
     return personal<AgentTask>("/agent?task=" + encodeURIComponent(id), "loser", { signal });
-  },
-  items(query: ItemsQuery, signal?: AbortSignal) {
-    return request<ItemListResponse>(`/items${itemsQueryString(query)}`, { signal });
-  },
-  item(id: string, signal?: AbortSignal) {
-    return request<ItemResponse>(itemHref(id), { signal });
-  },
-  publish(input: CreateItemInput, role: DemoRole) {
-    return personal<ItemResponse>("/items", role, { method: "POST", body: JSON.stringify(input) });
-  },
-  updateFinderContact(id: string, contactInfo: string) {
-    return personal<ItemResponse>(itemHref(id), "finder", { method: "PATCH", body: JSON.stringify({ contactInfo }) });
-  },
-  resolveLostItem(id: string, role: DemoRole) {
-    return personal<ItemResponse>(itemHref(id), role, { method: "PATCH", body: JSON.stringify({ status: "resolved" }) });
-  },
-  deleteItem(id: string, role: DemoRole) {
-    return personal<{ deleted: true; itemId: string }>(itemHref(id), role, { method: "DELETE" });
-  },
-  analyzeImage(input: AnalyzeImageInput) {
-    return request<AnalyzeImageResult>("/ai/analyze-image", { method: "POST", body: JSON.stringify(input) });
-  },
-  match(id: string, signal?: AbortSignal) {
-    return request<MatchResult>("/ai/match", { method: "POST", body: JSON.stringify({ itemId: id }), signal }, true);
-  },
-  searchMatches(input: Exclude<MatchInput, { itemId: string }>) {
-    return request<MatchResult>("/ai/match", { method: "POST", body: JSON.stringify(input) }, true);
-  },
-  claim(input: ClaimInput) {
-    return personal<ClaimProgress>("/claims", "loser", { method: "POST", body: JSON.stringify(input) });
-  },
-  claimStatus(itemId: string, signal?: AbortSignal) {
-    return personal<ClaimProgress>(`/claims?${new URLSearchParams({ itemId })}`, "loser", { signal });
-  },
-  reviewClaim(id: string, input: FinderInput, role: DemoRole = "loser") {
-    return personal<ItemResponse>(`/claims/${encodeURIComponent(id)}`, role, {
-      method: "PATCH", body: JSON.stringify(input),
-    });
   },
   me(role: DemoRole, signal?: AbortSignal) {
     return personal<{bikeCount:number;reportCount:number;pendingMoves:number;alerts:import("@/types/service").ServiceRow[]}>("/me", role, { signal });

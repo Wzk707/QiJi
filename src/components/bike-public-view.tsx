@@ -46,7 +46,7 @@ export function BikePublicView({ bike }: { bike: PublicBikeProfile }) {
         <section className="campus-panel space-y-3.5 p-5 sm:p-6" aria-labelledby="bike-public-title">
           <div>
             <span className="type-pill" data-type="found">{bike.vehicleType}</span>
-            <h1 id="bike-public-title" className="mt-2 text-xl font-bold text-campus-ink">
+            <h1 id="bike-public-title" className="campus-page-title mt-2">
               {bike.color} · {bike.brand}
             </h1>
           </div>
@@ -69,11 +69,11 @@ export function BikePublicView({ bike }: { bike: PublicBikeProfile }) {
           </div>
 
           {sent && (
-            <p role="status" className="rounded-lg border border-sky-200 bg-campus-soft px-3 py-2 text-xs font-medium text-campus-brand">
+            <p role="status" className="rounded-lg border border-campus-line bg-campus-soft px-3 py-2 text-xs font-medium text-campus-brand">
               已发送给车主。
             </p>
           )}
-          {error && <p role="alert" className="text-xs text-red-800">{error}</p>}
+          {error && <p role="alert" className="text-xs text-[#ff9aa2]">{error}</p>}
 
           <div className="flex flex-wrap gap-1.5">
             {movePresets.map((preset) => (

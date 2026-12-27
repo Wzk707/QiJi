@@ -69,7 +69,7 @@ export function BikeHistory({bike}:{bike:FleetRecord}) {
     <button className="min-h-11 w-full border-t border-campus-line font-semibold text-campus-brand"
       onClick={()=>{setOpen(true);dialog.current?.showModal();}}>查看全部 {bike.total} 条记录 ›</button>
     <dialog ref={dialog} aria-label="车辆历史" onClose={()=>setOpen(false)}
-      className="m-auto w-[min(32rem,94vw)] rounded-2xl bg-white text-campus-ink backdrop:bg-black/35">
+      className="m-auto w-[min(32rem,94vw)] rounded-2xl bg-campus-panel text-campus-ink backdrop:bg-[#09080d]/70">
       <header className="border-b border-campus-line px-4 pb-3 pt-2">
         <div className="flex items-center justify-between gap-2">
           <h2 className="min-w-0 truncate font-bold">{bike.name}</h2>

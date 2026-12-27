@@ -14,7 +14,8 @@ export const runtime = "nodejs";
 export function GET(request: Request): Promise<Response> {
   return respond(async () => {
     const database = await readDatabase();
-    const zombies = database.zombies ?? [];
+    const zombies = [...(database.zombies ?? [])].sort((a, b) =>
+      Number(a.stage === "cleared") - Number(b.stage === "cleared"));
     const scope=new URL(request.url).searchParams.get("scope");
     if(scope==="admin"){
       await actor(request,"admin");

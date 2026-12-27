@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import { campusApi, getErrorMessage } from "@/lib/api-client";
 import type { AdminDiagnostics, DemoRole, HealthStatus } from "@/types/api";
-import { useDemoRole, useSwitchDemoRole } from "./demo-shell";
+import { useDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
 import { LatestMoves } from "./moves";
 
@@ -27,11 +27,10 @@ const AUDIT_ROLE_LABELS: Record<string, string> = {
 export function MyCampusPage({ demoMode = true }: { demoMode?: boolean }) {
   const role = useDemoRole();
   const effectiveRole: DemoRole = !demoMode && role === "admin" ? "loser" : role;
-  return <MyCampusView key={effectiveRole} role={effectiveRole} demoMode={demoMode} />;
+  return <MyCampusView key={effectiveRole} role={effectiveRole} />;
 }
 
-function MyCampusView({ role, demoMode }: { role: DemoRole; demoMode: boolean }) {
-  const switchRole = useSwitchDemoRole();
+function MyCampusView({ role }: { role: DemoRole }) {
   const [health, setHealth] = useState<HealthStatus>();
   const [diagnostics, setDiagnostics] = useState<AdminDiagnostics>();
   const [error,setError] = useState("");
@@ -62,24 +61,11 @@ function MyCampusView({ role, demoMode }: { role: DemoRole; demoMode: boolean })
       {/* Warm Editorial Profile Header Band with Discreet Role Switcher */}
       <section className="navy-band py-4 sm:py-5" aria-label="账户与视角">
         <div className="campus-width flex items-center justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-campus-ink">{roleTitles[role]}</h1>
+          <div className="min-w-0 space-y-1">
+            <h1 className="campus-page-title">{roleTitles[role]}</h1>
+            {role === "admin" && <p className="campus-page-desc">管理入口、站内通知与系统运行状态</p>}
           </div>
           <div className="flex items-center gap-2">
-            {demoMode && (
-              <div className="navy-role-pill">
-                <select
-                  id="demo-role"
-                  aria-label="切换视角"
-                  className="navy-role-select"
-                  value={role === "admin" ? "admin" : "loser"}
-                  onChange={(event) => switchRole(event.target.value as DemoRole)}
-                >
-                  <option value="loser">学生视角</option>
-                  <option value="admin">管理员视角</option>
-                </select>
-              </div>
-            )}
             <button
               type="button"
               className="campus-button campus-button--secondary min-h-9 px-3 text-xs"
@@ -91,14 +77,14 @@ function MyCampusView({ role, demoMode }: { role: DemoRole; demoMode: boolean })
         </div>
       </section>
       <div className="campus-width space-y-4 py-5">
-        {error&&<p role="alert" className="text-red-700">{error}</p>}
+        {error&&<p role="alert" className="text-[#ff9aa2]">{error}</p>}
         <div className="campus-panel divide-y divide-campus-line px-4 text-sm font-semibold">
           {(role==="admin"?[
             ["发布迁移公告","/moves?new=1"],["违停与僵尸车","/bikes"],["决策看板","/stats"],["今日简报","/agent"]
           ]:[
             ["我的车辆","/archive",counts?.bikeCount],["待挪车","/archive",counts?.pendingMoves],
             ["上报进度","/agent?service=progress",counts?.reportCount],["车辆去向","/agent?service=lost"]
-          ]).map(([label,href,count])=><Link key={label} href={String(href)} className="flex justify-between py-4">{label}<span className="text-campus-brand">{count} ›</span></Link>)}
+          ]).map(([label,href,count])=><Link key={label} href={String(href)} className="flex justify-between py-4 transition-colors hover:text-campus-brand">{label}<span className="text-campus-brand">{count} ›</span></Link>)}
         </div>
         {role==="admin"?<LatestMoves/>:<section className="campus-panel divide-y divide-campus-line px-4">
           <h2 className="py-3 font-bold">我的迁移提醒</h2>
@@ -132,23 +118,23 @@ function MyCampusView({ role, demoMode }: { role: DemoRole; demoMode: boolean })
                       </div>
                     </dl>
                     {diagnostics && (
-                      <div className="mt-4 space-y-3 border-t border-slate-100 pt-3.5">
+                      <div className="mt-4 space-y-3 border-t border-campus-line/70 pt-3.5">
                         <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                          <div className="rounded-lg bg-slate-50 p-2.5">
+                          <div className="rounded-lg bg-campus-soft/50 p-2.5">
                             <dt className="text-[11px] text-campus-muted">响应 P95</dt>
                             <dd className="mt-0.5 text-sm font-bold text-campus-navy tabular-nums">{diagnostics.telemetry.http.p95Ms} ms</dd>
                           </div>
-                          <div className="rounded-lg bg-slate-50 p-2.5">
+                          <div className="rounded-lg bg-campus-soft/50 p-2.5">
                             <dt className="text-[11px] text-campus-muted">请求 / 5xx</dt>
                             <dd className="mt-0.5 text-sm font-bold text-campus-navy tabular-nums">{diagnostics.telemetry.http.totalRequests} / {diagnostics.telemetry.http.error5xx}</dd>
                           </div>
-                          <div className="rounded-lg bg-slate-50 p-2.5">
+                          <div className="rounded-lg bg-campus-soft/50 p-2.5">
                             <dt className="text-[11px] text-campus-muted">模型调用成功</dt>
                             <dd className="mt-0.5 text-sm font-bold text-campus-brand tabular-nums">
                               {diagnostics.telemetry.ai.zhipu.success + diagnostics.telemetry.ai.dashscope.success} 次
                             </dd>
                           </div>
-                          <div className="rounded-lg bg-slate-50 p-2.5">
+                          <div className="rounded-lg bg-campus-soft/50 p-2.5">
                             <dt className="text-[11px] text-campus-muted">异步补偿任务</dt>
                             <dd className="mt-0.5 text-sm font-bold text-campus-navy tabular-nums">
                               待处理 {diagnostics.jobs.pending} · 失败 {diagnostics.jobs.failed}
@@ -162,10 +148,10 @@ function MyCampusView({ role, demoMode }: { role: DemoRole; demoMode: boolean })
                                 <li key={entry.id} className="audit-table-row">
                                   <div className="flex min-w-0 items-center gap-2">
                                     <strong className="truncate font-semibold text-campus-ink">{AUDIT_ACTION_LABELS[entry.action] ?? entry.action}</strong>
-                                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">{AUDIT_ROLE_LABELS[entry.actorRole] ?? entry.actorRole}</span>
+                                    <span className="rounded bg-campus-soft px-1.5 py-0.5 text-[11px] text-campus-muted">{AUDIT_ROLE_LABELS[entry.actorRole] ?? entry.actorRole}</span>
                                   </div>
-                                  <span className="arch-mono hidden text-[11px] text-slate-400 sm:inline">{entry.requestId.slice(0, 12)}</span>
-                                  <span className="text-right text-[11px] text-slate-400 tabular-nums">{formatCampusDate(entry.createdAt)}</span>
+                                  <span className="arch-mono hidden text-[11px] text-campus-muted/70 sm:inline">{entry.requestId.slice(0, 12)}</span>
+                                  <span className="text-right text-[11px] text-campus-muted/70 tabular-nums">{formatCampusDate(entry.createdAt)}</span>
                                 </li>
                               ))}
                             </ul>
