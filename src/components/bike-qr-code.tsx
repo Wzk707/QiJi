@@ -2,7 +2,6 @@
 
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
-import Link from "next/link";
 
 export function BikeQrCode({ bikeId, label }: { bikeId: string; label: string }) {
   const [dataUrl, setDataUrl] = useState("");
@@ -30,9 +29,6 @@ export function BikeQrCode({ bikeId, label }: { bikeId: string; label: string })
         <div className="campus-skeleton size-[156px] rounded-lg" />
       )}
       <p className="text-[11.5px] text-campus-muted">扫码不显示电话和车架号</p>
-      <Link href={path} className="text-xs font-semibold text-campus-brand hover:underline">
-        打开车辆公开页 ›
-      </Link>
     </div>
   );
 }

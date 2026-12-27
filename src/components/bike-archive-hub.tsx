@@ -15,7 +15,7 @@ import { BikeQrCode } from "./bike-qr-code";
 import { useDemoRole } from "./demo-shell";
 import { formatCampusDate } from "./item-card";
 
-export function BikeArchiveHub({demoMode}:{demoMode:boolean}) {
+export function BikeArchiveHub() {
   const role = useDemoRole();
   const [bikes, setBikes] = useState<OwnerBikeProfile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -264,9 +264,6 @@ export function BikeArchiveHub({demoMode}:{demoMode:boolean}) {
                     >
                       {qrOpen ? "收起二维码" : "二维码贴纸"}
                     </button>
-                    <Link href={`/bikes/${encodeURIComponent(bike.id)}`} className="campus-button campus-button--secondary min-h-8 px-3 text-xs">
-                      {demoMode?"模拟扫码":"查看扫码页"} ›
-                    </Link>
                     {role !== "admin" && <Link href="/agent?service=lost" className="campus-button campus-button--secondary min-h-8 px-3 text-xs">查迁移</Link>}
                     {!bike.id.startsWith("demo-") && (
                       <button
