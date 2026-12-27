@@ -67,6 +67,26 @@ test.describe("骑迹核心 UI", () => {
     await expect(page.getByLabel("咨询小智")).toBeVisible();
   });
 
+  test("手机档案内切换业务，当前页签保留搜索，首页摘要直达月报", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/");
+    await switchRole(page, "管理员视角");
+    await page.getByRole("link", { name: "查看月报 ›" }).click();
+    const tabs = page.getByRole("navigation", { name: "档案业务" });
+    await expect(tabs.getByText("工作台")).toHaveCount(0);
+    await tabs.getByText("车辆档案").click();
+    const search = page.getByRole("searchbox");
+    await search.fill("捷安特");
+    await tabs.getByText("车辆档案").click();
+    await expect(search).toHaveValue("捷安特");
+    await tabs.getByText("巡查任务").click();
+    await expect(page).toHaveURL(/view=patrol/);
+    await tabs.getByText("治理月报").click();
+    await expect(page.getByRole("button", { name: "导出 PDF" })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/view=patrol/);
+  });
+
   test("管理员视角可进入工作台车辆档案与治理月报", async ({ page }) => {
     await page.goto("/");
     await switchRole(page, "管理员视角");

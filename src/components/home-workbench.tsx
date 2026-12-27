@@ -246,7 +246,10 @@ export function HomeWorkbench({
       )}
       {isAdmin && <>
         <section className="campus-panel space-y-3 p-4 text-sm">
-          <h2 className="font-bold">治理月报</h2>
+          <div className="flex items-center justify-between">
+            <h2 className="font-bold">治理月报</h2>
+            <Link href="/manage?view=report" className="font-semibold text-campus-brand">查看月报 ›</Link>
+          </div>
           <p>{report.summary}</p>
           {report.places.slice(0,3).map(group => (
             <Link className="flex justify-between gap-3" key={group[0].id} href={"/bikes#"+group[0].id}>
